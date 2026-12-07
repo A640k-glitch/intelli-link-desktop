@@ -2348,10 +2348,10 @@ html:not(#_):not(#__):not(#___):not(#____) #window .chat-msg.agent .chat-avatar.
    Sessions (Figma v2 "Sessions"): a table — Title · Agent · Folder ·
    Messages · Updated — grouped by day, filtered by provider.
    ===================================================================== */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list { --sess-cols: 20px minmax(0, 1fr) 150px minmax(0, 200px) 0px 72px; display: block !important; padding: 0 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list.has-counts { --sess-cols: 20px minmax(0, 1fr) 150px minmax(0, 200px) 80px 72px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list { --sess-cols: 20px minmax(0, 1fr) minmax(0, 200px) 0px 72px; display: block !important; padding: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list.has-counts { --sess-cols: 20px minmax(0, 1fr) minmax(0, 200px) 80px 72px; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-head { display: grid; grid-template-columns: var(--sess-cols); align-items: center; column-gap: 12px; height: 36px; padding: 0 12px; font-size: 12px; font-weight: 500; color: var(--v2-text-3); }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-head > span:nth-child(n+5) { text-align: right; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-head > span:nth-child(n+4) { text-align: right; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-day { margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-day > h3 { display: flex; align-items: flex-end; height: 34px; margin: 0 !important; padding: 0 12px 8px !important; font-size: 12.5px !important; font-weight: 500 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--v2-text-2) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-day .session-monitor-grid { display: flex !important; flex-direction: column; gap: 2px !important; }
@@ -2362,9 +2362,8 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #s
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .sess-mark { position: relative; display: grid; place-items: center; width: 20px; height: 20px; background: transparent !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .sess-mark :is(.provider-badge, .provider-badge .ic) { width: 16px !important; height: 16px !important; background: transparent !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .sess-mark .status-dot { position: absolute; right: -3px; bottom: -2px; width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--v2-sheet); }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row :is(.sess-title, .sess-agent, .sess-folder, .sess-count, .session-age) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row :is(.sess-title, .sess-folder, .sess-count, .session-age) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .sess-title strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 500; color: var(--v2-text); }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .sess-agent { font-size: 13.5px; color: var(--v2-text-2); }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .sess-folder { font-size: 12.5px; color: var(--v2-text-3); }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row :is(.sess-count, .session-age) { justify-self: end; font-size: 12.5px; color: var(--v2-text-3) !important; font-variant-numeric: tabular-nums; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-table-row .session-age:is(.is-working, .is-attention) { color: var(--v2-text) !important; font-weight: 500; }
@@ -2374,21 +2373,20 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #
 html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window #view-sessions .sess-day > h3 { height: 28px; padding-bottom: 6px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list { container: sess-list / inline-size; }
 @container sess-list (max-width: 820px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) { --sess-cols: 20px minmax(0, 1fr) 120px 0px 0px 64px; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) > :is(:nth-child(4), :nth-child(5)) { visibility: hidden; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) { --sess-cols: 20px minmax(0, 1fr) 0px 0px 64px; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) > :is(:nth-child(3), :nth-child(4)) { visibility: hidden; }
 }
 @container sess-list (max-width: 560px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) { --sess-cols: 20px minmax(0, 1fr) 0px 0px 0px 56px; column-gap: 0 !important; gap: 0 !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5)) { visibility: hidden; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) { --sess-cols: 20px minmax(0, 1fr) 0px 0px 56px; column-gap: 0 !important; gap: 0 !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) > :is(:nth-child(3), :nth-child(4)) { visibility: hidden; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) > :nth-child(2) { padding-left: 12px; }
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > * { grid-row: 1 !important; order: 0 !important; margin: 0 !important; position: static; width: auto !important; max-width: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-mark { grid-column: 1 !important; position: relative; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-title { grid-column: 2 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-agent { grid-column: 3 !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-folder { grid-column: 4 !important; color: var(--v2-text-3) !important; display: block !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-count { grid-column: 5 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .session-age { grid-column: 6 !important; display: block !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-folder { grid-column: 3 !important; color: var(--v2-text-3) !important; display: block !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-count { grid-column: 4 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .session-age { grid-column: 5 !important; display: block !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row .sess-title, html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row .sess-title strong { color: var(--v2-text) !important; }
 
 /* =====================================================================
@@ -2872,3 +2870,6 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .onboard-
   html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-visual { display: none !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog :is(.ob-themes, .ob-env, .ob-workflow) { grid-template-columns: minmax(0, 1fr) !important; }
 }
+/* Keep long chat history navigable without rendering every row at once. */
+#view-chat .chat-history-pager { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 12px; color: var(--v2-text-3); font-size: 12px; }
+#view-chat .chat-history-pager .btn { min-width: 58px; }

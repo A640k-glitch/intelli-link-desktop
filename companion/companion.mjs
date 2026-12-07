@@ -31,6 +31,7 @@ import { createScheduleService } from './schedule-service.mjs';
 import { openStateStore, canonicalId } from './state-store.mjs';
 import { displayUserText, mergeThreadHistory, openCodeUserText } from './thread-history.mjs';
 import { listClaudeThreads, readClaudeTranscript, claudeUsageEntries } from './claude-history.mjs';
+import { fetchClaudeUsage, readClaudeCliToken, currentClaudeUsage, mergeClaudeUsage } from './claude-usage.mjs';
 import { forkContextFrom, withForkContext, forkedMessageText } from './chat-fork.mjs';
 import { createTeamRelay } from './team-relay.mjs';
 import { summarizeUsage } from './usage-ledger.mjs';
@@ -621,18 +622,21 @@ function emitSelectedChat(session) {
   if (session === chat) emit('chat', publicChat(session));
 }
 
-function publicChat(session, limit = 160) {
+function publicChat(session, limit = 160, before = null) {
   const messages = Array.isArray(session.messages) ? session.messages : [];
   const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 250) : 160;
-  const messageStart = Math.max(0, messages.length - safeLimit);
+  const messageEnd = Number.isInteger(before) ? Math.max(0, Math.min(before, messages.length)) : messages.length;
+  const messageStart = Math.max(0, messageEnd - safeLimit);
   const { forkContext, ...shown } = session;
   return {
     ...shown,
     forkPending: Boolean(forkContext),
     messageCount: messages.length,
     messageStart,
+    messageEnd,
     hasEarlierMessages: messageStart > 0,
-    messages: messages.slice(messageStart).map(message => ({
+    hasLaterMessages: messageEnd < messages.length,
+    messages: messages.slice(messageStart, messageEnd).map(message => ({
       ...message,
       ...(/user|human/i.test(message.role || '') && typeof message.text === 'string' ? { text: forkedMessageText(message.text) } : {}),
       attachments: Array.isArray(message.attachments)
@@ -1252,7 +1256,7 @@ async function claudeAuthStatus(force = false) {
     detail,
     accounts,
     activeAccountId: active?.id || null,
-    rateLimits: claudeRateLimits,
+    rateLimits: currentClaudeUsage(claudeRateLimits, active?.id),
     models: CLAUDE_MODELS,
     permissionMode: await readClaudePermissionMode(),
     consoleProfileSignInOffered: Boolean(parsed?.consoleProfileSignInOffered),
@@ -1295,11 +1299,45 @@ async function clearClaudeAuth() {
     await runProcess(claudePath, ['auth', 'logout'], { timeout: 12000 });
   }
   claudeStatusCache = { at: 0, data: null };
+  clearClaudeUsage();
   return { signedOut: true };
 }
 
 let claudeLoginProcess = null;
 let claudeRateLimits = null;
+
+// The active Claude account's usage windows, asked from Anthropic at most
+// once a minute so the account popout shows them like the Codex one does,
+// not only after a reply has reported them. API-key accounts have none.
+let claudeUsageRefresh = { at: 0, accountId: null, promise: null };
+let claudeUsageGeneration = 0;
+function clearClaudeUsage() {
+  claudeUsageGeneration++;
+  claudeUsageRefresh = { at: 0, accountId: null, promise: null };
+  claudeRateLimits = null;
+  claudeStatusCache = { at: 0, data: null };
+}
+async function refreshClaudeUsage() {
+  const account = await accountStore.active('claude');
+  if (claudeUsageRefresh.accountId && claudeUsageRefresh.accountId !== (account?.id || null)) clearClaudeUsage();
+  if (claudeRateLimits?.accountId && claudeRateLimits.accountId !== account?.id) claudeRateLimits = null;
+  if (!account || account.kind === 'api_key') return null;
+  if (Date.now() - claudeUsageRefresh.at < 60_000) return claudeUsageRefresh.promise;
+  const generation = claudeUsageGeneration;
+  const promise = (async () => {
+    const token = account.kind === 'cli' ? await readClaudeCliToken() : await accountSecret(account.id);
+    const started = new Date().toISOString();
+    const limits = await fetchClaudeUsage(token, { accountId: account.id });
+    if (limits && generation === claudeUsageGeneration && (await accountStore.active('claude'))?.id === account.id) {
+      // A reply's rate_limit_event that arrived during the lookup is fresher.
+      claudeRateLimits = mergeClaudeUsage(claudeRateLimits, { ...limits, at: started });
+      claudeStatusCache = { at: 0, data: null };
+    }
+    return limits;
+  })().catch(() => null);
+  claudeUsageRefresh = { at: Date.now(), accountId: account.id, promise };
+  return promise;
+}
 
 // Claude Code's sign-in screens need a real terminal, so they open in a
 // console window the user can see. Sign-in is detected by polling.
@@ -1634,7 +1672,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
     // Subscription sessions report their five-hour and weekly windows.
     if (event.type === 'rate_limit_event' && event.rate_limit_info) {
       const info = event.rate_limit_info;
-      claudeRateLimits = { ...(claudeRateLimits || {}), [info.rateLimitType || 'current']: {
+      claudeRateLimits = { ...(currentClaudeUsage(claudeRateLimits, session.accountId) || {}), [info.rateLimitType || 'current']: {
         status: info.status || null, resetsAt: info.resetsAt ? new Date(info.resetsAt * 1000).toISOString() : null,
         usedPercent: Number.isFinite(info.utilization) ? Math.round(info.utilization * 100) : null,
       }, accountId: session.accountId || null, at: new Date().toISOString() };
@@ -3407,13 +3445,20 @@ async function sessionRecord(id) {
   }
 }
 
+// A rollout is parsed again only when it has changed; the chat view polls
+// this while a conversation is open, and the tail read can be 16 MB.
+const recentConversationCache = new Map();
 async function recentConversation(id) {
   const record = await sessionRecord(id);
   if (!record) throw new Error('Session not found');
   const handle = await open(record.rollout_path, 'r');
   try {
     const info = await handle.stat();
-    const size = Math.min(info.size, 2_000_000);
+    const cached = recentConversationCache.get(record.rollout_path);
+    if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs) {
+      return { ...cached.result, messages: cached.result.messages.slice(), observedAt: new Date().toISOString(), unchanged: true };
+    }
+    const size = Math.min(info.size, 16_000_000);
     const buffer = Buffer.alloc(size);
     const { bytesRead } = await handle.read(buffer, 0, size, info.size - size);
     const data = buffer.subarray(0, bytesRead);
@@ -3480,8 +3525,8 @@ async function recentConversation(id) {
         messages.push({ role: payload.role, text: visibleText.slice(0, 8000), time: entry.timestamp, attachments });
       }
     }
-    return {
-      messages: messages.slice(-160),
+    const result = {
+      messages: messages.slice(-2000),
       tokensUsed: record.tokens_used,
       usage,
       observedState,
@@ -3489,6 +3534,9 @@ async function recentConversation(id) {
       source: 'local session log',
       observedAt: new Date().toISOString(),
     };
+    recentConversationCache.set(record.rollout_path, { size: info.size, mtimeMs: info.mtimeMs, result });
+    if (recentConversationCache.size > 8) recentConversationCache.delete(recentConversationCache.keys().next().value);
+    return { ...result, messages: result.messages.slice() };
   } finally {
     await handle.close();
   }
@@ -4448,6 +4496,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     const tail = searchParams.get('tail');
     const limit = Number(tail);
     const safeLimit = Number.isInteger(limit) && limit > 0 && limit <= 250 ? limit : 160;
+    const requestedBefore = searchParams.get('before');
+    const before = requestedBefore !== null && /^\d+$/.test(requestedBefore) ? Number(requestedBefore) : null;
     const hasRequestedThread = searchParams.has('threadId');
     const requestedThreadId = searchParams.get('threadId') || '';
     const requestedChat = hasRequestedThread
@@ -4459,7 +4509,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     // A Claude chat imported from its transcript is re-read (cached until the
     // file changes) so it always shows the transcript as Claude Code wrote it.
     if (requestedChat?.provider === 'claude' && requestedChat.externalTranscript && requestedChat.state !== 'working' && requestedChat.sessionId) {
-      const transcript = await readClaudeTranscript({ sessionId: requestedChat.sessionId }).catch(() => null);
+      const transcript = await readClaudeTranscript({ sessionId: requestedChat.sessionId, limit: 2000 }).catch(() => null);
       if (transcript?.messages?.length) requestedChat.messages = transcript.messages;
     }
     if (requestedChat?.provider === 'codex' && requestedThreadId) {
@@ -4469,7 +4519,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
         requestedChat.usage = history.usage;
         requestedChat.state = history.observedState === 'active' ? 'working' : 'idle';
         requestedChat.error = null;
-        stateStore?.save(requestedChat, 'owned');
+        if (!history.unchanged) stateStore?.save(requestedChat, 'owned');
       }
     }
     if (requestedChat?.provider === 'opencode' && requestedChat.sessionId) {
@@ -4480,7 +4530,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
       const now = new Date().toISOString();
       return { status: 200, data: { provider: null, threadId: null, model: null, state: 'idle', messages: [], usage: null, cwd: null, createdAt: now, updatedAt: now } };
     }
-    return { status: 200, data: publicChat(requestedChat, safeLimit) };
+    return { status: 200, data: publicChat(requestedChat, safeLimit, before) };
   }
   if (method === 'GET' && pathname === '/live/image') {
     const provider = searchParams.get('provider') || 'codex';
@@ -4681,7 +4731,11 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   }
   if (method === 'GET' && pathname === '/accounts') {
     await claudeAuthStatus().catch(() => null);
-    return { status: 200, data: { accounts: await accountStore.list(), palette: accountStore.palette, claudeLimits: claudeRateLimits } };
+    // A slow usage lookup must not hold the account list; the next request shows it.
+    await Promise.race([refreshClaudeUsage(), new Promise(resolve => setTimeout(resolve, 2500).unref())]);
+    const accounts = await accountStore.list();
+    const activeClaude = accounts.find(account => account.provider === 'claude' && account.active);
+    return { status: 200, data: { accounts, palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id) } };
   }
   if (method === 'POST' && pathname === '/accounts/update') {
     const body = parseBody(bodyText);
@@ -4697,6 +4751,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     await accountStore.remove(body.id);
     accountSecrets.delete(body.id);
     claudeStatusCache = { at: 0, data: null };
+    if (account?.provider === 'claude') clearClaudeUsage();
     if (account?.provider === 'codex' && account.active) {
       const next = await accountStore.active('codex');
       if (next) await switchCodexAccount(next.id);
@@ -4711,7 +4766,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     const session = body.threadId ? ownedChats.get(body.threadId) : null;
     if (session?.state === 'working') return { status: 409, data: { error: 'Switch accounts when this chat finishes its turn.' } };
     if (account.provider === 'codex') await switchCodexAccount(account.id);
-    else await accountStore.setActive('claude', account.id);
+    else { await accountStore.setActive('claude', account.id); clearClaudeUsage(); }
     // The chat keeps its thread or session: the next turn runs as this account.
     if (session) { session.accountId = account.id; stateStore?.save(session, 'owned'); emitSelectedChat(session); }
     claudeStatusCache = { at: 0, data: null };

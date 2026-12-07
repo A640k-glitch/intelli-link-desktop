@@ -467,7 +467,7 @@ function pageMemoryMap() {
 
 function pageMemoryId(view = state.currentView, section = null) {
   if (view === 'settings') return 'settings:' + (section || $('#settings-section')?.value || 'providers');
-  if (view === 'chat') return 'chat';
+  if (view === 'chat') return 'chat:' + (state.selected || state.chat?.threadId || 'new');
   if (view === 'sessions') return 'sessions';
   return view;
 }
@@ -509,7 +509,9 @@ function savePageMemory(view = state.currentView, section = null, id = null) {
   const focus = root.contains(document.activeElement) && document.activeElement.id
     ? document.activeElement.id : '';
   pageDisclosures.set(key, disclosures);
-  memory[key] = {scroll, searches, selected, focus, savedAt:Date.now()};
+  const chatScroller = view === 'chat' ? $('#chat-messages') : null;
+  const followBottom = chatScroller ? chatScroller.dataset.userScrolledUp !== 'true' : undefined;
+  memory[key] = {scroll, searches, selected, focus, followBottom, savedAt:Date.now()};
   const entries = Object.entries(memory).sort((a,b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0)).slice(0, 36);
   store.set(PAGE_MEMORY_KEY, JSON.stringify(Object.fromEntries(entries)));
   store.set('il-last-page', view === 'settings' ? 'settings/' + (section || $('#settings-section')?.value || 'providers') : view);
@@ -521,6 +523,13 @@ function restorePageMemory(view = state.currentView, section = null, id = null) 
   if (!saved) return false;
   const root = document.getElementById('view-' + view);
   if (!root) return false;
+  if (view === 'chat') {
+    const scroller = $('#chat-messages');
+    if (scroller) {
+      if (saved.followBottom === false) scroller.dataset.userScrolledUp = 'true';
+      else delete scroller.dataset.userScrolledUp;
+    }
+  }
   for (const [elementId, value] of Object.entries(saved.searches || {})) {
     const element = document.getElementById(elementId);
     if (element && root.contains(element) && element.value !== value) {
@@ -598,7 +607,7 @@ const state = {
   connected: false,
   status: 'offline',
   threads: [],
-  selected: '',
+  selected: store.get('il-session', '') || '',
   sessionFocusExplicit: false,
   sessionStates: {},
   workingThreadIds: new Set(),
@@ -1075,7 +1084,7 @@ const CHAT_VISIBLE_LIMIT = 160;
 function normalizeMessages(payload) {
   const arr = Array.isArray(payload) ? payload : payload?.messages || payload?.data?.messages || payload?.data || [];
   if (!Array.isArray(arr)) return [];
-  return arr.slice(-CHAT_VISIBLE_LIMIT).map(item => {
+  return arr.map(item => {
     const text = textOf(item);
     const originalRole = String(item?.role || item?.author || item?.type || 'agent').toLowerCase();
     const instructionOutput = /^(system|developer|instruction)$/i.test(originalRole) || /^(?:#{1,3}\s*)?(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|[^\n]{1,180}\.md)\s+instructions?(?:\s+for\b|\s*(?:\r?\n|$))/i.test(text.trim());
@@ -1375,12 +1384,12 @@ function navigate(route, options = {}) {
   if (view === 'chat') {
     renderChat();
     requestAnimationFrame(syncChatHistoryLayout);
-    const hasChatMemory = Boolean(pageMemoryMap().chat);
+    const hasChatMemory = Boolean(pageMemoryMap()[pageMemoryId('chat')]);
     if (hasChatMemory) requestAnimationFrame(() => { if (state.currentView === 'chat') restorePendingPageMemory('chat'); });
     else scrollTranscriptToLatest($('#chat-messages'));
     if (state.connected) loadChat(true)?.then(() => {
       if (state.currentView !== 'chat') return;
-      if (pageMemoryMap().chat) restorePendingPageMemory('chat');
+      if (pageMemoryMap()[pageMemoryId('chat')]) restorePendingPageMemory('chat');
       else scrollTranscriptToLatest($('#chat-messages'));
     });
   }
@@ -2299,14 +2308,13 @@ function renderSessions() {
         : sessionTitle(thread);
       const stateLabel = sessionStateLabel({ working: activeThread, attention: needsAttention(thread), tracked: isTrackedWork(thread) || agent });
       const focusOpen = thread.id === sessionsId() && state.sessionFocusExplicit;
-      // Figma v2 Sessions row: provider mark and title · agent · folder · messages · updated.
+      // Provider mark and title · folder · messages · updated.
       const folder = thread.cwd ? thread.cwd.split(/[\\/]/).filter(Boolean).at(-1) : '—';
       const messages = Number.isFinite(thread.raw?.messageCount) ? String(thread.raw.messageCount) : '';
       const attention = !activeThread && needsAttention(thread);
       return `<div class="session-task-entry${child ? ' is-child-agent' : ''}"><button type="button" class="sess-row sess-table-row provider-${esc(provider)}${activeThread ? ' is-working' : ''}${agent ? ' is-subagent' : ''}${child ? ' is-child-agent' : ''}${focusOpen ? ' active' : ''}" data-session="${esc(thread.id)}" data-provider="${esc(provider)}" aria-expanded="${focusOpen}" aria-label="${esc(taskTitle)} · ${esc(agent ? thread.agentRole || 'Subagent' : providerLabel(provider))} · ${esc(folder)} · ${activeThread ? 'Working' : esc(stateLabel)}">
         <span class="sess-mark">${providerLogoMarkup(provider)}${activeThread || attention ? `<i class="status-dot${activeThread ? ' active' : ' attention'}"></i>` : ''}</span>
         <span class="sess-title"><strong title="${esc(taskTitle)}">${esc(taskTitle)}</strong></span>
-        <span class="sess-agent">${esc(agent ? thread.agentRole || 'Subagent' : agentName(provider))}</span>
         <span class="sess-folder" title="${esc(thread.cwd || '')}">${esc(folder)}</span>
         <span class="sess-count">${messages}</span>
         <span class="session-age${activeThread ? ' is-working' : attention ? ' is-attention' : ''}" data-session-activity>${activeThread ? `${activityMark}Working` : attention ? 'Needs you' : esc(threadAgeLabel(thread))}</span>
@@ -2347,7 +2355,7 @@ function renderSessions() {
     const byDate = [...parentThreads].sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
     const hasCounts = byDate.some(thread => Number.isFinite(thread.raw?.messageCount));
     list.classList.toggle('has-counts', hasCounts);
-    const head = `<div class="sess-table-head" aria-hidden="true"><span></span><span>Title</span><span>Agent</span><span>Folder</span><span>${hasCounts ? 'Messages' : ''}</span><span>Updated</span></div>`;
+    const head = `<div class="sess-table-head" aria-hidden="true"><span></span><span>Title</span><span>Folder</span><span>${hasCounts ? 'Messages' : ''}</span><span>Updated</span></div>`;
     list.innerHTML = head + groupByRecency(byDate, when).map(group =>
       `<section class="session-monitor-section sess-day" aria-label="${esc(group.label)}"><h3>${esc(group.label)}</h3><div class="session-monitor-grid">${group.items.map(renderGroup).join('')}</div></section>`).join('');
   }
@@ -4706,14 +4714,19 @@ function wireSplitView() {
       toggle?.setAttribute('title', count ? `Split view · ${count} open (Ctrl+\\)` : 'Split view: open a page or chat beside this one (Ctrl+\\)');
       const structure = `${layout.orientation || 'side'}:${layout.panes.map(pane => pane.kind).join(',')}`;
       if (structure !== lastSplitStructure) {
+        // Panes open equal; widths the user dragged afterwards are saved and
+        // come back as they were after a refresh or restart, so the layout
+        // restored at startup is not shared out again.
+        const restored = lastSplitStructure === '';
         lastSplitStructure = structure;
         fitBrowserColumn();
-        scheduleSplitAutoSize();
+        if (!restored) scheduleSplitAutoSize();
       }
     },
   });
   if (!paneDock) return;
-  scheduleSplitAutoSize();
+  fitBrowserColumn();
+  autoSizeBrowser();
   const button = $('#tb-split-btn');
   const menu = $('#split-menu');
   if (!button || !menu) return;
@@ -5086,10 +5099,30 @@ function ensureTranscriptScrollTracking(scroller) {
   trackedTranscriptScrollers.add(scroller);
   scroller.addEventListener('scroll', () => {
     const distanceFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    // Rows added or removed above the viewport move scrollTop (scroll
+    // anchoring) and fire this event; while a follow is pending that is not
+    // the user scrolling up.
+    if (distanceFromBottom > 40 && scroller.dataset.followPending === 'true') return;
     if (distanceFromBottom > 40) {
       scroller.dataset.userScrolledUp = 'true';
+      if (scroller.id === 'chat-messages' && chatHistoryBefore === null && Number.isInteger(state.chat?.messageEnd)) {
+        const threadId = state.chat.threadId;
+        if (threadId) {
+          chatHistoryBefore = state.chat.messageEnd;
+          chatHistoryFrozenByScroll = true;
+          rememberChatHistory(threadId, { before: chatHistoryBefore, auto: true });
+        }
+      }
     } else if (distanceFromBottom <= 24) {
       delete scroller.dataset.userScrolledUp;
+      if (scroller.id === 'chat-messages' && chatHistoryFrozenByScroll && chatHistoryBefore !== null) {
+        chatHistoryBefore = null;
+        chatHistoryFrozenByScroll = false;
+        if (state.chat?.threadId) {
+          rememberChatHistory(state.chat.threadId, null);
+        }
+        void loadChat(true);
+      }
     }
     if (scroller.id === 'chat-messages') {
       const btn = $('#chat-scroll-bottom');
@@ -5118,13 +5151,18 @@ function followTranscript(scroller) {
 
 function scrollTranscriptToLatest(scroller) {
   ensureTranscriptScrollTracking(scroller);
-  if (scroller) delete scroller.dataset.userScrolledUp;
+  if (scroller) {
+    delete scroller.dataset.userScrolledUp;
+    scroller.dataset.followPending = 'true';
+  }
   if (scroller?.id === 'chat-messages') {
     const btn = $('#chat-scroll-bottom');
     if (btn) btn.hidden = true;
   }
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (scroller?.isConnected && scroller.dataset.userScrolledUp !== 'true') {
+    if (!scroller) return;
+    delete scroller.dataset.followPending;
+    if (scroller.isConnected && scroller.dataset.userScrolledUp !== 'true') {
       scroller.scrollTop = scroller.scrollHeight;
     }
   }));
@@ -5504,9 +5542,88 @@ function refreshChatUserMessageDisclosures() {
 }
 
 let renderedChatModelSignature = '';
+let chatHistoryBefore = null;
+let chatHistoryThreadId = '';
+let chatHistoryFrozenByScroll = false;
+// The history page each chat was left on, newest first, capped like page memory.
+const CHAT_HISTORY_KEY = 'il-chat-history';
+function chatHistoryMemory() {
+  try { const map = JSON.parse(store.get(CHAT_HISTORY_KEY, '{}')); return map && typeof map === 'object' ? map : {}; }
+  catch { return {}; }
+}
+function rememberChatHistory(threadId, entry) {
+  const map = chatHistoryMemory();
+  if (entry) map[threadId] = { ...entry, savedAt: Date.now() };
+  else delete map[threadId];
+  const kept = Object.entries(map).sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0)).slice(0, 36);
+  store.set(CHAT_HISTORY_KEY, JSON.stringify(Object.fromEntries(kept)));
+}
+const savedChatHistoryBefore = threadId => {
+  const value = chatHistoryMemory()[threadId]?.before;
+  return Number.isInteger(value) && value >= 0 ? value : null;
+};
+
+// The pager is kept and updated in place, so focus on Older/Newer survives a poll.
+function renderChatHistoryPager(host, snapshot) {
+  const start = Number(snapshot?.messageStart);
+  const end = Number(snapshot?.messageEnd);
+  const count = Number(snapshot?.messageCount);
+  let pager = host.querySelector('.chat-history-pager');
+  if (!Number.isInteger(start) || !Number.isInteger(end) || !Number.isInteger(count) || count <= end - start) {
+    pager?.remove();
+    return;
+  }
+  if (!pager) {
+    pager = document.createElement('div');
+    pager.className = 'chat-history-pager';
+    pager.setAttribute('role', 'navigation');
+    pager.setAttribute('aria-label', 'Conversation history pages');
+    const label = document.createElement('span');
+    const older = document.createElement('button');
+    older.type = 'button';
+    older.id = 'chat-history-older';
+    older.className = 'btn tiny';
+    older.textContent = 'Older';
+    older.addEventListener('click', () => openChatHistoryPage(Number(pager.dataset.start)));
+    const newer = document.createElement('button');
+    newer.type = 'button';
+    newer.id = 'chat-history-newer';
+    newer.className = 'btn tiny';
+    newer.textContent = 'Newer';
+    newer.addEventListener('click', () => openChatHistoryPage(Math.min(Number(pager.dataset.count), Number(pager.dataset.end) + CHAT_VISIBLE_LIMIT)));
+    pager.append(older, label, newer);
+  }
+  pager.dataset.start = String(start);
+  pager.dataset.end = String(end);
+  pager.dataset.count = String(count);
+  pager.querySelector('span').textContent = `Messages ${start + 1}–${end} of ${count}`;
+  pager.querySelector('#chat-history-older').disabled = start === 0;
+  pager.querySelector('#chat-history-newer').disabled = end >= count;
+  if (host.firstChild !== pager) host.prepend(pager);
+}
+
+async function openChatHistoryPage(before) {
+  const threadId = state.selected || state.chat?.threadId;
+  if (!threadId || !state.connected) return;
+  chatHistoryThreadId = threadId;
+  chatHistoryBefore = before >= Number(state.chat?.messageCount) ? null : before;
+  chatHistoryFrozenByScroll = false;
+  rememberChatHistory(threadId, chatHistoryBefore === null ? null : { before: chatHistoryBefore, auto: false });
+  chatRevision++;
+  const scroller = $('#chat-messages');
+  if (scroller) scroller.dataset.userScrolledUp = 'true';
+  // A poll already in flight would make loadChat return at once and lose the click.
+  for (let waited = 0; chatFetchPending && waited < 3000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
+  await loadChat(true);
+  if (scroller) scroller.scrollTop = 0;
+  savePageMemory('chat');
+}
+
 function renderChat() {
+  const perfStart = performance.now();
   updateSidebarWork();
   renderChatHistory();
+  window.__perfTrace?.push({ name: 'renderChatHistory', ms: performance.now() - perfStart });
   const host = $('#chat-transcript');
   const scroller = $('#chat-messages');
   ensureTranscriptScrollTracking(scroller);
@@ -5630,8 +5747,12 @@ function renderChat() {
           <button class="btn primary" data-action="connect">Start runtime</button>`}
       </div>`;
   } else {
+    const transcriptStart = performance.now();
     renderTranscriptRows(host, scroller, { threadId: data?.threadId, messages, working, busy: state.chatBusy });
+    window.__perfTrace?.push({ name: 'renderTranscriptRows', ms: performance.now() - transcriptStart, count: messages.length });
+    renderChatHistoryPager(host, data);
   }
+  window.__perfTrace?.push({ name: 'renderChat', ms: performance.now() - perfStart, count: messages.length });
 }
 
 // The message rows of a transcript: the main chat and each docked chat draw
@@ -5639,6 +5760,9 @@ function renderChat() {
 // place, so scroll position, open tool rows and text selection survive.
 // busy: a message is being sent from this chat's composer.
 function renderTranscriptRows(host, scroller, { threadId, messages, working, busy }) {
+  const perfParts = window.__perfTrace ? { provider: 0, create: 0, insert: 0, when: 0, selection: 0, userText: 0, markdown: 0, disclosure: 0, thinking: 0, timestamp: 0, other: 0 } : null;
+  const wasFollowing = scroller && scroller.dataset.userScrolledUp !== 'true'
+    && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 40;
   const data = { threadId };
   let inner = host.querySelector('.chat-inner');
   if (!inner) {
@@ -5650,6 +5774,8 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
   const visibleKeys = new Set(keys);
   const rows = new Map();
   for (const row of inner.children) rows.set(row.dataset.key, row);
+  const selection = window.getSelection();
+  const selectionAnchor = selection && !selection.isCollapsed ? selection.anchorNode : null;
   const optimistic = inner.querySelector('[data-optimistic]');
   if (optimistic) {
     const match = messages.findIndex(message => /user|human/.test(message.role)
@@ -5664,13 +5790,17 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
   for (const [key, row] of rows) if (!visibleKeys.has(key)) row.remove();
   let changed = false;
   messages.forEach((message, index) => {
+    const rowStarted = perfParts ? performance.now() : 0;
     const user = /user|human/.test(message.role);
     const instruction = message.outputType === 'instruction' || message.role === 'instruction';
     const tool = instruction || message.outputType === 'tool' || /tool|command|activity/.test(message.role);
+    const providerStarted = perfParts ? performance.now() : 0;
     const prov = resolveMessageProvider(message, index, messages);
+    if (perfParts) perfParts.provider += performance.now() - providerStarted;
     const key = keys[index];
     let row = rows.get(key);
     if (!row) {
+      const createStarted = perfParts ? performance.now() : 0;
       const next = document.createElement(tool ? 'details' : 'div');
       next.className = tool ? 'chat-tool' : user ? `chat-msg me provider-${prov}` : `chat-msg agent provider-${prov}`;
       next.dataset.provider = prov;
@@ -5685,6 +5815,7 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
         (user ? '' : '<button type="button" class="chat-copy chat-retry" data-retry-chat title="Retry: send the prompt before this reply again" aria-label="Retry this reply"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>') +
         '</div></div>';
       row = next;
+      if (perfParts) perfParts.create += performance.now() - createStarted;
       changed = true;
       if (tool) {
         row.addEventListener('click', event => {
@@ -5700,8 +5831,12 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
       if (row.className !== cls) row.className = cls;
       row.dataset.provider = prov;
     }
+    const insertStarted = perfParts ? performance.now() : 0;
     if (inner.children[index] !== row) inner.insertBefore(row, inner.children[index] || null);
+    if (perfParts) perfParts.insert += performance.now() - insertStarted;
+    const whenStarted = perfParts ? performance.now() : 0;
     const when = messageTimestamp(message);
+    if (perfParts) perfParts.when += performance.now() - whenStarted;
     if (tool) {
       const duration = processDuration(message);
       const activeOperation = working && /^(started|running|in.?progress|background process started)$/i.test(message.status || '');
@@ -5753,8 +5888,7 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
           }));
         }
       }
-      const selection = window.getSelection();
-      const selecting = selection && !selection.isCollapsed && bubble.contains(selection.anchorNode);
+      const selecting = selectionAnchor && bubble.contains(selectionAnchor);
       if (!selecting && (row.messageText !== message.text || row.displayText !== presentation.text || row.richMessage !== rich)) {
         if (!hasText) {
           bubble.hidden = true;
@@ -5763,12 +5897,16 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
         } else if (rich) {
           bubble.hidden = false;
           bubble.classList.add('message-prose');
+          const markdownStarted = perfParts ? performance.now() : 0;
           renderMessage(bubble, row.querySelector('.message-outputs'), presentation.text, !user);
+          if (perfParts) perfParts.markdown += performance.now() - markdownStarted;
         } else {
+          const userTextStarted = perfParts ? performance.now() : 0;
           bubble.hidden = false;
           bubble.classList.remove('message-prose');
           row.querySelector('.message-outputs').replaceChildren();
           updateChatText(bubble, presentation.text);
+          if (perfParts) perfParts.userText += performance.now() - userTextStarted;
         }
         row.messageText = message.text;
         row.displayText = presentation.text;
@@ -5776,7 +5914,12 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
         bubbleChanged = true;
         changed = true;
       }
-      if (user && bubbleChanged) syncChatUserMessageDisclosure(row, bubble);
+      if (user && bubbleChanged) {
+        const disclosureStarted = perfParts ? performance.now() : 0;
+        syncChatUserMessageDisclosure(row, bubble);
+        if (perfParts) perfParts.disclosure += performance.now() - disclosureStarted;
+      }
+      const thinkingStarted = perfParts ? performance.now() : 0;
       const thinking = row.querySelector('.chat-thinking');
       if (thinking) {
         const reasoning = message.reasoning || '';
@@ -5794,12 +5937,19 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
         const nextLabel = working && !hasText ? 'Thinking…' : 'Thought process';
         if (label && label.textContent !== nextLabel) label.textContent = nextLabel;
       }
+      if (perfParts) perfParts.thinking += performance.now() - thinkingStarted;
     }
-    if (!tool) setMessageTime(row.querySelector('time'), when);
+    if (!tool) {
+      const timestampStarted = perfParts ? performance.now() : 0;
+      setMessageTime(row.querySelector('time'), when);
+      if (perfParts) perfParts.timestamp += performance.now() - timestampStarted;
+    }
+    if (perfParts) perfParts.other += performance.now() - rowStarted;
   });
+  if (perfParts) window.__perfTrace.push({ name: 'transcriptParts', ...perfParts });
   watchRecordedImages(inner);
   host.querySelector('.chat-followups')?.remove();
-  if (changed) followTranscript(scroller);
+  if (changed && wasFollowing) scrollTranscriptToLatest(scroller);
 }
 
 const chatReopenAttempts = new Set();
@@ -5809,6 +5959,11 @@ async function loadChat(silent = false) {
   chatFetchPending = true;
   const revision = chatRevision;
   const requestedThreadId = state.selected || state.chat?.threadId || '';
+  if (requestedThreadId !== chatHistoryThreadId) {
+    chatHistoryBefore = savedChatHistoryBefore(requestedThreadId);
+    chatHistoryFrozenByScroll = Boolean(chatHistoryMemory()[requestedThreadId]?.auto);
+    chatHistoryThreadId = requestedThreadId;
+  }
   // A new chat lives only here until its first message; the service's
   // current chat would pull the previous conversation back in.
   if (state.chatDraft && !requestedThreadId) {
@@ -5819,6 +5974,7 @@ async function loadChat(silent = false) {
   try {
     const query = new URLSearchParams({ tail: String(CHAT_VISIBLE_LIMIT) });
     if (requestedThreadId) query.set('threadId', requestedThreadId);
+    if (chatHistoryBefore !== null) query.set('before', String(chatHistoryBefore));
     let snapshot;
     try {
       snapshot = await api('/chat?' + query.toString());
@@ -6993,8 +7149,21 @@ function handleCompanionEvent(payload) {
     if (prevWorking && !nextWorking && (data?.state === 'completed' || data?.state === 'idle')) {
       playFinishedSound();
     }
-    chatRevision++;
     const previousError = state.chat?.error;
+    if (chatHistoryBefore !== null && !movedToCopy) {
+      // The reader is on an earlier page: its rows stay, but the chat's
+      // state, error, usage and message count still move on.
+      if (state.chat && data) {
+        const { messages, messageStart, messageEnd, hasEarlierMessages, hasLaterMessages, ...rest } = data;
+        Object.assign(state.chat, rest);
+        if (data.error && data.error !== previousError) recordUsageLimit(data.error, data.model || state.selectedModel);
+        scheduleChatRender();
+        renderUsage();
+        renderChatHistory();
+      }
+      return;
+    }
+    chatRevision++;
     state.chat = data || state.chat;
     if (data?.error && data.error !== previousError) recordUsageLimit(data.error, data.model || state.selectedModel);
     state.chatKey = '';
@@ -7004,6 +7173,7 @@ function handleCompanionEvent(payload) {
     return;
   }
   if (name === 'chat-delta') {
+    if (chatHistoryBefore !== null) return; // live output belongs to a later page
     chatRevision++;
     if (!state.chat) state.chat = { state: 'working', messages: [] };
     if (!Array.isArray(state.chat.messages)) state.chat.messages = [];
@@ -7017,6 +7187,7 @@ function handleCompanionEvent(payload) {
     return;
   }
   if (name === 'chat-terminal-output') {
+    if (chatHistoryBefore !== null) return;
     if (!state.chat || data?.threadId !== state.chat.threadId) return;
     const outputs = new Map(data.items.map(item => [item.id, item.output]));
     for (const item of state.chat.messages || []) {
@@ -9184,6 +9355,8 @@ function wire() {
       if (snapshot?.threadId !== threadId) throw new Error('The provider returned a different chat. The selected conversation was left unchanged.');
       state.chat = snapshot;
       state.selected = threadId;
+      store.set('il-session', threadId);
+      chatHistoryThreadId = '';
       state.chatDraft = false;
       state.chatCwd = snapshot.cwd || threadById(threadId)?.cwd || '';
       rememberWorkingFolder(state.chatCwd);
@@ -9191,7 +9364,8 @@ function wire() {
       else store.del('il-chat-cwd');
       if ($('#chat-cwd-input')) $('#chat-cwd-input').value = snapshot.cwd || '';
       navigate('chat');
-      if ($('#view-chat')?.getBoundingClientRect().width <= 760) setChatHistoryOpen(false);
+      syncChatHistoryLayout();
+      if ($('#chat-split')?.classList.contains('history-compact')) setChatHistoryOpen(false);
       renderChat();
       scrollTranscriptToLatest($('#chat-messages'));
       renderChatHistory();
@@ -9281,19 +9455,23 @@ function wire() {
   });
   $('#detail-open')?.addEventListener('click', async event => {
     const button = event.currentTarget;
-    const threadId = state.selected;
+    const threadId = sessionsId();
     if (!threadId || !state.connected) return;
     button.disabled = true;
     try {
       const snapshot = await api('/chat/select', { method: 'POST', body: { threadId, tail: CHAT_VISIBLE_LIMIT } });
       chatRevision++;
       state.chat = snapshot;
-      if (state.currentView !== 'sessions' || state.selected !== threadId) return;
+      if (sessionsId() !== threadId) return;
+      state.selected = threadId;
+      store.set('il-session', threadId);
+      state.chatDraft = false;
+      chatHistoryThreadId = '';
       if ($('#chat-cwd-input')) $('#chat-cwd-input').value = snapshot.cwd || '';
       navigate('chat');
       $('#chat-input').focus();
     } catch (error) {
-      if (state.currentView === 'sessions' && state.selected === threadId) {
+      if (sessionsId() === threadId) {
         setText('#chat-error', errorMessage(error));
         $('#chat-error').classList.add('error');
       }

@@ -56,7 +56,7 @@ try {
       localStorage.setItem('il-zoom', String(zoom));
       localStorage.setItem('il-last-page', 'chat');
       localStorage.setItem('il-selected-model', 'gpt-5.5');
-      localStorage.setItem('il-pane-layout', JSON.stringify({ panes: [{ kind: `chat:${SIDE}`, width: 520 }], focused: `chat:${SIDE}` }));
+      localStorage.setItem('il-pane-layout', JSON.stringify({ panes: [{ kind: `chat:${SIDE}`, width: 400 }], focused: `chat:${SIDE}` })); // saved widths are kept at startup, so leave room to drag at 125% zoom
     }, { SIDE, zoom });
     // Nothing reaches a real companion: routes not stubbed below answer empty.
     // (Later routes win, so this one is registered first.)

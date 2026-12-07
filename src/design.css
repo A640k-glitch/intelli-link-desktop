@@ -1122,6 +1122,8 @@ html:not([data-theme="white"]) #window ::-webkit-scrollbar-thumb { background: r
 #window .pane-dock { display: flex; flex: none; min-height: 0; max-width: calc(100% - 440px); overflow-x: auto; border-left: 1px solid var(--stroke); }
 #window .pane-dock[hidden] { display: none; }
 #window .dock-pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 280px; min-height: 0; background: var(--bg); }
+/* A pane marks a working chat with is-working; the generic inline pill rule for that class must not reshape the pane. */
+#window .dock-pane.is-working { display: flex; align-items: normal; gap: 0; white-space: normal; }
 #window .dock-pane + .dock-pane { border-left: 1px solid var(--stroke); }
 #window .dock-resize { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 6; }
 #window .dock-resize:hover, body.is-pane-resizing #window .dock-resize:active { background: color-mix(in srgb, var(--text) 14%, transparent); }

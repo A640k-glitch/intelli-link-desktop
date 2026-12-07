@@ -143,7 +143,8 @@ export async function findClaudeTranscript({ home, sessionId } = {}) {
 // Long transcripts are read once; after that only the lines appended since
 // the last read are parsed, so reopening a big chat stays fast.
 const parsedTranscripts = new Map();
-const KEEP_MESSAGES = 400;
+const KEEP_MESSAGES = 2000;
+const KEEP_TRANSCRIPTS = 8; // most recently read transcripts stay parsed
 
 function transcriptMessage(line) {
   let entry;
@@ -154,7 +155,7 @@ function transcriptMessage(line) {
   return { id: typeof entry.uuid === 'string' ? entry.uuid : undefined, role: entry.type, text, at: entry.timestamp || null };
 }
 
-export async function readClaudeTranscript({ home, sessionId, limit = 160 } = {}) {
+export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {}) {
   const path = await findClaudeTranscript({ home, sessionId });
   if (!path) return null;
   const info = await stat(path).catch(() => null);
@@ -182,8 +183,10 @@ export async function readClaudeTranscript({ home, sessionId, limit = 160 } = {}
       const rest = buffer.subarray(end + 1).toString('utf8').trim();
       if (rest) tail = transcriptMessage(rest);
     } finally { await handle.close(); }
-    parsedTranscripts.set(path, cached);
   }
+  parsedTranscripts.delete(path);
+  parsedTranscripts.set(path, cached);
+  if (parsedTranscripts.size > KEEP_TRANSCRIPTS) parsedTranscripts.delete(parsedTranscripts.keys().next().value);
   return { messages: [...cached.messages, ...(tail ? [tail] : [])].slice(-Math.max(1, limit)) };
 }
 

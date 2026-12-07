@@ -20,6 +20,7 @@ companion/.venv/
 /skills/
 /src/summary
 /checks/.tmp-*
+/checks/perf-results/
 /tools/opencode-evidence
 /investigation.cany/
 /craft.json
