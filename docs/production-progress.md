@@ -10,8 +10,8 @@ This checklist maps the proposals in `production-plan.md` into finishable steps.
 | --- | --- | --- | --- |
 | 1 | Preserve the current build; move generated screenshots, logs, one-off root scripts and the older root executable out of the repo; ignore new root screenshots. | MSI hash matches its archive copy; moved files are present; build has not run. | Complete locally |
 | 2 | Review the existing staged deletions and finish Git cleanup in small, scoped commits. | Only intended generated files leave tracking; source and installed artifacts remain available. | Complete locally |
-| 3 | Add Windows CI for tests, syntax, and Rust checks. Keep installer creation for the later release step, subject to explicit build authorization. | Workflow passes on the remote runner without producing an installer. | In progress |
-| 4 | Add a repeatable performance harness and record current baselines. | Cold start, theme/density, long transcript, stream frames, and memory results are reproducible. | Pending |
+| 3 | Add Windows CI for tests, syntax, and Rust checks. Keep installer creation for the later release step, subject to explicit build authorization. | Workflow passes on the remote runner without producing an installer. | Complete |
+| 4 | Add a repeatable performance harness and record current baselines. | Cold start, theme/density, long transcript, stream frames, and memory results are reproducible. | Complete |
 | 5 | Add automated layout coverage across the current pages and pane/window states. | Screenshot suite runs in under five minutes and catches a known layout defect. | Pending |
 | 6 | Replace short UI polling with pushed events and one safety refresh. | Event contract and live behavior pass; no UI interval under 60 seconds remains. | Pending |
 | 7 | Virtualize long transcripts and lists. | 2,000-message transcript meets the measured target without losing scroll or accessibility behavior. | Pending |
@@ -41,4 +41,25 @@ This checklist maps the proposals in `production-plan.md` into finishable steps.
 
 - Added a Windows GitHub Actions workflow for `npm ci`, JavaScript tests, JavaScript syntax checks, and strict Rust Clippy checks. It has no installer build step, preserving the current MSI as the latest build.
 - Local checks: 245 JavaScript tests passed; 122 JavaScript files passed `node --check`; `npm ci --dry-run` and Cargo locked metadata passed. Clippy passed after replacing one nested field type with a named alias.
-- Step 3 remains open until the Windows workflow runs successfully from the published source snapshot. The release workflow is manual, requires an explicit new-build confirmation, and creates a draft release; it has not run, so the existing MSI remains the latest build.
+- The [Windows CI run](https://github.com/A640k-glitch/intelli-link-desktop/actions/runs/47725897586) passed on the published `main` snapshot. The release workflow is manual, requires an explicit new-build confirmation, and creates a draft release; it has not run, so the existing MSI remains the latest build.
+
+## Step 4 progress — 2026-12-07
+
+- Harness: `tools/perf-baseline.mjs` (`npm run perf:baseline`, optional `--soak-minutes=N`) drives the preview server in headless Chrome with an in-page companion stub, so no provider process, real service call, or installer is involved. Each run writes `checks/perf-results/baseline-<time>.json` (ignored by Git).
+- Measured on the current source (three consecutive runs, 1440×900, Chrome headless, idle machine). Ranges span the three runs:
+
+| Metric | Result |
+| --- | --- |
+| Cold start to main window visible (3 loads per run) | median 409–516 ms, p95 489–622 ms |
+| Theme switch, click to two painted frames (10 per run) | median 34–35 ms, p95 36–48 ms |
+| Density switch, click to two painted frames (10 per run) | median 24–25 ms, p95 41–46 ms |
+| 2,000-message transcript, nav click to pager visible | 865–872 ms, of which rendering the 160 visible rows 619–629 ms |
+| Frame interval with 8 changing run cards (12 s, ~576 frames) | median 20.8 ms, p95 21.1 ms |
+| 60-minute preview JavaScript heap soak (one run, 61 samples) | 8.8 MiB at minute 1, 9.1 MiB at minute 60; completed with exit code 0 |
+
+- The 160-row visible page is a bound the harness asserts; the companion now serves `/chat?before=N` pages, and the UI keeps the page being read when newer output arrives. `node checks/chat-history-paging.mjs` covers paging, scroll follow, and restore after reload.
+- A scroll-follow race was fixed while finishing this step: after returning to the bottom, removing the oldest row shifted scroll position, and the scroll handler took that for a user scroll-up and re-froze the page. The scroll handler now ignores that shift while a follow is pending. The paging check passed three times in a row afterwards; 245 JavaScript tests pass.
+- Reproducibility risks: seven earlier runs taken while other work was running on the same machine showed transcript open at 2.8–4.5 s and cold start medians of 559–1009 ms, so baselines must be taken on an idle machine and compared as ranges. The frame interval sits at the headless vsync cadence in every run, so it shows no dropped frames rather than true per-frame cost; a real display is needed for that.
+- The harness is local-only: it needs Google Chrome and the preview server, so it is not part of the Windows CI job.
+- The completed soak is saved in `checks/perf-results/soak-60min.log` and `baseline-2026-12-07T02-09-40-881Z.json` (both ignored generated results). It started before the final code-review fixes. It establishes a preview heap baseline, not a final-source leak test or native app memory measurement; future performance changes should compare a fresh run under the same conditions.
+- After seven review findings were fixed, the final checks reported 250 JavaScript tests passed, syntax checks passed, and the history paging, docked chat follow, split-width and split-drag browser checks passed. The current source was committed and pushed to `main` as `adddfb0`; no installer build was run. Live Claude account usage remains unverified because the real OAuth response was not exercised.
