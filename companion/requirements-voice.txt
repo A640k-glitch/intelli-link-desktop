@@ -1,0 +1,5 @@
+# Optional local speech capture.
+# The wake word itself uses Windows System.Speech and needs none of this.
+faster-whisper>=1.1.0
+sounddevice>=0.5.0
+numpy>=2.0.0

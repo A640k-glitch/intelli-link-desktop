@@ -1,0 +1,32 @@
+node_modules
+
+# Build output
+src-tauri/target/
+/Intelli-Link.exe
+/*.png
+
+# Tool and runtime output
+*.log
+.playwright-mcp/
+.asar-*
+.tmp-*/
+Microsoft/
+investigation.cany/investigation/update.lock
+companion/.venv/
+/release/
+
+# Local agent and one-off check state
+.claude/
+/skills/
+/src/summary
+/checks/.tmp-*
+/tools/opencode-evidence
+/investigation.cany/
+/craft.json
+/feed.json
+/usage.json
+/capture/
+/inbox/
+/.vscode/
+/egm_lite_checklist.md
+/sessions_page_brainstorm.md

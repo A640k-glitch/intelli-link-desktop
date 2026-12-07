@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Intelli-Link design preview</title>
+<style>
+  html, body { margin: 0; background: #050806; overflow: hidden; }
+  iframe { display: block; border: 0; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<iframe id="frame"></iframe>
+<script>
+  const params = new URLSearchParams(location.search);
+  const frame = document.getElementById('frame');
+  const view = params.get('view');
+  frame.src = 'index.html' + (view ? '#' + view : '');
+  frame.addEventListener('load', () => {
+    const dismiss = setInterval(() => {
+      const w = frame.contentWindow;
+      const d = w.document.getElementById('permissions-dialog');
+      if (d?.open) w.document.querySelector('[data-action="dismiss-permissions"]')?.click();
+    }, 300);
+    setTimeout(() => clearInterval(dismiss), 6000);
+    setTimeout(() => {
+      try {
+        const w = frame.contentWindow;
+        if (params.get('onboard')) {
+          w.document.getElementById('window')?.classList.remove('side-hover-open');
+          const dlg = w.document.getElementById('onboard-dialog');
+          if (dlg) {
+            const st = w.document.createElement('style');
+            st.textContent = '#onboard-dialog{animation:none!important;opacity:1!important;transform:none!important}';
+            w.document.head.appendChild(st);
+            dlg.showModal();
+          }
+          const n = Number(params.get('step')) || 1;
+          const enforce = () => {
+            const dialog = w.document.getElementById('onboard-dialog');
+            if (!dialog || !dialog.open) return;
+            w.document.querySelectorAll('#onboard-dialog [data-step]').forEach(s => { s.hidden = Number(s.dataset.step) !== n; });
+            w.document.querySelectorAll('[data-step-dot]').forEach(d => d.classList.toggle('on', Number(d.dataset.stepDot) === n));
+            const num = w.document.getElementById('ob-step-num');
+            if (num) num.textContent = String(n);
+          };
+          enforce();
+          setInterval(enforce, 250);
+          w.document.querySelectorAll('.ob-env .check').forEach(c => c.classList.add('ok'));
+          w.document.querySelectorAll('.ob-env .check-detail').forEach(c => c.textContent = 'Ready');
+        }
+        if (params.get('theme')) w.document.documentElement.dataset.theme = params.get('theme');
+        if (params.get('cmdk')) w.document.getElementById('cmdk-open')?.click();
+        const tab = params.get('tab');
+        if (tab) w.document.querySelector(`.settings-tab-btn[data-tab="${tab}"]`)?.click();
+        if (params.get('step')) {
+          const n = Number(params.get('step')) || 1;
+          const dots = w.document.querySelectorAll('[data-step-dot]');
+          const steps = w.document.querySelectorAll('.onboard-step');
+          steps.forEach(s => { s.hidden = Number(s.dataset.step) !== n; });
+          dots.forEach(d => d.classList.toggle('on', Number(d.dataset.stepDot) === n));
+        }
+      } catch (err) {
+        document.title = 'ERR ' + err.message;
+      }
+    }, 2800);
+  });
+</script>
+</body>
+</html>

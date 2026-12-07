@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="crease" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#6d7d70" stop-opacity=".02"/>
+      <stop offset=".45" stop-color="#718174" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#718174" stop-opacity=".015"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff" stop-opacity=".54"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".01"/>
+    </linearGradient>
+    <radialGradient id="facet" cx=".5" cy=".5" r=".7">
+      <stop stop-color="#dce5dc" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#dce5dc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g opacity=".86">
+    <path d="M0 0h1600v1000H0z" fill="url(#facet)"/>
+    <path d="M796 492 0 0h490l306 492Z" fill="#d8e1d8" fill-opacity=".14"/>
+    <path d="m796 492 94-492h710L796 492Z" fill="#d3ded4" fill-opacity=".11"/>
+    <path d="m796 492 804-492v435l-804 57Z" fill="#fff" fill-opacity=".12"/>
+    <path d="m796 492 804-57v565L796 492Z" fill="#d4ddd4" fill-opacity=".13"/>
+    <path d="m796 492 804 508h-544L796 492Z" fill="#fff" fill-opacity=".12"/>
+    <path d="m796 492-20 508H0l816-508Z" fill="#d3ddd4" fill-opacity=".1"/>
+    <path d="m796 492-796 508V630l796-138Z" fill="#fff" fill-opacity=".14"/>
+    <path d="M0 0 796 492M1600 0 796 492M1600 435 796 492M1600 1000 796 492M1056 1000 796 492M0 1000 796 492M0 630 796 492M490 0 796 492M890 0 796 492" stroke="url(#crease)" stroke-width="2.2"/>
+    <path d="M0 4 792 488M1596 0 800 488M1598 438 801 496M1598 996 801 496M1057 996 801 496M2 996 791 496M2 628 791 496M492 3 791 488M894 2 800 488" stroke="url(#ridge)" stroke-width="1.15"/>
+    <path d="M0 120c218 104 412 216 796 372M1600 95c-284 102-474 222-804 398M45 1000c210-198 423-345 746-508M1542 1000c-257-224-466-371-746-508" stroke="#718174" stroke-opacity=".12" stroke-width="1.2"/>
+    <path d="M0 114c214 106 414 215 791 369M1597 90c-286 107-468 225-797 395M40 996c219-204 426-349 746-508M1547 996c-258-220-464-368-741-504" stroke="#fff" stroke-opacity=".32" stroke-width=".8"/>
+    <path d="M328 0c64 130 160 266 468 492M1280 0c-152 158-298 314-484 492M0 346c258 48 510 96 796 146M1600 756c-280-113-534-197-804-264" stroke="#748377" stroke-opacity=".11" stroke-width="1"/>
+  </g>
+</svg>

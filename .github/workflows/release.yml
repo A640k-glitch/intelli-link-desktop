@@ -1,0 +1,87 @@
+name: Draft Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: New version tag, for example v1.0.1
+        required: true
+        type: string
+      confirm_new_installer:
+        description: I authorize a new MSI build for this draft release
+        required: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: ${{ inputs.confirm_new_installer && github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Validate release tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw 'Use a new version tag such as v1.0.1'
+          }
+          $version = $env:RELEASE_TAG.Substring(1)
+          $npmVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $cargoText = Get-Content src-tauri/Cargo.toml -Raw
+          $packageSection = [regex]::Match($cargoText, '(?ms)^\[package\]\s*$\s*(.*?)(?=^\[|\z)').Groups[1].Value
+          $cargoVersion = [regex]::Match($packageSection, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if ($version -ne $npmVersion -or $version -ne $tauriVersion -or $version -ne $cargoVersion) {
+            throw 'Release tag must match the package, Tauri, and Cargo versions'
+          }
+          git ls-remote --exit-code --tags origin "refs/tags/$env:RELEASE_TAG" | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            throw 'This Git tag already exists'
+          }
+          if ($LASTEXITCODE -ne 2) {
+            throw 'Could not verify that the Git tag is new'
+          }
+      - name: Install dependencies
+        run: npm ci
+      - name: Test JavaScript
+        run: npm test
+      - name: Check Rust
+        shell: pwsh
+        run: |
+          node tools/stage-node.mjs
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not stage the bundled Node runtime'
+          }
+          rustup component add clippy
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not install Clippy'
+          }
+          cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - name: Build Windows installer
+        run: npm run build
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $installers = @(Get-ChildItem -Path src-tauri/target/release/bundle/msi -Filter 'Intelli-Link_*.msi' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one MSI, found $($installers.Count)"
+          }
+          gh release create $env:RELEASE_TAG "$($installers[0].FullName)" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft --latest=false --generate-notes
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not create the draft release'
+          }

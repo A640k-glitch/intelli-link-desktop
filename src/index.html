@@ -1,0 +1,2530 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Intelli-Link</title>
+  <link rel="icon" type="image/png" href="app-icon.png" />
+  <link rel="apple-touch-icon" href="app-icon.png" />
+  <script src="theme-init.js"></script>
+  <script src="boot-guard.js"></script>
+  <link rel="stylesheet" href="style.css?v=4.3.0" />
+  <link rel="stylesheet" href="design.css?v=4.3.0" />
+  <link rel="stylesheet" href="v2.css?v=4.3.0" />
+</head>
+
+<body>
+
+  <!-- ================= CUSTOM ICON SET — drawn for Intelli-Link ================= -->
+  <svg class="sprite" aria-hidden="true" width="0" height="0">
+    <defs>
+      <symbol id="i-brand-codex" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none"
+          d="M22.28 9.82a5.98 5.98 0 0 0-.51-4.91 6.05 6.05 0 0 0-6.51-2.9A6.06 6.06 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.52 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.2 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.08zm-9.02 12.61a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zm-9.66-4.13a4.47 4.47 0 0 1-.54-3.01l.15.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95a4.5 4.5 0 0 1-6.14-1.65zM2.34 7.9a4.48 4.48 0 0 1 2.37-1.97v5.67a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0l-4.83-2.79A4.5 4.5 0 0 1 2.34 7.87zm16.6 3.85L13.1 8.36l2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.1v-5.67a.8.8 0 0 0-.4-.67zm2.01-3.02l-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.15.08-4.77 2.76a.8.8 0 0 0-.4.68zm1.1-2.37l2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5Z" />
+      </symbol>
+      <symbol id="i-brand-claude" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none"
+          d="m4.71 15.96 4.72-2.65.08-.23-.08-.13h-.23l-.79-.05-2.7-.07-2.33-.1-2.27-.12-.57-.12-.53-.7.05-.36.48-.32.69.06 1.52.1 2.27.16 1.66.1 2.44.25h.39l.06-.16-.14-.1-.1-.09L6.97 9.84l-2.55-1.69-1.33-.97-.73-.5-.36-.45-.16-1.01.66-.72.88.06.22.06.9.69 1.9 1.47 2.49 1.84.37.3.14-.1.02-.07-.16-.28-1.36-2.44-1.44-2.5-.65-1.02-.17-.62a2.3 2.3 0 0 1-.1-.73L6.29.13 6.7 0l1 .13.41.37.62 1.41 1 2.23 1.56 3.03.45.9.25.83.09.25h.16v-.14l.12-1.71.24-2.1.23-2.69.08-.76.38-.91.75-.49.58.28.48.68-.07.45-.28 1.85-.56 2.9-.37 1.94h.22l.24-.24.98-1.3 1.65-2.07.73-.82.85-.9.55-.44h1.03l.76 1.13-.34 1.17-1.06 1.35-.88 1.14-1.27 1.7-.78 1.36.07.1.19-.01 2.85-.61 1.55-.28 1.84-.32.83.39.09.4-.33.8-1.96.5-2.31.45-3.44.81-.04.03.05.06 1.55.15.66.03h1.62l3.02.23.79.52.47.64-.08.48-1.21.62-1.64-.39-3.83-.9-1.31-.33h-.18v.1l1.09 1.08 2 1.8 2.51 2.34.13.57-.32.46-.34-.05-2.2-1.66-.86-.75-1.92-1.62h-.13v.17l.44.65 2.35 3.52.12 1.08-.17.35-.6.22-.67-.13-1.37-1.92-1.49-2.08-1.14-1.94-.14.08-.68 7.25-.31.37-.73.28-.61-.46-.32-.75.32-1.47.39-1.93.31-1.53.29-1.9.17-.63-.01-.04-.14.02-1.43 1.97-2.18 2.94-1.73 1.85-.41.16-.72-.37.07-.66.4-.59 2.38-3.03 1.44-1.89.93-1.08-.01-.16h-.05l-6.34 4.12-1.13.14-.49-.45.06-.75.23-.24 1.91-1.31Z" />
+      </symbol>
+      <symbol id="i-brand-opencode-dark" viewBox="0 0 240 300">
+        <path d="M180 240H60V120H180V240Z" fill="#4B4B4B" />
+        <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#EEEEEE" />
+      </symbol>
+      <symbol id="i-brand-opencode-light" viewBox="0 0 240 300">
+        <path d="M180 240H60V120H180V240Z" fill="#D2D2D2" />
+        <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#1F1F1F" />
+      </symbol>
+      <symbol id="i-home" viewBox="0 0 24 24">
+        <path d="M4 10.7 12 4l8 6.7V20a1 1 0 0 1-1 1h-4.4v-6H9.4v6H5a1 1 0 0 1-1-1z" />
+        <circle class="fill" cx="17.8" cy="5.6" r="1.3" />
+      </symbol>
+      <symbol id="i-sessions" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="14.5" rx="3" />
+        <path d="M7 9h7M7 12.8h4.5" />
+        <circle class="fill" cx="17" cy="13" r="1.35" />
+      </symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24">
+        <path d="M12 2.9 19.7 7.4v9.2L12 21.1 4.3 16.6V7.4z" />
+        <circle cx="12" cy="12" r="2.7" />
+        <circle class="fill" cx="12" cy="12" r=".95" />
+      </symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24">
+        <path d="M7.9 20A9 9 0 1 0 4 16.1L2.6 21.4Z" />
+      </symbol>
+      <symbol id="i-voice" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="11" rx="3" />
+        <path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="11" rx="3" />
+        <path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8" />
+      </symbol>
+      <symbol id="i-feedback" viewBox="0 0 24 24">
+        <path d="M4 14.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4.5" />
+        <path d="M12 15V4" />
+        <path d="m8 8 4-4 4 4" />
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3" />
+        <path
+          d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </symbol>
+      <symbol id="i-profile" viewBox="0 0 24 24">
+        <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5" />
+        <circle cx="12" cy="10" r="2.6" />
+        <path d="M7.6 18.2c.5-2.4 2.2-3.8 4.4-3.8s3.9 1.4 4.4 3.8" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.6" />
+        <path d="m16 16 4.4 4.4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3.5 19v-1.2A4.8 4.8 0 0 1 8.3 13h1.4a4.8 4.8 0 0 1 4.8 4.8V19z" />
+        <path d="M16 5.4a3 3 0 0 1 0 5.8M16 13h.8a3.7 3.7 0 0 1 3.7 3.7V19h-4" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20.5 12a8.5 8.5 0 1 1-2.5-6" />
+        <path d="M20.8 4.2v5.1h-5.1" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path d="M9.5 14.5 14.5 9.5" />
+        <path d="M7.2 10.8 5.6 12.4a3.9 3.9 0 0 0 5.5 5.5l1.6-1.6" />
+        <path d="M16.8 13.2l1.6-1.6a3.9 3.9 0 0 0-5.5-5.5l-1.6 1.6" />
+      </symbol>
+      <symbol id="i-split" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <path d="M12 4v16" />
+      </symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="3.5" />
+        <path d="M9.5 4v16" />
+        <path d="M5.9 8h1M5.9 11h1" />
+      </symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24">
+        <path d="m9 6 6 6-6 6" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m20 6.5-11 11-5-5" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13" />
+        <path d="M10 11v5M14 11v5" />
+      </symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24">
+        <rect x="2.8" y="6" width="18.4" height="12" rx="2.5" />
+        <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path d="M14 4h6v6" />
+        <path d="m20 4-9 9" />
+        <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" />
+      </symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24">
+        <path d="M2.5 12h3.2l2.4-7 4 14 2.6-7h6.8" />
+      </symbol>
+      <symbol id="i-command" viewBox="0 0 24 24">
+        <rect x="3.5" y="3.5" width="7" height="7" rx="2.2" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="2.2" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="2.2" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="2.2" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.6" />
+        <path d="M12 11v5" />
+        <circle class="fill" cx="12" cy="8.2" r="1" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 3.5 21 19H3z" />
+        <path d="M12 9v4.2" />
+        <circle class="fill" cx="12" cy="16.4" r=".85" />
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path d="M21 3 10.4 13.6" />
+        <path d="M21 3l-6.6 18-4-8.4L2 8.6z" />
+      </symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24">
+        <path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5z" />
+        <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="12" height="12" rx="2.5" />
+        <path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" />
+      </symbol>
+      <symbol id="i-power" viewBox="0 0 24 24">
+        <path d="M12 3v8" />
+        <path d="M6.2 6.5a8.2 8.2 0 1 0 11.6 0" />
+      </symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24">
+        <polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+        <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+      </symbol>
+      <symbol id="i-token" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8" />
+        <path d="M12 7v5l3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-display" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+        <path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 24 24">
+        <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.6" />
+        <path
+          d="M3.6 12h16.8M12 3.4c2.4 2.4 3.6 5.4 3.6 8.6s-1.2 6.2-3.6 8.6c-2.4-2.4-3.6-5.4-3.6-8.6S9.6 5.8 12 3.4Z" />
+      </symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24">
+        <rect x="3" y="4.2" width="18" height="15.6" rx="3" />
+        <path d="m7.2 9 3.1 3-3.1 3M12.8 15h4" />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24">
+        <circle cx="8" cy="15.8" r="3.9" />
+        <path d="m10.9 13 8.2-8.2M16.3 7.6l2.4 2.4M18.8 5.1l2.4 2.4" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M12 3.1 19.6 6v5.8c0 4.4-3.1 7.7-7.6 9.1-4.5-1.4-7.6-4.7-7.6-9.1V6z" />
+        <path d="m9.2 11.9 2 2 3.7-3.7" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M8.4 5.3v13.4L19 12z" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="M3.2 7.4a2 2 0 0 1 2-2h4l2 2.4h7.6a2 2 0 0 1 2 2v8.4a2 2 0 0 1-2 2H5.2a2 2 0 0 1-2-2z" />
+        <path d="M3.2 11h17.6" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M20 12H4" />
+        <path d="m10 6-6 6 6 6" />
+      </symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24">
+        <path d="M12 19V5" />
+        <path d="m5 12 7-7 7 7" />
+      </symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path d="M4 20h4.2L19 9.2a2.9 2.9 0 0 0-4.2-4.2L4 15.8z" />
+        <path d="m13.6 6.4 4.2 4.2" />
+        <path d="M4 20h16" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3.4h7.2L19 9.2v11.4H6z" />
+        <path d="M13 3.6v6h5.8" />
+        <path d="M9 13h6M9 16.4h4.2" />
+      </symbol>
+      <symbol id="i-database" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="6" rx="7.6" ry="3" />
+        <path d="M4.4 6v6c0 1.7 3.4 3 7.6 3s7.6-1.3 7.6-3V6" />
+        <path d="M4.4 12v6c0 1.7 3.4 3 7.6 3s7.6-1.3 7.6-3v-6" />
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24">
+        <rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2" />
+      </symbol>
+      <symbol id="i-save" viewBox="0 0 24 24">
+        <path d="M4.5 4.5h12.2L20 8v11.5H4.5z" />
+        <path d="M8 4.5v5h7v-5M8 19.5v-6h8v6" />
+      </symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24">
+        <path
+          d="M4 8V5.4A1.4 1.4 0 0 1 5.4 4H8M16 4h2.6A1.4 1.4 0 0 1 20 5.4V8M20 16v2.6a1.4 1.4 0 0 1-1.4 1.4H16M8 20H5.4A1.4 1.4 0 0 1 4 18.6V16" />
+        <path d="M4 12h16" />
+      </symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24">
+        <path d="m12 3.4 8.4 4.2L12 11.8 3.6 7.6z" />
+        <path d="m3.6 12 8.4 4.2 8.4-4.2M3.6 16.4 12 20.6l8.4-4.2" />
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- ================= SPLASH ================= -->
+  <div id="splash" class="splash">
+
+    <div class="splash-inner" id="splash-inner">
+      <div class="splash-logo" id="splash-logo"><img src="mascot-pixel.png" alt="Intelli-Link" /></div>
+      <div class="splash-word">Intelli<span>-Link</span></div>
+      <div class="splash-tag">AGENT WORKSPACE</div>
+      <div class="splash-track"><i></i></div>
+      <div class="splash-status" id="splash-status">Starting workspace…</div>
+    </div>
+    <div class="splash-foot">PRIVATE RUNTIME · LOCAL-FIRST · WINDOWS 11</div>
+  </div>
+
+  <!-- ================= APP WINDOW ================= -->
+  <div class="window" id="window" hidden>
+    <header class="titlebar" id="titlebar" data-tauri-drag-region>
+      <div class="tb-brand" data-tauri-drag-region>
+        <button type="button" id="mobile-menu" aria-label="Open navigation" aria-expanded="false"
+          aria-controls="sidebar"><svg class="ic">
+            <use href="#i-panel" />
+          </svg></button>
+        <button class="side-toggle tb-side-toggle" id="sidebar-toggle" aria-label="Collapse sidebar" title="Toggle sidebar (Ctrl B)">
+          <svg class="ic">
+            <use href="#i-panel" />
+          </svg>
+        </button>
+        <button type="button" class="tb-brand-mark" id="workspace-btn" aria-haspopup="menu" aria-expanded="false"
+          aria-controls="workspace-menu" aria-label="Workspace menu" title="Workspace menu">
+          <img class="tb-logo" src="mascot-pixel.png" alt="" />
+          <span class="tb-word">Intelli<span class="tb-word-link">-Link</span></span>
+          <svg class="ic tb-brand-chev" aria-hidden="true"><use href="#i-chev" /></svg>
+        </button>
+      </div>
+      <button class="tb-search" id="cmdk-open" aria-label="Open command palette" title="Command palette (Ctrl K)">
+        <svg class="ic">
+          <use href="#i-search" />
+        </svg>
+        <span>Search or jump to…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="tb-right" data-tauri-drag-region>
+        <button class="tb-icon tb-split-btn" id="tb-split-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="split-menu" aria-label="Split view" title="Split view: open a page or chat beside this one (Ctrl+\)">
+          <svg class="ic">
+            <use href="#i-split" />
+          </svg>
+        </button>
+        <div class="popmenu split-menu" id="split-menu" role="menu" aria-label="Split view" data-overlay hidden></div>
+        <button class="tb-icon tb-browser-btn" id="tb-browser-btn" aria-expanded="false" aria-controls="browser-sidebar" aria-label="Browser" title="Browser">
+          <svg class="ic">
+            <use href="#i-globe" />
+          </svg>
+        </button>
+        <button class="tb-status" id="tb-status" aria-label="Local service status" title="Local service status">
+          <span id="tb-status-text">Starting local service…</span>
+        </button>
+        <div class="win-controls">
+          <button class="win-btn" id="win-min" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 16 16">
+              <path d="M4 8h8" />
+            </svg></button>
+          <button class="win-btn" id="win-max" aria-label="Maximize" title="Maximize"><svg class="g-max"
+              viewBox="0 0 16 16">
+              <rect x="3.8" y="3.8" width="8.4" height="8.4" rx="1.4" />
+            </svg><svg class="g-restore" viewBox="0 0 16 16">
+              <rect x="3" y="5.4" width="7.6" height="7.6" rx="1.3" />
+              <path d="M5.6 5.4V4.2c0-.7.5-1.2 1.2-1.2h5c.7 0 1.2.5 1.2 1.2v5c0 .7-.5 1.2-1.2 1.2h-1.2" />
+            </svg></button>
+          <button class="win-btn close" id="win-close" aria-label="Close" title="Close"><svg viewBox="0 0 16 16">
+              <path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6" />
+            </svg></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="app-body" id="app-body">
+      <!-- Narrow-window hot edge: reveal the full sidebar on hover -->
+      <div class="sidebar-edge" id="sidebar-edge" aria-hidden="true"><span class="se-grip"></span></div>
+
+      <!-- ================= SIDEBAR ================= -->
+      <aside class="sidebar" id="sidebar">
+        <div class="side-scroll">
+          <div class="side-caption">Workspace</div>
+          <nav class="nav" aria-label="Workspace"><a href="#home" aria-label="Home" class="nav-item"
+              data-view="home"><svg class="ic">
+                <use href="#i-home" />
+              </svg><span>Home</span></a>
+            <a href="#chat" aria-label="Chat" class="nav-item" data-view="chat"><svg class="ic">
+                <use href="#i-chat" />
+              </svg><span>Chat</span><b class="nav-work" id="nav-chat-work" hidden></b></a>
+            <a href="#runs" class="nav-item" data-view="runs" aria-label="Agent runs"><svg class="ic">
+                <use href="#i-activity" />
+              </svg><span>Agent runs</span></a>
+            <a href="#sessions" aria-label="Sessions" class="nav-item" data-view="sessions"><svg class="ic">
+                <use href="#i-sessions" />
+              </svg><span>Sessions</span><b class="nav-badge"
+                id="nav-sessions">0</b></a>
+          </nav>
+          <div class="side-caption">Harness</div>
+          <nav class="nav" aria-label="Harness"><a href="#agents" aria-label="Agent connections" class="nav-item"
+              data-view="agents"><svg class="ic">
+                <use href="#i-link" />
+              </svg><span>Agent connections</span></a>
+            <a href="#tools" aria-label="Tools" class="nav-item" data-view="tools"><svg class="ic">
+                <use href="#i-tools" />
+              </svg><span>Tools &amp; Skills</span></a>
+            <a href="#voice" aria-label="Voice" class="nav-item" data-view="voice"><svg class="ic">
+                <use href="#i-mic" />
+              </svg><span>Voice</span></a>
+            <a href="#feedback" aria-label="Feedback" class="nav-item" data-view="feedback"><svg class="ic">
+                <use href="#i-feedback" />
+              </svg><span>Feedback</span></a>
+            <a href="#guide" aria-label="Guide" class="nav-item" data-view="guide" id="nav-guide"><svg class="ic">
+                <use href="#i-key" />
+              </svg><span>Guide</span></a>
+          </nav>
+
+          <div class="recent" id="recent-block">
+            <div class="side-caption recent-caption"><span>Projects</span><button class="mini-btn" id="recent-new"
+                title="New chat in a folder" aria-label="New chat in a folder"><svg class="ic">
+                  <use href="#i-plus" />
+                </svg></button></div>
+            <div class="recent-list" id="side-sessions"></div>
+          </div>
+        </div>
+
+        <div class="side-foot">
+          <button class="nav-item" aria-label="Settings" data-view="settings"><svg class="ic">
+              <use href="#i-settings" />
+            </svg><span>Settings</span></button>
+          <button class="profile-chip" data-view="profile" title="Open profile">
+            <span class="avatar" id="side-avatar">U</span>
+            <span class="pc-copy"><strong id="side-name">User</strong><small id="side-role">Personal
+                workspace</small></span>
+            <svg class="ic pc-chev">
+              <use href="#i-chev" />
+            </svg>
+          </button>
+        </div>
+      </aside>
+
+      <div class="popmenu workspace-menu" id="workspace-menu" role="menu" hidden>
+        <div class="popmenu-head">
+          <span class="ws-avatar sm ws-icon" aria-hidden="true"><svg class="ic">
+              <use href="#i-layers" />
+            </svg></span>
+          <div><strong id="wm-name">User</strong><small id="wm-state">Local agent service</small></div>
+        </div>
+        <div class="popmenu-sep"></div>
+        <button class="popmenu-item" data-view="profile" role="menuitem"><svg class="ic">
+            <use href="#i-profile" />
+          </svg>Profile<span class="popmenu-key">Ctrl 5</span></button>
+        <button class="popmenu-item" data-view="settings" role="menuitem"><svg class="ic">
+            <use href="#i-settings" />
+          </svg>Settings</button>
+        <button class="popmenu-item" id="wm-new-chat" role="menuitem"><svg class="ic">
+            <use href="#i-plus" />
+          </svg>New chat</button>
+        <button class="popmenu-item" id="wm-refresh" role="menuitem"><svg class="ic">
+            <use href="#i-refresh" />
+          </svg>Refresh workspace</button>
+        <div class="popmenu-sep"></div>
+        <button class="popmenu-item" data-action="connect" id="wm-connect" role="menuitem"><svg class="ic">
+            <use href="#i-link" />
+          </svg>Open setup</button>
+        <button class="popmenu-item danger" data-action="disconnect" id="wm-disconnect" role="menuitem" hidden><svg
+            class="ic">
+            <use href="#i-power" />
+          </svg>Restart service</button>
+      </div>
+
+      <!-- Floating tooltip on hover for collapsed sidebar -->
+      <div class="side-pop" id="side-pop" role="tooltip" aria-hidden="true"></div>
+
+      <!-- ================= MAIN ================= -->
+      <div class="main">
+        <div class="main-split" id="main-split">
+        <div class="view-stack">
+
+          <!-- ============ HOME ============ -->
+          <section class="view" id="view-home">
+            <div class="page">
+              <div class="page-inner">
+                <header class="workbench-head">
+                  <canvas class="orb-canvas workbench-orb" data-orb data-orb-points="70" aria-hidden="true"></canvas>
+                  <div class="workbench-title">
+                    <h1 id="home-greeting">Good evening</h1>
+                    <p>What should your agents work on today?</p>
+                    <a class="runtime-link" href="#agents"><svg class="ic">
+                        <use href="#i-link" />
+                      </svg><span id="workbench-runtime">Local service offline</span><svg class="ic">
+                        <use href="#i-chev" />
+                      </svg></a>
+                  </div>
+                </header>
+                <section class="quick card">
+                  <textarea id="quick-input" rows="2" aria-label="Describe your task"
+                    placeholder="Message your agent…" maxlength="4000"></textarea>
+                  <div class="quick-foot">
+                    <button type="button" class="composer-icon" id="home-plus" aria-label="More options" aria-haspopup="menu" aria-expanded="false" title="More"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg></button>
+                    <div class="popmenu home-menu" id="home-plus-menu" role="menu" hidden>
+                      <button type="button" class="popmenu-item" role="menuitem" data-home-continue><svg class="ic" aria-hidden="true"><use href="#i-sessions" /></svg><span>Continue a session…</span></button>
+                      <button type="button" class="popmenu-item" role="menuitem" data-home-browse><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg><span>Choose a folder…</span></button>
+                    </div>
+                    <button type="button" class="home-chip" id="home-folder" aria-haspopup="menu" aria-expanded="false" title="Folder for the new chat"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg><span id="home-folder-label">Choose folder</span></button>
+                    <div class="popmenu home-menu" id="home-folder-menu" role="menu" hidden></div>
+                    <div class="target-control" hidden>
+                      <button type="button" class="target-btn home-chip" id="target-select-btn" aria-haspopup="dialog"
+                        aria-expanded="false" title="Session that gets this message">
+                        <svg class="ic" aria-hidden="true">
+                          <use href="#i-sessions" />
+                        </svg>
+                        <span id="target-select-label">No session selected</span>
+                      </button>
+                      <button type="button" class="home-chip-clear" id="target-clear" aria-label="Start a new chat instead" title="Start a new chat instead"><svg class="ic" aria-hidden="true"><use href="#i-close" /></svg></button>
+                      <select id="quick-target" style="display:none">
+                        <option value="">No session selected</option>
+                      </select>
+                    </div>
+                    <span class="compose-foot-grow"></span>
+                    <button type="button" class="home-model" id="home-model" aria-haspopup="menu" aria-expanded="false" title="Model for new chats"><span id="home-model-label">Choose model</span><svg class="ic chev" aria-hidden="true"><use href="#i-chev" /></svg></button>
+                    <div class="popmenu home-menu home-model-menu" id="home-model-menu" role="menu" hidden></div>
+                    <button type="button" class="composer-icon" id="home-mic" aria-label="Dictate a message" aria-pressed="false" title="Dictate"><svg class="ic" aria-hidden="true"><use href="#i-mic" /></svg></button>
+                    <button class="btn primary" id="quick-send" aria-label="Send" title="Send (Enter)"><svg class="ic" aria-hidden="true">
+                        <use href="#i-arrow-up" />
+                      </svg></button>
+                  </div>
+                </section>
+                <div class="home-prompts" aria-label="Task starting points">
+                  <button type="button"
+                    data-home-prompt="Review the current changes for bugs and risks. Explain your findings and how to verify them."><svg class="ic" aria-hidden="true"><use href="#i-code" /></svg>Review my last diff</button>
+                  <button type="button"
+                    data-home-prompt="Run the relevant tests, investigate any failures, and report the results."><svg class="ic" aria-hidden="true"><use href="#i-terminal" /></svg>Run the test suite</button>
+                  <button type="button"
+                    data-home-prompt="Plan a refactor of this area. Map what depends on it, propose the steps, and wait for my go-ahead before changing code: "><svg class="ic" aria-hidden="true"><use href="#i-split" /></svg>Plan a refactor</button>
+                  <button type="button"
+                    data-home-prompt="Research this library or API against its official docs and summarise how to use it here: "><svg class="ic" aria-hidden="true"><use href="#i-globe" /></svg>Research a library</button>
+                </div>
+                <section class="home-recent" id="home-recent" aria-labelledby="home-recent-title" hidden>
+                  <div class="home-recent-head">
+                    <h2 id="home-recent-title">Pick up where you left off</h2>
+                    <a href="#chat" class="home-recent-all">View all<svg class="ic" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+                  </div>
+                  <div class="home-recent-cards" id="home-recent-cards"></div>
+                </section>
+
+              </div>
+            </div>
+          </section>
+
+          <section class="view" id="view-agents" hidden>
+            <div class="page">
+              <div class="page-inner agents-page">
+                <header class="v2-page-head">
+                  <div>
+                    <h1>Agent connections</h1>
+                    <p>Connect the coding agents Intelli-Link can run for you.</p>
+                  </div>
+                  <button type="button" class="btn" id="agents-check" data-provider-action="providers-refresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg>Check again</button>
+                </header>
+                <div class="home-login-code" id="home-login-code-row" hidden role="status"><span>Enter this code on
+                    the ChatGPT sign-in page: <code id="home-login-code"></code></span><button class="btn tiny"
+                    id="home-login-copy" type="button">Copy code</button></div>
+                <div class="agents-empty" id="agents-empty" hidden>
+                  <p id="agents-empty-text">Start the local service to check which agents are installed.</p>
+                  <button type="button" class="btn primary" id="agents-start" hidden>Start local service</button>
+                </div>
+                <div class="agent-cards" id="agent-cards" aria-label="Coding agents"></div>
+                <details class="model-catalog" id="model-catalog" hidden>
+                  <summary id="model-catalog-title">Models</summary>
+                  <div id="home-models" aria-label="Models by provider"></div>
+                </details>
+              </div>
+            </div>
+          </section>
+          <section class="view" id="view-runs" hidden>
+            <div class="page">
+              <div class="page-inner runs-page">
+                <header class="run-header">
+                  <div class="page-identity">
+                    <div>
+                      <h1>Agent runs</h1>
+                      <p>Everything your agents are doing, across every folder.</p>
+                    </div>
+                  </div>
+                  <div class="run-header-actions">
+                    <div class="seg" id="runs-filter" role="group" aria-label="Show runs">
+                      <button type="button" class="seg-btn active" data-runs-filter="all" aria-pressed="true">All</button>
+                      <button type="button" class="seg-btn" data-runs-filter="running" aria-pressed="false">Running</button>
+                      <button type="button" class="seg-btn" data-runs-filter="done" aria-pressed="false">Done</button>
+                      <button type="button" class="seg-btn" data-runs-filter="failed" aria-pressed="false">Failed</button>
+                    </div>
+                    <button type="button" class="btn primary" id="runs-new" aria-haspopup="menu" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>New run</button>
+                    <div class="popmenu runs-new-menu" id="runs-new-menu" role="menu" hidden>
+                      <button type="button" class="popmenu-item" role="menuitem" data-runs-new="task"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg><span>Hand off one task</span></button>
+                      <button type="button" class="popmenu-item" role="menuitem" data-runs-new="team"><svg class="ic" aria-hidden="true"><use href="#i-team" /></svg><span>Start a team</span></button>
+                    </div>
+                  </div>
+                </header>
+                <section class="run-stats" id="run-stats" aria-label="Run totals" hidden>
+                  <div class="run-stat" data-stat="running"><b>0</b><span>Running</span></div>
+                  <div class="run-stat" data-stat="attention"><b>0</b><span>Needs input</span></div>
+                  <div class="run-stat" data-stat="doneToday"><b>0</b><span>Done today</span></div>
+                  <div class="run-stat" data-stat="failed"><b>0</b><span>Failed</span></div>
+                </section>
+                <section class="launch-options" aria-label="Choose how to work">
+                  <article class="launch-option">
+                    <div><h2>Get help with a bigger goal</h2><p>One lead can split the work across a small team and keep everyone’s progress together.</p></div>
+                    <button type="button" class="btn primary" id="launch-team">Start a team</button>
+                  </article>
+                  <article class="launch-option">
+                    <div><h2>Hand off one task</h2><p>Give one agent a focused job and follow its progress and result.</p></div>
+                    <button type="button" class="btn" id="launch-run">Start one task</button>
+                  </article>
+                </section>
+                <div id="run-connection" role="status" aria-live="polite"></div>
+                <section class="runs-section" id="runs-section" hidden aria-labelledby="runs-title">
+                  <h2 id="runs-title" class="sr-only">Your runs</h2>
+                  <div class="run-board">
+                    <div class="run-list-col">
+                      <div id="run-list"></div>
+                      <p class="run-filter-empty" id="run-filter-empty" hidden>No runs match this filter.</p>
+                      <details class="run-history" id="run-history" hidden title="Finished runs past the latest five"><summary>History <small id="run-history-count"></small></summary><div id="run-history-list"></div></details>
+                      <button type="button" class="btn tiny quiet" id="runs-clear" title="Their branches and folders stay on disk">Clear finished</button>
+                    </div>
+                    <aside class="run-detail-slot" aria-label="Run details"><p class="run-detail-empty" id="run-detail-empty">Select a run to see its details.</p></aside>
+                  </div>
+                </section>
+                <section class="scheduled-runs" aria-labelledby="scheduled-title">
+                  <header class="scheduled-heading">
+                    <div><h2 id="scheduled-title">Scheduled</h2><p>Recurring Codex reports run while Intelli-Link is open.</p></div>
+                    <div class="scheduled-actions"><button type="button" class="btn" id="schedule-pause-all">Pause all</button><button type="button" class="btn primary" id="schedule-create">Create schedule</button></div>
+                  </header>
+                  <p class="scheduled-policy">Workspace-write access · Up to 1 run per schedule each day · Up to 3 scheduled runs total each day · Runs do not carry thread memory.</p>
+                  <p id="schedule-status" role="status" aria-live="polite"></p>
+                  <div id="schedule-list" aria-live="polite"></div>
+                  <details class="schedule-history" id="schedule-history" hidden><summary>Run history</summary><div id="schedule-history-items"></div></details>
+                </section>
+                <section id="run-examples" aria-labelledby="run-examples-title">
+                  <h2 id="run-examples-title">Run examples</h2>
+                  <div class="run-gallery">
+                    <figure>
+                      <div class="run-sketch parallel" aria-hidden="true"><canvas data-page-model="branches"></canvas></div>
+                      <figcaption>Parallel tasks</figcaption>
+                    </figure>
+                    <figure>
+                      <div class="run-sketch tree" aria-hidden="true"><canvas data-page-model="folder"></canvas></div>
+                      <figcaption>Isolated worktree</figcaption>
+                    </figure>
+                    <figure>
+                      <div class="run-sketch output" aria-hidden="true"><canvas data-page-model="terminal"></canvas></div>
+                      <figcaption>Command output</figcaption>
+                    </figure>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </section>
+          <!-- ============ SESSIONS ============ -->
+          <section class="view" id="view-sessions" hidden>
+            <div class="bar-head sessions-heading">
+              <div>
+                <h1>Sessions</h1>
+                <p id="sessions-sub">Sessions from Claude Code, Codex and OpenCode on this machine.</p>
+              </div>
+              <div class="head-actions">
+                <button class="btn" id="sessions-refresh" title="Import sessions from Claude Code, Codex and OpenCode on this machine"><svg
+                    class="ic" aria-hidden="true">
+                    <use href="#i-refresh" />
+                  </svg><span>Import</span></button>
+              </div>
+            </div>
+            <div class="sessions-workspace">
+              <div class="sessions-toolbar">
+                <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><input id="session-search" placeholder="Search sessions" aria-label="Search sessions" spellcheck="false" /></label>
+                <div class="seg" id="session-filter" role="group" aria-label="Show sessions from">
+                  <button type="button" class="seg-btn active" data-session-provider="all" aria-pressed="true">All</button>
+                  <button type="button" class="seg-btn" data-session-provider="claude" aria-pressed="false">Claude Code</button>
+                  <button type="button" class="seg-btn" data-session-provider="codex" aria-pressed="false">Codex</button>
+                  <button type="button" class="seg-btn" data-session-provider="opencode" aria-pressed="false">OpenCode</button>
+                </div>
+                <div class="pane-foot" id="session-foot">0 sessions</div>
+              </div>
+              <div id="session-focus-dock">
+              <div class="sessions-focus" id="session-focus" aria-label="Selected task activity">
+                <div class="detail-head">
+                  <div class="detail-title">
+                    <span class="status-dot" id="detail-dot"></span>
+                    <div>
+                      <h2 id="detail-title">Select a session</h2>
+                      <p id="detail-sub">Choose a session to inspect its activity.</p>
+                    </div>
+                  </div>
+                  <div class="head-actions">
+                    <button class="btn tiny" id="detail-open">Open chat</button>
+                    <button type="button" class="icon-btn" id="detail-close" aria-label="Close task details" title="Close (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+                  </div>
+                </div>
+                <div class="detail-meta">
+                  <span class="meta-chip"><span id="detail-state">No
+                      activity</span></span>
+                </div>
+                <div class="activity" id="activity">
+                  <div class="activity-inner" id="activity-text"></div>
+                </div>
+              </div>
+              </div>
+              <div class="session-list" id="session-list" aria-label="Sessions"></div>
+            </div>
+          </section>
+
+          <!-- ============ TOOLS & SKILLS ============ -->
+          <section class="view" id="view-tools" hidden>
+            <div class="page">
+              <div class="page-inner tools-page">
+                <header class="v2-page-head">
+                  <div>
+                    <h1>Tools &amp; Skills</h1>
+                    <p>What your agents can use. Edits save straight to your library folders.</p>
+                  </div>
+                  <button class="btn primary" id="tools-new" type="button"><svg class="ic">
+                      <use href="#i-plus" />
+                    </svg>New capability</button>
+                </header>
+
+                <div class="tools-bar">
+                  <div class="seg" id="tool-filter" role="group" aria-label="Show">
+                    <button class="seg-btn active" type="button" data-filter="all">All</button>
+                    <button class="seg-btn" type="button" data-filter="skill">Skills</button>
+                    <button class="seg-btn" type="button" data-filter="tool">Tools</button>
+                    <button class="seg-btn" type="button" data-filter="plugin">Plugins</button>
+                  </div>
+                  <button class="tools-chip" type="button" id="tool-matt" aria-pressed="false">Matt Pocock skills</button>
+                  <span class="tools-count" id="tool-count">0</span>
+                  <label class="search tools-search"><svg class="ic">
+                      <use href="#i-search" />
+                    </svg><input id="tool-search" type="search" placeholder="Search capabilities" aria-label="Search capabilities"
+                      spellcheck="false" /></label>
+                </div>
+                <div class="tool-grid" id="tool-grid"></div>
+
+                <footer class="tools-foot" id="sources-strip">
+                  <svg class="ic" aria-hidden="true"><use href="#i-info" /></svg>
+                  <span>Loaded from your library folders: <b id="src-count-skills">0</b> skills, <b id="src-count-plugins">0</b> plugins and <b id="src-count-tools">0</b> tools.</span>
+                  <button class="tools-link" type="button" id="tools-sources">Change folders</button>
+                  <button class="tools-link" type="button" id="tools-refresh">Rescan</button>
+                </footer>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ CHAT ============ -->
+          <section class="view" id="view-chat" hidden>
+            <div class="bar-head chat-bar-head">
+              <div class="chat-head-main">
+                <div class="chat-title-group">
+                  <h1>Chat</h1>
+                  <p id="chat-sub"><span class="chat-session-name">Direct line to ChatGPT and Claude.</span><span class="chat-session-meta"><span class="chat-session-model"></span><span class="chat-session-effort"></span></span></p>
+                </div>
+                <div class="chat-head-right">
+                  <span class="context-indicator" id="chat-context-indicator" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <circle class="context-arc" cx="12" cy="12" r="9" pathLength="100"></circle>
+                    </svg><span>Context —</span></span>
+                  <div class="chat-cwd-badge" id="chat-cwd-badge" title="Active directory for chat">
+                    <button type="button" class="btn-link" id="chat-change-cwd-btn"
+                      aria-label="Change working folder" title="Change working folder"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg></button>
+                    <span id="chat-active-cwd">Choose a working folder</span>
+                  </div>
+                  <div class="chat-commands">
+                    <button type="button" class="btn tiny" id="chat-new-btn" aria-label="New chat" title="New chat"><svg class="ic">
+                        <use href="#i-plus" />
+                      </svg></button>
+                    <div class="chat-more-wrap" id="chat-more-wrap">
+                      <button type="button" class="icon-btn" id="chat-more-btn" aria-label="Chat options" aria-haspopup="menu" aria-expanded="false" aria-controls="chat-more-menu" title="More options">
+                        <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg>
+                      </button>
+                      <div class="popmenu chat-more-menu" id="chat-more-menu" role="menu" hidden>
+                        <div class="chat-more-status">
+                          <span class="chip" id="chat-chip"><i></i>Offline</span>
+                          <button type="button" class="chat-service-pill" id="chat-service-pill" hidden>Start local service</button>
+                        </div>
+                        <button type="button" class="popmenu-item" id="chat-browser-btn" role="menuitem" aria-expanded="false" aria-controls="browser-sidebar"><svg class="ic" aria-hidden="true"><use href="#i-globe" /></svg><span>In-app browser</span></button>
+                        <button type="button" class="popmenu-item" id="chat-fork-btn" role="menuitem"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h0a6 6 0 0 0 6-6V3M12 15v6"/></svg><span>Continue with another provider</span></button>
+                        <button type="button" class="popmenu-item" id="team-open" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-team" /></svg><span>Start an agent team</span></button>
+                        <div class="chat-process-manager" id="chat-process-manager" hidden>
+                          <button type="button" class="popmenu-item" id="chat-processes-btn" aria-expanded="false" aria-controls="chat-processes-popout" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-terminal" /></svg><span>Processes</span><b id="chat-process-count">0</b></button>
+                          <section class="chat-process-popout" id="chat-processes-popout" aria-label="Persistent processes" hidden>
+                            <header><strong>Persistent processes</strong><button type="button" class="icon-btn" id="chat-processes-close" aria-label="Close process list">×</button></header>
+                            <p>Long-running commands and servers started by this chat.</p>
+                            <div id="chat-process-list"></div>
+                          </section>
+                        </div>
+                        <button type="button" class="popmenu-item" id="chat-refresh" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg><span>Refresh chat</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="chat-tabs" id="chat-tabs" role="tablist" aria-label="Active chats" hidden></div>
+            </div>
+            <div class="chat-split-body" id="chat-split">
+              <button type="button" class="session-list-tab-btn" id="chat-history-expand" aria-label="Open chat list"
+                aria-controls="chat-history-pane" data-tooltip="Show chat history" hidden>
+                <svg class="ic sess-ic" aria-hidden="true"><use href="#i-panel" /></svg>
+              </button>
+              <div class="chat-history-pane" id="chat-history-pane">
+                <div class="pane-tools">
+                  <label class="search"><svg class="ic">
+                      <use href="#i-search" />
+                    </svg><input id="chat-history-search" placeholder="Search chats…" spellcheck="false" /></label>
+                  <button type="button" class="icon-btn pane-toggle-btn" id="chat-history-collapse" aria-label="Collapse chat history"
+                    data-tooltip="Collapse history"><svg class="ic">
+                      <use href="#i-panel" />
+                    </svg></button>
+                </div>
+                <div class="chat-history-actions">
+                  <div class="seg seg-sm" id="chat-history-filter">
+                    <button class="seg-btn active" data-chat-filter="all">All</button>
+                    <button class="seg-btn" data-chat-filter="active">Active</button>
+                  </div>
+                </div>
+                <div class="chat-history-list" id="chat-history-list"></div>
+                <div id="chat-history-scrollbar" class="chat-history-scrollbar" role="scrollbar" aria-label="Chat history" aria-controls="chat-history-list" aria-orientation="vertical" tabindex="0" hidden>
+                  <div class="chat-history-scroll-thumb"></div>
+                </div>
+                <div class="pane-foot" id="chat-history-foot">0 chats</div>
+              </div>
+              <div class="chat-body" id="direct-chat">
+                <input type="hidden" id="chat-cwd-input" value="" />
+                <div id="chat-limit-banner" class="chat-limit-banner" role="alert" hidden>
+                  <span class="chat-limit-icon"><svg class="ic">
+                      <use href="#i-spark" />
+                    </svg></span>
+                  <div class="chat-limit-copy"><strong id="chat-limit-title">You're out of usage</strong>
+                    <p id="chat-limit-banner-message"></p>
+                  </div>
+                  <div class="chat-limit-actions">
+                    <button type="button" class="btn tiny" id="chat-limit-credits">Add credits</button>
+                    <button type="button" class="btn tiny primary" id="chat-limit-upgrade">Upgrade</button>
+                    <button type="button" class="icon-btn" id="chat-limit-close" aria-label="Dismiss usage notice"
+                      title="Dismiss">×</button>
+                  </div>
+                </div>
+                <div class="chat-compaction" id="chat-compaction" role="status" aria-live="polite" hidden></div>
+                <section id="chat-team-status" class="chat-team-status" aria-label="Agent team activity" hidden></section>
+                <div class="chat-messages" id="chat-messages">
+                  <div id="chat-transcript"></div>
+                </div>
+                <button type="button" class="chat-scroll-bottom" id="chat-scroll-bottom" aria-label="Scroll to bottom" hidden>
+                  <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.2v9.1M4 8.8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div id="chat-working" role="status" hidden>Working…</div>
+                <div id="direct-composer-slot">
+                  <form class="chat-compose is-minimal" id="chat-form">
+                    <div class="compose-card">
+                      <div id="chat-files"></div>
+                      <div id="chat-slash-menu" class="chat-slash-menu" role="listbox" aria-label="Chat commands" hidden></div>
+                      <div class="chat-input-row">
+                        <span id="chat-inline-command" class="chat-inline-command" hidden></span>
+                        <textarea id="chat-input" rows="1" placeholder="Message your agent…" maxlength="4000"
+                          aria-autocomplete="list" aria-controls="chat-slash-menu" aria-expanded="false"></textarea>
+                      </div>
+                      <div class="compose-foot">
+                        <div class="compose-plus-wrap">
+                          <button type="button" id="chat-plus" class="composer-icon" popovertarget="chat-plus-menu" aria-label="Add files or share screen" title="Add"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+                          <div popover id="chat-plus-menu" class="compose-plus-menu" aria-label="Add to message">
+                            <button type="button" id="chat-attach" class="compose-plus-item"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-6 12 9-9" /></svg><span>Attach images or documents</span></button>
+                            <button type="button" id="chat-screen" class="compose-plus-item"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5H4a1 1 0 0 0-1 1v11h18V9M8 21h8m-4-4v4m0-10 7-7m-5 0h5v5" /></svg><span>Share screen</span></button>
+                          </div>
+                        </div>
+                        <div class="chat-submit-actions" aria-label="Chat actions">
+                          <button type="button" id="chat-mic" class="composer-icon" aria-label="Dictate a message" aria-pressed="false" title="Dictate"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3" /></svg></button>
+                          <button class="btn primary" id="chat-send" type="submit" aria-label="Send"
+                            title="Send (Enter)"><svg class="ic" aria-hidden="true">
+                              <use href="#i-arrow-up" />
+                            </svg></button>
+                        </div>
+                      </div>
+                      <p class="hint" id="chat-error" role="status"></p>
+                      <div id="chat-limit-notice" class="chat-limit-notice" hidden>
+                        <div><strong>Usage limit reported</strong>
+                          <p id="chat-limit-message" role="status"></p>
+                        </div>
+                        <button type="button" class="icon-btn" id="chat-limit-dismiss"
+                          aria-label="Dismiss usage limit notice">×</button>
+                      </div>
+                      <p id="chat-model-hint" hidden>Current conversations keep their original model.</p>
+                    </div>
+                    <div class="compose-meta">
+                      <div class="chat-account-control">
+                        <button type="button" class="account-chip" id="chat-account-select" popovertarget="chat-account-menu" aria-label="Account for this chat" hidden>
+                          <i class="account-dot"></i><span id="chat-account-name"></span>
+                        </button>
+                        <div popover id="chat-account-menu" class="account-menu" aria-label="Accounts"></div>
+                      </div>
+                      <div class="chat-model-control">
+                        <button type="button" class="cselect-btn" id="chat-model-select"
+                          aria-label="Model and reasoning" aria-describedby="chat-model-name chat-model-hint">
+                          <span id="chat-model-name">Connect account</span><span id="chat-model-effort" class="chat-model-effort"></span>
+                        </button>
+                        <div popover id="chat-model-menu" aria-label="Model and reasoning">
+                          <div class="chat-reasoning-control" hidden>
+                            <label for="chat-reasoning">Effort</label>
+                            <span id="chat-reasoning-value"></span>
+                            <div class="effort-chips" role="radiogroup" aria-label="Reasoning effort"></div>
+                            <input id="chat-reasoning" type="range" min="0" max="0" step="1" value="0" tabindex="-1" aria-hidden="true">
+                            <div class="reasoning-stops" aria-hidden="true"></div>
+                          </div>
+                          <div id="chat-model-rows"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ VOICE ============ -->
+          <section class="view" id="view-voice" hidden>
+            <div class="page">
+              <div class="page-inner voice-page">
+                <header class="v2-page-head">
+                  <div>
+                    <h1>Voice</h1>
+                    <p>Say “Intelli-Link”, then speak your request. It goes to the current chat and the reply is read aloud.</p>
+                  </div>
+                  <div class="voice-head-actions">
+                    <button class="btn" type="button" id="voice-test"><svg class="ic">
+                        <use href="#i-play" />
+                      </svg>Play sample</button>
+                    <button class="btn" type="button" id="voice-settings"><svg class="ic">
+                        <use href="#i-settings" />
+                      </svg>Voice settings</button>
+                  </div>
+                </header>
+                <div class="voice-stage">
+                  <button class="voice-orb" type="button" id="wake-toggle" aria-pressed="false" aria-label="Start listening" aria-describedby="wake-state">
+                    <span class="voice-ring" aria-hidden="true"></span>
+                    <span class="voice-orb-core"><svg class="ic" aria-hidden="true"><use href="#i-mic" /></svg></span>
+                  </button>
+                  <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <strong class="voice-title" id="wake-label">Microphone off</strong>
+                  <p class="voice-state" id="wake-state" aria-live="polite">Start listening to steer hands-free.</p>
+                  <p class="voice-transcript" id="voice-transcript" aria-live="polite" hidden></p>
+                  <button class="tools-link" type="button" id="voice-use" hidden>Send to Feedback</button>
+                </div>
+                <div class="voice-cards">
+                  <div class="voice-card">
+                    <span class="voice-card-ic"><svg class="ic" aria-hidden="true"><use href="#i-mic" /></svg></span>
+                    <div class="voice-card-copy"><small>Recognition</small><strong id="voice-engine-name">Windows speech</strong></div>
+                  </div>
+                  <div class="voice-card">
+                    <span class="voice-card-ic"><svg class="ic" aria-hidden="true"><use href="#i-volume" /></svg></span>
+                    <div class="voice-card-copy"><small>Read replies aloud</small><strong id="voice-engine-label">System default voice</strong></div>
+                    <button class="switch" type="button" id="voice-toggle" aria-label="Read replies aloud" role="switch" aria-checked="false"><i></i></button>
+                  </div>
+                  <div class="voice-card">
+                    <span class="voice-card-ic"><svg class="ic" aria-hidden="true"><use href="#i-chat" /></svg></span>
+                    <div class="voice-card-copy"><small>Sends to</small><strong id="voice-target">Current chat</strong></div>
+                  </div>
+                </div>
+                <p class="tools-foot voice-foot"><svg class="ic" aria-hidden="true"><use href="#i-info" /></svg><span id="voice-engine-hint">Speech is recognised on this PC by Windows. For more accurate transcripts, run <code>setup-voice.cmd</code> once to add local Whisper.</span></p>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ FEEDBACK ============ -->
+          <section class="view" id="view-feedback" hidden>
+            <div class="page">
+              <div class="page-inner feedback-page">
+                <header class="v2-page-head">
+                  <div>
+                    <h1>Feedback</h1>
+                    <p id="feedback-sub">Tell us what is working and what is not. We read every note.</p>
+                  </div>
+                  <div class="seg" id="feedback-mode" role="group" aria-label="Send feedback to">
+                    <button type="button" class="seg-btn active" data-feedback-mode="team" aria-pressed="true">Intelli-Link team</button>
+                    <button type="button" class="seg-btn" data-feedback-mode="session" aria-pressed="false">A session</button>
+                  </div>
+                </header>
+                <div class="feedback-layout">
+                  <form class="feedback-form" id="product-feedback-form" novalidate>
+                    <div class="feedback-field">
+                      <span class="feedback-label" id="product-feedback-type-label">Type</span>
+                      <div class="seg" id="product-feedback-type" role="radiogroup" aria-labelledby="product-feedback-type-label">
+                        <button type="button" class="seg-btn" role="radio" data-feedback-type="bug" aria-checked="false" tabindex="-1">Bug</button>
+                        <button type="button" class="seg-btn active" role="radio" data-feedback-type="idea" aria-checked="true" tabindex="0">Idea</button>
+                        <button type="button" class="seg-btn" role="radio" data-feedback-type="praise" aria-checked="false" tabindex="-1">Praise</button>
+                        <button type="button" class="seg-btn" role="radio" data-feedback-type="other" aria-checked="false" tabindex="-1">Other</button>
+                      </div>
+                    </div>
+                    <div class="feedback-field">
+                      <label class="feedback-label" for="product-feedback-title">Title</label>
+                      <input id="product-feedback-title" type="text" maxlength="200" autocomplete="off" placeholder="Sum it up in a line" required />
+                    </div>
+                    <div class="feedback-field">
+                      <label class="feedback-label" for="product-feedback-details">Details</label>
+                      <textarea id="product-feedback-details" rows="7" maxlength="8000" placeholder="What happened, or what would you like to see?" required></textarea>
+                    </div>
+                    <div class="feedback-attachments" id="product-feedback-files" aria-label="Attachments">
+                      <button type="button" class="feedback-attach" id="product-feedback-attach"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>Attach</button>
+                    </div>
+                    <div class="feedback-diag">
+                      <div class="feedback-diag-copy"><strong id="product-feedback-diag-label">Include app diagnostics</strong><small id="product-feedback-diag-note">Version, OS and the last 200 log lines. No chat content.</small></div>
+                      <button type="button" class="switch" role="switch" id="product-feedback-diag" aria-checked="true" aria-labelledby="product-feedback-diag-label" aria-describedby="product-feedback-diag-note"><i></i></button>
+                    </div>
+                    <div class="form-foot">
+                      <span class="hint" id="product-feedback-state" role="status" aria-live="polite"></span>
+                      <div class="feedback-actions">
+                        <button type="button" class="btn ghost" id="product-feedback-cancel">Cancel</button>
+                        <button class="btn primary" id="product-feedback-send" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-send" /></svg>Send feedback</button>
+                      </div>
+                    </div>
+                  </form>
+                  <form class="feedback-form" id="feedback-form" hidden>
+                    <div class="feedback-field">
+                      <label class="feedback-label" for="feedback-target">Session</label>
+                      <select id="feedback-target" aria-label="Session">
+                        <option value="">Choose a session</option>
+                      </select>
+                      <div class="target-meta" id="feedback-target-meta"><span class="status-dot sm"></span><span>Select a
+                          session to see its live state.</span></div>
+                    </div>
+                    <div class="feedback-field">
+                      <label class="feedback-label" for="feedback-message">Message</label>
+                      <textarea id="feedback-message" rows="7" placeholder="What should the agent change or do next?" maxlength="4000"></textarea>
+                    </div>
+                    <div class="form-foot"><span class="hint" id="feedback-state">Sent only when the local service confirms the queue.</span><button class="btn primary"
+                        id="feedback-send" type="submit"><svg class="ic">
+                          <use href="#i-send" />
+                        </svg>Queue feedback</button></div>
+                  </form>
+                  <aside class="feedback-recent" aria-labelledby="feedback-recent-title">
+                    <h2 id="feedback-recent-title">Your recent feedback</h2>
+                    <ol class="feedback-recent-list" id="feedback-recent"></ol>
+                    <p class="feedback-recent-empty" id="feedback-recent-empty">Notes you send from this device show here.</p>
+                  </aside>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="view" id="view-settings" hidden>
+
+            <div class="settings-layout">
+              <aside class="settings-modal-nav" aria-label="Settings sections">
+                <div class="settings-modal-nav-title">Settings</div>
+                <nav class="nav" id="settings-tabs" aria-label="Settings sections">
+                  <a class="nav-item" href="#settings/general" data-tab="general" aria-label="General"><svg class="ic" aria-hidden="true"><use href="#i-settings" /></svg><span>General</span></a>
+                  <a class="nav-item" href="#settings/appearance" data-tab="appearance" aria-label="Appearance"><svg class="ic" aria-hidden="true"><use href="#i-display" /></svg><span>Appearance</span></a>
+                  <a class="nav-item" href="#settings/agents" data-tab="agents" aria-label="Agents"><svg class="ic" aria-hidden="true"><use href="#i-link" /></svg><span>Agents</span></a>
+                  <a class="nav-item" href="#settings/voice" data-tab="voice" aria-label="Voice"><svg class="ic" aria-hidden="true"><use href="#i-mic" /></svg><span>Voice</span></a>
+                  <a class="nav-item" href="#settings/shortcuts" data-tab="shortcuts" aria-label="Shortcuts"><svg class="ic" aria-hidden="true"><use href="#i-key" /></svg><span>Shortcuts</span></a>
+                  <a class="nav-item" href="#settings/privacy" data-tab="privacy" aria-label="Privacy"><svg class="ic" aria-hidden="true"><use href="#i-shield" /></svg><span>Privacy</span></a>
+                  <a class="nav-item" href="#settings/about" data-tab="about" aria-label="About"><svg class="ic" aria-hidden="true"><use href="#i-info" /></svg><span>About</span></a>
+                </nav>
+              </aside>
+
+              <div class="settings-category"><a class="workspace-return" id="settings-mobile-return" href="#home">‹
+                  Workspace</a><label for="settings-section">Settings section</label><select id="settings-section">
+                  <option value="general">General</option>
+                  <option value="appearance">Appearance</option>
+                  <option value="agents">Agents</option>
+                  <option value="voice">Voice</option>
+                  <option value="shortcuts">Shortcuts</option>
+                  <option value="privacy">Privacy</option>
+                  <option value="about">About</option>
+                </select></div>
+              <div class="page">
+                <button type="button" class="settings-modal-close" id="settings-close" aria-label="Close settings" title="Close (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-close" /></svg></button>
+                <div class="page-inner">
+                  <header class="settings-head"><h1 id="settings-heading">Appearance</h1><p id="settings-sub">Make Intelli-Link look the way you like.</p></header>
+                  <div class="settings-pane" id="pane-appearance" hidden>
+                    <section class="set-block" aria-labelledby="set-theme-label">
+                      <h2 class="set-label" id="set-theme-label">Theme</h2>
+                      <div class="theme-cards" role="radiogroup" aria-labelledby="set-theme-label">
+                        <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="white"><span class="theme-preview theme-preview-white" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Chalk</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
+                        <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="glass"><span class="theme-preview theme-preview-glass" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Graphite</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
+                        <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="pitch-black"><span class="theme-preview theme-preview-pitch-black" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Ink</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
+                      </div>
+                    </section>
+                    <div class="set-row">
+                      <div class="set-row-copy"><strong id="set-system-label">Match system</strong><small>Switch between Chalk and Graphite with Windows.</small></div>
+                      <button type="button" class="switch" role="switch" id="theme-system-toggle" aria-checked="false" aria-labelledby="set-system-label"><i></i></button>
+                    </div>
+                    <div class="set-row">
+                      <div class="set-row-copy"><strong id="set-density-label">Density</strong><small>Row spacing in the sidebar, chat list, sessions, runs, tools and menus.</small></div>
+                      <div class="seg density-group" role="group" aria-labelledby="set-density-label">
+                        <button type="button" class="seg-btn" data-density-val="comfortable">Comfortable</button>
+                        <button type="button" class="seg-btn" data-density-val="compact">Compact</button>
+                      </div>
+                    </div>
+                    <div class="set-row">
+                      <div class="set-row-copy"><strong id="set-text-label">Text size</strong><small>Applies to chats and pages.</small></div>
+                      <div class="seg font-scale-group" role="group" aria-labelledby="set-text-label">
+                        <button type="button" class="seg-btn" data-font-scale="90" aria-label="Small text">S</button>
+                        <button type="button" class="seg-btn" data-font-scale="100" aria-label="Medium text">M</button>
+                        <button type="button" class="seg-btn" data-font-scale="115" aria-label="Large text">L</button>
+                      </div>
+                    </div>
+                    <div class="set-row">
+                      <div class="set-row-copy"><strong id="set-motion-label">Reduce motion</strong><small>Turn off orb and panel animations.</small></div>
+                      <button type="button" class="switch" role="switch" id="reduce-motion-toggle" aria-checked="false" aria-labelledby="set-motion-label"><i></i></button>
+                    </div>
+                    <div class="set-row">
+                      <div class="set-row-copy"><strong id="set-contrast-label">Contrast</strong><small>Stronger text, surfaces and selection in every theme.</small></div>
+                      <div class="seg contrast-switch-group" role="group" aria-labelledby="set-contrast-label">
+                        <button type="button" class="seg-btn" id="contrast-default-btn" data-contrast-val="default" aria-pressed="true">Default</button>
+                        <button type="button" class="seg-btn" id="contrast-strong-btn" data-contrast-val="strong" aria-pressed="false">Strong</button>
+                      </div>
+                    </div>
+                    <div class="set-row">
+                      <div class="set-row-copy"><strong id="set-zoom-label">Zoom</strong><small>Scale the whole window for high or low DPI screens.</small></div>
+                      <div class="seg zoom-presets" role="group" aria-labelledby="set-zoom-label">
+                        <button type="button" class="seg-btn mini-chip" data-zoom="90">90%</button>
+                        <button type="button" class="seg-btn mini-chip" data-zoom="100">100%</button>
+                        <button type="button" class="seg-btn mini-chip" data-zoom="105">105%</button>
+                        <button type="button" class="seg-btn mini-chip" data-zoom="115">115%</button>
+                        <button type="button" class="seg-btn mini-chip" data-zoom="125">125%</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="settings-pane" id="pane-shortcuts" hidden>
+                    <dl class="shortcut-list">
+                      <div class="shortcut-row"><dt>Search or jump</dt><dd><kbd>Ctrl</kbd><kbd>K</kbd></dd></div>
+                      <div class="shortcut-row"><dt>New chat</dt><dd><kbd>Ctrl</kbd><kbd>N</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Toggle sidebar</dt><dd><kbd>Ctrl</kbd><kbd>B</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Browser</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>B</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Split view</dt><dd><kbd>Ctrl</kbd><kbd>\</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Close split view</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>\</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Settings</dt><dd><kbd>Ctrl</kbd><kbd>,</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Home</dt><dd><kbd>Ctrl</kbd><kbd>1</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Sessions</dt><dd><kbd>Ctrl</kbd><kbd>2</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Tools &amp; Skills</dt><dd><kbd>Ctrl</kbd><kbd>3</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Chat</dt><dd><kbd>Ctrl</kbd><kbd>4</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Profile</dt><dd><kbd>Ctrl</kbd><kbd>5</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Refresh</dt><dd><kbd>Ctrl</kbd><kbd>R</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Send message</dt><dd><kbd>Enter</kbd></dd></div>
+                      <div class="shortcut-row"><dt>New line</dt><dd><kbd>Shift</kbd><kbd>Enter</kbd></dd></div>
+                      <div class="shortcut-row"><dt>Close menu or dialog</dt><dd><kbd>Esc</kbd></dd></div>
+                    </dl>
+                  </div>
+                  <div class="settings-pane" id="pane-providers" hidden>
+                    <section class="group accounts-group">
+                      <div class="group-head">Accounts</div>
+                      <p class="accounts-intro">Connect as many accounts as you use. Each gets a colour tag and a name you can change. Pick one per chat from the composer; the chat keeps its history when you switch.</p>
+                      <div id="accounts-list" class="accounts-list" aria-live="polite"></div>
+                      <div class="accounts-add">
+                        <button type="button" class="btn tiny" data-account-add="claude-subscription"><svg class="ic" aria-hidden="true"><use href="#i-brand-claude" /></svg>Claude subscription</button>
+                        <button type="button" class="btn tiny" data-account-add="claude-token">Claude setup token</button>
+                        <button type="button" class="btn tiny" data-account-add="claude-key">Anthropic API key</button>
+                        <button type="button" class="btn tiny" data-account-add="chatgpt"><svg class="ic" aria-hidden="true"><use href="#i-brand-codex" /></svg>ChatGPT account</button>
+                        <button type="button" class="btn tiny" data-account-add="openai-key">OpenAI API key</button>
+                      </div>
+                    </section>
+                    <section class="group">
+                      <div class="group-head">ChatGPT account</div>
+                      <div class="row">
+                        <div class="row-label"><strong class="provider-title-inline" role="img" aria-label="ChatGPT / Codex account"><svg class="ic" aria-hidden="true"><use href="#i-brand-codex"/></svg></strong><small id="codex-account-status"
+                            role="status">Connect the local service to check your account.</small></div>
+                        <div class="inline-control"><button class="btn tiny" id="codex-account-refresh"
+                            type="button">Refresh</button><button class="btn tiny" id="codex-account-login"
+                            type="button">Sign in</button><button class="btn tiny quiet" id="codex-account-logout"
+                            type="button">Sign out</button></div>
+                      </div>
+                      <div class="row" id="codex-login-details" hidden>
+                        <div class="row-label"><strong>Device code: <code
+                              id="codex-login-code"></code></strong><small>Enter this code on the ChatGPT sign-in page.
+                            Intelli-Link finishes automatically.</small></div>
+                        <div class="inline-control"><button class="btn tiny" id="codex-login-copy" type="button">Copy
+                            code</button><button class="btn tiny" id="codex-login-link" type="button">Open page</button>
+                        </div>
+                      </div>
+                    </section>
+                    <section class="group">
+                      <div class="group-head">Installed agents</div>
+                      <div class="provider-runtime-list" id="provider-runtime-list" aria-live="polite"></div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-connection" hidden>
+                    <section class="group">
+                      <div class="group-head">Connection to this computer</div>
+                      <div class="row">
+                        <div class="row-label"><strong>Local agent service</strong><small
+                            id="set-conn-detail">Preparing…</small></div><span class="chip"
+                          id="set-conn-chip"><i></i>Offline</span>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Background process</strong><small
+                            id="settings-runtime-detail">The runtime starts automatically with the app</small></div>
+                        <div class="inline-control"><button class="btn tiny" id="settings-runtime-start"
+                            type="button"><svg class="ic">
+                              <use href="#i-play" />
+                            </svg>Start</button><button class="btn tiny" id="settings-runtime-restart"
+                            type="button"><svg class="ic">
+                              <use href="#i-refresh" />
+                            </svg>Restart</button><button class="btn tiny quiet" id="settings-runtime-folder"
+                            type="button"><svg class="ic">
+                              <use href="#i-folder" />
+                            </svg>Open folder</button></div>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Providers</strong><small id="settings-provider-summary">Checking
+                            installed providers…</small></div><button class="btn tiny" data-action="check-env"
+                          type="button"><svg class="ic">
+                            <use href="#i-activity" />
+                          </svg>Re-check</button>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong id="set-autoreconnect-label">Auto-reconnect</strong><small>Retry if the local service needs to
+                            restart</small></div><button class="switch" id="set-autoreconnect" role="switch" aria-labelledby="set-autoreconnect-label"
+                          aria-checked="true"><i></i></button>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong id="set-skill-suggest-label">Suggest skills</strong><small>Ask before using a skill that
+                            matches your message</small></div><button class="switch" id="set-skill-suggest" aria-labelledby="set-skill-suggest-label"
+                          role="switch" aria-checked="true"><i></i></button>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Automatic refresh</strong><small>Sessions every 5s · Provider checks every 15s</small></div>
+                      </div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-instructions" hidden>
+                    <section class="group instructions-editor">
+                      <div class="instructions-heading"><label for="agent-instructions">Main Brain · Global agent
+                          instructions</label><button class="btn tiny" id="expand-instructions"
+                          aria-expanded="false">Expand editor</button></div>
+                      <p>New Codex chats and agent runs use these instructions alongside the project’s own instructions.
+                      </p>
+                      <textarea id="agent-instructions" rows="10" maxlength="50000"
+                        placeholder="Write instructions for your agents…"></textarea>
+                      <div class="instructions-actions"><span id="agent-instructions-status"
+                          role="status"></span><button class="btn" id="agent-instructions-reset" type="button"
+                          disabled>Reset to default</button><button class="btn primary"
+                          id="agent-instructions-save">Save instructions</button></div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-library" hidden>
+                    <section class="group">
+                      <div class="group-head">App &amp; library</div>
+                      <div class="row">
+                        <div class="row-label"><strong>Library folders</strong><small
+                            id="settings-sources-summary">Skills, plugins and tools from your folders</small></div>
+                        <button class="btn tiny" data-action="sources"><svg class="ic">
+                            <use href="#i-folder" />
+                          </svg>Configure</button>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Environment</strong><small id="env-summary">Checking the local
+                            agent service…</small></div><button class="btn tiny" data-action="check-env"><svg
+                            class="ic">
+                            <use href="#i-activity" />
+                          </svg>Check</button>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Setup walkthrough</strong><small>Accounts, providers and
+                            checks</small></div><button class="btn tiny" data-action="onboard"><svg class="ic">
+                            <use href="#i-key" />
+                          </svg>Open</button>
+                      </div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-voice" hidden>
+                    <section class="group">
+                      <div class="group-head sr-only">Voice</div>
+                      <div class="row">
+                        <div class="row-label"><strong>Speech engine</strong><small>Windows speech synthesis
+                            voice</small></div><select class="select" id="set-voice"></select>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong id="set-voice-enabled-label">Spoken updates</strong><small>Read status changes aloud</small>
+                        </div><button class="switch" id="set-voice-enabled" role="switch" aria-labelledby="set-voice-enabled-label"
+                          aria-checked="false"><i></i></button>
+                      </div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-permissions" hidden>
+                    <section class="group">
+                      <div class="group-head sr-only">Permissions</div>
+                      <div class="row codex-permission-row">
+                        <div class="row-label"><strong>Codex actions</strong><small id="codex-permission-help">Choose how new Codex chats and runs handle access. Team reviewers stay read-only. Claude and OpenCode use separate permission modes.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">Codex permission level</span><select class="select" id="codex-permission-mode" aria-describedby="codex-permission-help">
+                          <option value="ask">Ask for approval</option>
+                          <option value="auto">Approve for me</option>
+                          <option value="full">Full access</option>
+                        </select></label>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Microphone</strong><small id="perm-settings-detail">Checked by
+                            the local Windows voice service when listening starts</small></div>
+                        <div class="inline-control"><span class="chip quiet" id="perm-settings-chip"><i></i>On
+                            demand</span><button class="btn tiny" id="perm-settings-review">Review</button></div>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Local agent service</strong><small>Runs inside Intelli-Link · no
+                            network listener</small></div><span class="chip online"><i></i>On this PC</span>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Library folders</strong><small>Folder access is requested only
+                            when you choose a directory</small></div><span class="chip quiet">On demand</span>
+                      </div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-data" hidden>
+                    <section class="group">
+                      <div class="group-head sr-only">Data</div>
+                      <div class="row">
+                        <div class="row-label"><strong>Reset local data</strong><small>Clears profile, layout and saved
+                            preferences</small></div><button class="btn tiny danger" id="reset-data">Reset</button>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Setup guide</strong><small>Connect accounts and check the local
+                            service</small></div><button class="btn tiny" data-view="guide">Open guide</button>
+                      </div>
+                    </section>
+                  </div>
+                  <div class="settings-pane" id="pane-about" hidden>
+                    <section class="group">
+                      <div class="group-head sr-only">About</div>
+                      <div class="row">
+                        <div class="row-label"><strong>Intelli-Link</strong><small>Agent workspace for Windows</small>
+                        </div><span class="count">v1.0.0</span>
+                      </div>
+                      <div class="row">
+                        <div class="row-label"><strong>Application</strong><small>Current edition</small></div><span
+                          class="count" id="about-runtime">—</span>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <!-- ============ PROFILE ============ -->
+          <section class="view" id="view-profile" hidden>
+            <div class="page">
+              <div class="page-inner">
+                <header class="profile-header">
+                  <div class="profile-id">
+                    <div class="profile-name-row">
+                      <input id="profile-name-input" class="name-input" value="User" maxlength="28"
+                        aria-label="Display name" spellcheck="false" />
+                      <button type="button" class="profile-name-edit" id="profile-name-edit" aria-label="Edit display name" title="Edit display name">
+                        <svg class="ic" aria-hidden="true"><use href="#i-edit" /></svg>
+                      </button>
+                    </div>
+                    <div class="profile-sub-row">
+                      <input id="profile-role-input" class="role-input" value="Personal workspace" maxlength="40"
+                        aria-label="Role" spellcheck="false" />
+                      <span class="profile-meta-line">· Local profile</span>
+                    </div>
+                  </div>
+                  <div class="head-actions"><button class="btn tiny" id="profile-connect">Open setup</button></div>
+                </header>
+
+                <div class="profile-grid">
+                  <section class="group">
+                    <div class="group-head">Agent accounts</div>
+
+
+                    <div class="row">
+                      <div class="row-label"><strong>ChatGPT</strong><small id="profile-codex-state">Checking…</small>
+                      </div><button class="btn tiny" data-action="codex-login">Sign in</button>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Claude</strong><small id="profile-claude-state">Checking…</small>
+                      </div><button class="btn tiny" data-action="claude-connect">Connect</button>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Last sync</strong><small id="p-sync">Never</small></div><button
+                        class="btn tiny" id="p-refresh">Refresh</button>
+                    </div>
+
+                  </section>
+                  <section class="group">
+                    <div class="group-head">Shortcuts</div>
+                    <div class="row">
+                      <div class="row-label"><strong>Command palette</strong><small>Jump anywhere</small></div><kbd>Ctrl
+                        K</kbd>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Toggle sidebar</strong><small>More room for work</small></div>
+                      <kbd>Ctrl B</kbd>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Home · Sessions · Tools</strong><small>Quick navigation</small>
+                      </div><kbd>Ctrl 1–3</kbd>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Chat · Profile</strong><small>Quick navigation</small></div>
+                      <kbd>Ctrl 4–5</kbd>
+                    </div>
+                  </section>
+                </div>
+
+                <div class="profile-grid">
+                  <section class="group">
+                    <div class="group-head">Workspace</div>
+                    <div class="row">
+                      <div class="row-label"><strong>Startup view</strong><small>Where Intelli-Link opens next
+                          time</small></div><select class="select" id="profile-start">
+                        <option value="home" data-icon="home" data-desc="Overview and quick task">Home</option>
+                        <option value="sessions" data-icon="sessions" data-desc="Live agent activity">Sessions</option>
+                        <option value="chat" data-icon="chat" data-desc="Direct line to your agents">Chat</option>
+                        <option value="voice" data-icon="voice" data-desc="Microphone controls">Voice</option>
+                        <option value="settings" data-icon="settings" data-desc="App preferences">Settings</option>
+                      </select>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Compact sidebar</strong><small>Keep navigation icon-only</small>
+                      </div><button class="switch" id="profile-compact" aria-label="Compact sidebar" role="switch"
+                        aria-checked="false"><i></i></button>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Spoken updates</strong><small>Read status changes aloud</small>
+                      </div><button class="switch" id="profile-voice" aria-label="Spoken updates" role="switch"
+                        aria-checked="false"><i></i></button>
+                    </div>
+                  </section>
+                  <section class="group">
+                    <div class="group-head">About</div>
+                    <div class="row">
+                      <div class="row-label"><strong>Version</strong><small>Intelli-Link desktop</small></div><span
+                        class="count">v1.0.0</span>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Application</strong><small>Current edition</small></div><span
+                        class="count" id="profile-runtime">—</span>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Local data</strong><small>Profile, layout and preferences</small>
+                      </div><button class="btn tiny" data-view="settings/data">Manage</button>
+                    </div>
+                    <div class="row">
+                      <div class="row-label"><strong>Companion setup</strong><small>Connect accounts and check the local
+                          service</small></div><button class="btn tiny" data-view="guide">Open guide</button>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ GUIDE ============ -->
+          <section class="view" id="view-guide" hidden>
+            <div class="page">
+              <div class="page-inner">
+                <header class="v2-page-head">
+                  <h1>Guide</h1>
+                  <p>Get Intelli-Link ready in a few steps.</p>
+                </header>
+                <div class="guide-top">
+                  <section class="guide-setup" aria-labelledby="guide-progress-label">
+                    <div class="guide-progress-head"><strong id="guide-progress-label">0 of 5 done</strong><span id="guide-progress-left"></span></div>
+                    <div class="guide-progress" id="guide-progress" role="progressbar" aria-labelledby="guide-progress-label" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><i></i></div>
+                    <ol class="guide-steps" id="guide-steps"></ol>
+                  </section>
+                  <aside class="guide-keys" aria-labelledby="guide-keys-title">
+                    <h2 id="guide-keys-title">Keyboard shortcuts</h2>
+                    <dl>
+                      <div><dt>Search or jump</dt><dd><kbd>Ctrl K</kbd></dd></div>
+                      <div><dt>New chat</dt><dd><kbd>Ctrl N</kbd></dd></div>
+                      <div><dt>Toggle sidebar</dt><dd><kbd>Ctrl B</kbd></dd></div>
+                      <div><dt>Split view</dt><dd><kbd>Ctrl \</kbd></dd></div>
+                      <div><dt>Browser</dt><dd><kbd>Ctrl Shift B</kbd></dd></div>
+                      <div><dt>Settings</dt><dd><kbd>Ctrl ,</kbd></dd></div>
+                    </dl>
+                  </aside>
+                </div>
+
+                <section class="card pad setup-checks">
+                  <div class="card-head">
+                    <div>
+                      <h2>Readiness</h2>
+                      <p>Check the local components Intelli-Link uses to run agent tasks.</p>
+                    </div><button class="btn tiny" data-action="check-env"><svg class="ic">
+                        <use href="#i-refresh" />
+                      </svg>Re-check</button>
+                  </div>
+                  <div class="check-grid">
+                    <div class="check" id="check-runtime" data-check="runtime"><span class="status-dot sm"></span>
+                      <div><strong>Local agent service</strong><small class="check-detail">Checking…</small></div><span
+                        class="check-tag">Required</span>
+                    </div>
+                    <div class="check" id="check-node" data-check="node"><span class="status-dot sm"></span>
+                      <div><strong>Node.js</strong><small class="check-detail">Checking…</small></div><span
+                        class="check-tag">Bundled</span>
+                    </div>
+                    <div class="check" id="check-codex" data-check="codex"><span class="status-dot sm"></span>
+                      <div><strong>ChatGPT / Codex</strong><small class="check-detail">Checking…</small></div><span
+                        class="check-tag">Subscription</span>
+                    </div>
+                    <div class="check" id="check-claude" data-check="claude"><span class="status-dot sm"></span>
+                      <div><strong>Claude Code</strong><small class="check-detail">Checking…</small></div><span
+                        class="check-tag">Optional</span>
+                    </div>
+                  </div>
+                  <div class="runtime-summary">
+                    <div><span>Node.js executable</span><strong id="runtime-node">Preparing…</strong></div>
+                    <div><span>Service folder</span><strong id="runtime-folder">Preparing…</strong></div>
+                    <div><span>Status</span><strong id="runtime-status-line">Offline</strong></div>
+                  </div>
+                  <p class="hint error" id="runtime-error" hidden></p>
+                </section>
+
+                <div class="steps">
+                  <section class="card step"><span class="step-num">1</span>
+                    <div>
+                      <h2>Start your local agent service</h2>
+                      <p>The Windows app starts a helper process and talks to it over private input and output streams.
+                        The desktop app needs no server address or access token. Only the browser preview uses a local
+                        web server (normally port 4173) and a companion connection (normally port 4174). Your model
+                        provider processes the requests you send.</p>
+                      <div class="step-actions"><button class="btn primary" data-action="start-companion"><svg
+                            class="ic">
+                            <use href="#i-play" />
+                          </svg>Start local service</button><button class="btn" id="runtime-restart-btn"><svg
+                            class="ic">
+                            <use href="#i-refresh" />
+                          </svg>Restart</button><button class="btn quiet" id="runtime-folder-btn"><svg class="ic">
+                            <use href="#i-folder" />
+                          </svg>Open folder</button><span class="hint" id="guide-start-state">Not started from
+                          here</span></div>
+                    </div>
+                  </section>
+
+                  <section class="card step"><span class="step-num">2</span>
+                    <div>
+                      <h2>Provider connections</h2>
+                      <div id="guide-provider-list"></div>
+                      <a class="btn quiet" href="#settings/providers">Manage provider accounts</a>
+                    </div>
+                  </section>
+                </div>
+
+                <section class="card pad">
+                  <div class="card-head">
+                    <div>
+                      <h2>What runs where</h2>
+                      <p>Intelli-Link is the app. Your agents are official local engines.</p>
+                    </div>
+                  </div>
+                  <div class="cmd-help">
+                    <div class="cmd-help-row"><code>local agent service</code>
+                      <div><strong>Built into Intelli-Link</strong><span>Connects the interface to your local session
+                          log, tools, voice and file editing without opening a network port.</span></div>
+                    </div>
+                    <div class="cmd-help-row"><code>codex app-server</code>
+                      <div><strong>ChatGPT subscription</strong><span>The official Codex engine signs in with your
+                          ChatGPT account and streams models, tool calls and approvals into the app.</span></div>
+                    </div>
+                    <div class="cmd-help-row"><code>claude -p</code>
+                      <div><strong>Claude Code CLI</strong><span>Runs Claude headlessly with your subscription token or
+                          Anthropic API key. Permission mode is controlled in Settings.</span></div>
+                    </div>
+                  </div>
+                </section>
+
+                <details class="fix">
+                  <summary>Where Windows stores Intelli-Link files</summary>
+                  <p>The installer places the app and its bundled Node.js and Codex executables together under the
+                    installation directory. Intelli-Link stages its helper scripts in the current user’s app-data folder
+                    under com.intellilink.desktop/companion. The service folder button above opens that exact location.
+                  </p>
+                  <p>Your editable library, shared instructions and log are under the Codex home directory in
+                    intelli-link. The default is ~/.codex/intelli-link. Connected library folders keep their original
+                    locations. Profile and display preferences belong to the current Windows user. Git worktrees live
+                    beside their source repositories.</p>
+                </details>
+                <div class="guide-cols guide-support">
+                  <section class="card pad">
+                    <div class="card-head">
+                      <h2>Working with agents</h2>
+                    </div>
+                    <div class="unlock-list">
+                      <div class="unlock">
+                        <div><a href="#chat"><strong>Chat →</strong></a>
+                          <p>Send a prompt, attach a file, or share a screen capture. Start an Agent team to coordinate
+                            named subagents inside one parent chat and review their progress and results there.</p>
+                        </div>
+                      </div>
+                      <div class="unlock">
+                        <div><a href="#runs"><strong>Agent runs →</strong></a>
+                          <p>Launch a standalone task in a project folder. Expand its row to read the assignment and
+                            reply. Run details shows the folder, model, and branch. Command output shows recorded
+                            terminal activity.</p>
+                        </div>
+                      </div>
+                      <div class="unlock">
+                        <div><a href="#sessions"><strong>Sessions →</strong></a>
+                          <p>Inspect local conversations, watch commands, and send feedback. Open the context meter to
+                            check usage.</p>
+                        </div>
+                      </div>
+                      <div class="unlock">
+                        <div><a href="#tools"><strong>Tools &amp; Skills →</strong></a>
+                          <p>Browse capabilities and see which library folder supplies each tool, plugin, or skill.</p>
+                        </div>
+                      </div>
+                      <div class="unlock">
+                        <div><a href="#voice"><strong>Voice →</strong></a>
+                          <p>Manage microphone input, wake-word listening, and spoken replies.</p>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                  <section class="card pad">
+                    <div class="card-head">
+                      <h2>Troubleshooting</h2>
+                    </div>
+                    <div class="fix-list">
+                      <details name="guide-support-topic" class="fix">
+                        <summary>The local service is offline</summary>
+                        <p>Start the runtime in the Windows app. Check Local service settings for its status. Once
+                          online, re-check providers. Finish active tasks before restarting the service.</p><a
+                          href="#settings/connection">Local service settings →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>My account is connected but a model is unavailable</summary>
+                        <p>Refresh the account in Provider accounts. Finish ChatGPT device sign-in if prompted. For
+                          Claude, check the Claude Code sign-in, setup token, or API key you used. In Chat, pick a ready
+                          model for a new conversation.</p><a href="#settings/providers">Provider accounts →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>My prompt hit a usage limit</summary>
+                        <p>Open Context &amp; usage to check the provider allowance and reset time when reported. A new
+                          chat frees conversation context. The account’s usage limit still applies.</p><a
+                          href="#chat">Open Chat →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>A session is missing or active elsewhere</summary>
+                        <p>Clear the session search, choose All, and refresh. Check the local service on the computer
+                          where the session ran. If another app owns an active session, inspect its activity here or
+                          continue in that app.</p><a href="#sessions">Open Sessions →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>A command seems stuck or shows no output</summary>
+                        <p>Expand its terminal row in Chat or Sessions. Look for the command, output, and exit code. In
+                          Agent runs, open the task and expand Command output. A successful command can finish silently.
+                          For a failed command, read its last error and check the working folder and pending approvals
+                          before retrying. Older events may lack a saved transcript.</p><a href="#sessions">Inspect
+                          session activity →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>An agent cannot edit files or create a worktree</summary>
+                        <p>Check the working folder and any pending approval. To create an isolated worktree for a
+                          standalone run, choose a Git repository with an initial commit.</p><a
+                          href="#runs">Open Agent runs →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>An attachment or capture is missing</summary>
+                        <p>Use the paperclip or paste a file into the Chat composer. Check the attachment before
+                          sending. For screen capture, use the monitor icon and choose the screen or window when
+                          prompted.</p><a href="#chat">Open Chat →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>Tools or skills are missing</summary>
+                        <p>Verify the paths in Library folders, then clear the search and type filters in Tools &amp;
+                          Skills.</p><a href="#settings/library">Library folders →</a>
+                      </details>
+                      <details name="guide-support-topic" class="fix">
+                        <summary>Command output is too small</summary>
+                        <p>Increase Text size for terminal output and replies. Increase Workspace Zoom when buttons and
+                          navigation also need to be larger.</p><a href="#settings/appearance">Appearance settings →</a>
+                      </details>
+                    </div>
+                  </section>
+                </div>
+                <section class="card pad docs" aria-labelledby="docs-title">
+                  <div class="card-head">
+                    <div>
+                      <h2 id="docs-title">Documentation</h2>
+                      <p>Everything the app does and where to find it.</p>
+                    </div>
+                    <label class="search docs-search-field"><svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><input class="docs-search" id="docs-search" type="search" placeholder="Search the docs" aria-label="Search the documentation" /></label>
+                  </div>
+                  <nav class="docs-toc" aria-label="Topics">
+                      <a href="#guide" data-doc-jump="getting-started">Getting started</a>
+                      <a href="#guide" data-doc-jump="accounts">Accounts and switching</a>
+                      <a href="#guide" data-doc-jump="chat">Chat, models and reasoning</a>
+                      <a href="#guide" data-doc-jump="limits">Usage limits and context</a>
+                      <a href="#guide" data-doc-jump="runs">Agent runs and branch folders</a>
+                      <a href="#guide" data-doc-jump="teams">Teams and subagents</a>
+                      <a href="#guide" data-doc-jump="sessions">Sessions and history</a>
+                      <a href="#guide" data-doc-jump="tools">Skills, tools and MCP servers</a>
+                      <a href="#guide" data-doc-jump="voice">Voice</a>
+                      <a href="#guide" data-doc-jump="browser">Browser and links</a>
+                      <a href="#guide" data-doc-jump="permissions">Permissions and safety</a>
+                      <a href="#guide" data-doc-jump="appearance">Appearance and accessibility</a>
+                      <a href="#guide" data-doc-jump="shortcuts">Keyboard shortcuts</a>
+                      <a href="#guide" data-doc-jump="troubleshooting">Troubleshooting</a>
+                  </nav>
+                  <div class="docs-topics" id="docs-topics">
+                    <details class="doc-topic" id="doc-getting-started" data-doc-title="getting started">
+                      <summary>Getting started</summary>
+                      <div class="doc-body"><p>Intelli-Link is a desktop workspace for coding agents. It runs a private local service that talks to ChatGPT / Codex, Claude Code and OpenCode on this PC.</p>
+<ol><li>Open the desktop app. It starts the local service by itself; the status in the title bar turns <b>Online</b>.</li>
+<li>Connect at least one account in <a href="#settings/providers">Settings › Provider accounts</a>.</li>
+<li>Type a task on <a href="#home">Home</a> or open <a href="#chat">Chat</a>. Choose a project folder when asked.</li></ol>
+<p>The browser preview (<code>npm run preview</code>, http://127.0.0.1:8899) is for development. It pairs with the service automatically.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-accounts" data-doc-title="accounts and switching">
+                      <summary>Accounts and switching</summary>
+                      <div class="doc-body"><p>Add as many accounts as you use in <a href="#settings/providers">Settings › Provider accounts</a>:</p>
+<ul><li><b>Claude subscription</b> opens Claude's own sign-in window. Finish in your browser; the app notices when you are signed in.</li>
+<li><b>Claude setup token</b> adds another subscription. Select <i>Get a token</i>, sign in, and paste the <code>sk-ant-oat…</code> token it prints.</li>
+<li><b>Anthropic API key</b>, <b>ChatGPT account</b> and <b>OpenAI API key</b> work the same way.</li></ul>
+<p>Each account takes its name from its email. Click the name to rename it, and pick a colour tag. In a chat, the account chip beside the model picker shows who the chat runs as. Choose another account there: the chat keeps its history and the next message runs as the new account. You cannot switch while a reply is being written.</p>
+<p>ChatGPT / Codex holds one sign-in at a time, so switching restarts its engine for a moment; open chats resume where they were.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-chat" data-doc-title="chat, models and reasoning">
+                      <summary>Chat, models and reasoning</summary>
+                      <div class="doc-body"><p>The composer shows the model and reasoning level for the current chat. A chat keeps the model it started with; the picker changes it for the next message. Higher reasoning gives slower, more careful answers and uses more of your limits.</p>
+<p>Type <kbd>/</kbd> for skills and commands. Attach files with the paperclip or by pasting images. While an agent works, Send becomes Stop.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-limits" data-doc-title="usage limits and context">
+                      <summary>Usage limits and context</summary>
+                      <div class="doc-body"><p>The account chip and <a href="#settings/providers">Provider accounts</a> show the <b>5-hour</b> and <b>weekly</b> windows for subscriptions, with when each resets. ChatGPT reports them at any time; Claude reports them after a message.</p>
+<p>The status bar shows how full the chat's <b>context</b> is. Above about 75%, start a new chat: long contexts are slower and less accurate.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-runs" data-doc-title="agent runs and branch folders">
+                      <summary>Agent runs and branch folders</summary>
+                      <div class="doc-body"><p><a href="#runs">Agent runs</a> hand one task to an agent and track its result and command output. Turn on <i>separate branch</i> to run it in its own Git worktree, so your folder stays untouched.</p>
+<p>When a run finishes, review its branch, merge what you want, then select <b>Remove branch folder</b>. The branch and its commits stay in the repository. Runs stay listed after a restart; a run that was working when the app closed shows as interrupted.</p>
+<p>Runs that would have full computer access ask you to confirm each time.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-teams" data-doc-title="teams and subagents">
+                      <summary>Teams and subagents</summary>
+                      <div class="doc-body"><p><b>Start a team</b> on <a href="#runs">Agent runs</a> gives a lead agent a bigger goal. The lead splits it across up to four subagents in one shared chat, collects their reports and gives you one result. Subagents appear under their lead in <a href="#sessions">Sessions</a>.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-sessions" data-doc-title="sessions and history">
+                      <summary>Sessions and history</summary>
+                      <div class="doc-body"><p><a href="#sessions">Sessions</a> lists conversations from Codex, Claude Code and OpenCode on this PC, including ones started outside Intelli-Link. Open one to read it or continue it; it keeps its original provider and history. Chats survive restarts.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-tools" data-doc-title="skills, tools and mcp servers">
+                      <summary>Skills, tools and MCP servers</summary>
+                      <div class="doc-body"><p><a href="#tools">Tools &amp; Skills</a> reads the real folders on this PC: <code>%USERPROFILE%\.codex\skills</code>, <code>…\plugins</code> and MCP servers in <code>config.toml</code>. Project skills in <code>.agents/skills</code>, <code>.claude/skills</code> or <code>.opencode/skills</code> load automatically for that project. Editing an entry writes the real file.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-voice" data-doc-title="voice">
+                      <summary>Voice</summary>
+                      <div class="doc-body"><p>On <a href="#voice">Voice</a>, select the microphone and say <b>“Intelli-Link”</b>. Speak your request; after a short pause it is sent to the current chat and the reply is read aloud. Windows recognises speech on this PC. For more accurate transcripts, run <code>companion\setup-voice.cmd</code> once to add local Whisper.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-browser" data-doc-title="browser and links">
+                      <summary>Browser and links</summary>
+                      <div class="doc-body"><p>Preview and web links open in the in-app browser beside the chat by default. If a site refuses to load inside the app, use the browser toolbar to open it externally.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-permissions" data-doc-title="permissions and safety">
+                      <summary>Permissions and safety</summary>
+                      <div class="doc-body"><p><a href="#settings/permissions">Settings › Permissions</a> sets how Codex acts: <i>Ask for approval</i>, <i>Approve for me</i>, or <i>Full access</i> (no sandbox, confirmed per run). Claude has its own permission mode in its account dialog. Saved keys and tokens are sealed with Windows for your user account. The local service accepts requests only from this PC and only with its session token.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-appearance" data-doc-title="appearance and accessibility">
+                      <summary>Appearance and accessibility</summary>
+                      <div class="doc-body"><p>Choose Graphite, Chalk or Ink in <a href="#settings/appearance">Settings › Appearance</a>. <i>Strong</i> contrast darkens borders and text and adds clear focus rings. Workspace zoom and text size scale the whole app. Animations follow the Windows “reduce motion” setting.</p></div>
+                    </details>
+                    <details class="doc-topic" id="doc-shortcuts" data-doc-title="keyboard shortcuts">
+                      <summary>Keyboard shortcuts</summary>
+                      <div class="doc-body"><dl class="doc-keys"><div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search or jump anywhere</dd></div>
+<div><dt><kbd>Ctrl</kbd> <kbd>B</kbd></dt><dd>Collapse the sidebar</dd></div>
+<div><dt><kbd>Ctrl</kbd> <kbd>R</kbd></dt><dd>Refresh the workspace</dd></div>
+<div><dt><kbd>Ctrl</kbd> <kbd>1</kbd>–<kbd>5</kbd></dt><dd>Home, Sessions, Tools, Chat, Profile</dd></div>
+<div><dt><kbd>/</kbd></dt><dd>Skills and commands in the composer</dd></div></dl></div>
+                    </details>
+                    <details class="doc-topic" id="doc-troubleshooting" data-doc-title="troubleshooting">
+                      <summary>Troubleshooting</summary>
+                      <div class="doc-body"><dl class="doc-faq">
+<div><dt>The splash screen does not go away</dt><dd>Open the app itself, or the preview at http://127.0.0.1:8899. Opening <code>index.html</code> as a file cannot load the app.</dd></div>
+<div><dt>“This page cannot start the local service”</dt><dd>You are on a development server that is not the preview. Use the desktop app or <code>npm run preview</code>.</dd></div>
+<div><dt>“Access token rejected”</dt><dd>The local service restarted. In the preview, reload the page; otherwise paste the new token from its console.</dd></div>
+<div><dt>“Claude is not connected”</dt><dd>Add a Claude account in <a href="#settings/providers">Provider accounts</a>.</dd></div>
+<div><dt>A chat will not continue after restarting</dt><dd>Select it again in Chat or Sessions. If the original Codex window is still writing to it, close that first.</dd></div>
+<div><dt>Voice does nothing</dt><dd>Check Windows microphone privacy settings and that an English speech recogniser is installed.</dd></div>
+<div><dt>Where is my data?</dt><dd>App data lives in <code>%USERPROFILE%\.codex\intelli-link</code>: the chat database, account list, sealed credentials and <code>companion.log</code>.</dd></div>
+</dl></div>
+                    </details>
+                  </div>
+                  <p class="hint" id="docs-empty" hidden>No topic matches that search.</p>
+                </section>
+              </div>
+            </div>
+          </section>
+        </div>
+        <!-- Side panes: views and chats docked beside the main view (pane-dock.js). -->
+        <div class="pane-dock" id="pane-dock" aria-label="Side panes" hidden></div>
+        </div>
+
+        <footer class="statusbar">
+          <div class="sb-group"><span class="dot" id="sb-dot"></span><span id="sb-conn">Starting local agent
+              service</span></div>
+          <div class="sb-group"><svg class="ic">
+              <use href="#i-sessions" />
+            </svg><span id="sb-sessions">0 sessions</span></div>
+          <div class="sb-grow"></div>
+          <div class="sb-usage" id="usage-widget">
+            <button type="button" class="sb-usage-btn" id="usage-btn" aria-label="Context and usage"
+              aria-haspopup="dialog" aria-expanded="false">
+              <span class="usage-meter" aria-hidden="true"><i id="usage-meter-fill"></i></span>
+              <span id="sb-context">Context</span>
+              <span class="sb-sep"></span>
+              <span id="sb-tokens"></span>
+              <svg class="ic usage-chev">
+                <use href="#i-chev" />
+              </svg>
+            </button>
+            <div class="usage-pop" id="usage-pop" role="dialog" aria-label="Context and usage" tabindex="-1">
+              <div class="usage-pop-head">
+                <span class="usage-pop-logo" id="usage-pop-logo" aria-hidden="true"></span>
+                <div class="usage-pop-titles"><strong id="usage-pop-title">Context &amp; usage</strong><small id="usage-pop-sub">No active session</small></div>
+                <span class="usage-pop-state" id="usage-pop-state">—</span>
+              </div>
+              <div class="usage-context">
+                <div class="usage-context-top"><span>Context used</span><b id="usage-context-pct">—</b></div>
+                <div class="usage-bar" aria-hidden="true"><i id="usage-bar-fill"></i><span
+                    class="usage-mark m65"></span><span class="usage-mark m75"></span></div>
+                <div class="usage-context-foot"><span id="usage-context-tokens">— / —</span><span
+                    id="usage-context-left">— left</span></div>
+              </div>
+              <div class="usage-quick">
+                <div><span>In</span><b id="usage-in">—</b></div>
+                <div><span>Out</span><b id="usage-out">—</b></div>
+                <div><span>Reasoning</span><b id="usage-reasoning">—</b></div>
+                <div><span id="usage-cost-label">Cost</span><b id="usage-cost">—</b></div>
+              </div>
+              <div class="usage-advice" id="usage-advice">Send a message to start tracking context and cost.</div>
+              <div class="usage-more" id="usage-more">
+                <div class="usage-grid">
+                  <div><span>Provider</span><b id="usage-provider">—</b></div>
+                  <div><span>Model</span><b id="usage-model">—</b></div>
+                  <div><span>Context limit</span><b id="usage-limit">—</b></div>
+                  <div><span>Total tokens</span><b id="usage-total">—</b></div>
+                  <div><span>Cache read</span><b id="usage-cache-read">—</b></div>
+                  <div><span>Cache write</span><b id="usage-cache-write">—</b></div>
+                  <div><span>User messages</span><b id="usage-user-msgs">—</b></div>
+                  <div><span>Assistant messages</span><b id="usage-assistant-msgs">—</b></div>
+                  <div><span>Started</span><b id="usage-created">—</b></div>
+                  <div><span>Last active</span><b id="usage-updated">—</b></div>
+                </div>
+                <div class="usage-sub" id="usage-subscription">No subscription detected.</div>
+              </div>
+              <div class="usage-limits" id="usage-limits"></div>
+              <div class="usage-pop-foot">
+                <button type="button" class="usage-more-toggle" id="usage-more-toggle" aria-expanded="false" aria-controls="usage-more">Details</button>
+                <button type="button" class="btn tiny" id="usage-new-chat">New chat</button>
+              </div>
+            </div>
+          </div>
+          <span class="sb-sep"></span>
+          <span class="sb-version">v1.0.0</span>
+        </footer>
+      </div>
+
+      <!-- Floating resizable right in-app browser sidebar (flex sibling so .main/Chat reflows cleanly) -->
+      <aside class="browser-sidebar" id="browser-sidebar" aria-label="Browser" hidden>
+        <div class="browser-resize-handle" id="browser-resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize browser sidebar"></div>
+        <div class="browser-tabs" id="browser-tabs" role="tablist" aria-label="Browser tabs">
+          <div class="browser-tabs-list" id="browser-tabs-list"></div>
+          <button type="button" class="icon-btn browser-zoom-btn" id="browser-zoom-btn" aria-label="Toggle full width" aria-pressed="false" title="Toggle full width">
+            <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="browser-close" aria-label="Close browser" title="Close"><svg class="ic"><use href="#i-close" /></svg></button>
+        </div>
+        <div class="browser-toolbar">
+          <div class="browser-nav-btns">
+            <button type="button" class="icon-btn" id="browser-back" aria-label="Back" title="Back" disabled><svg class="ic"><use href="#i-chev" /></svg></button>
+            <button type="button" class="icon-btn" id="browser-forward" aria-label="Forward" title="Forward" disabled><svg class="ic"><use href="#i-chev" /></svg></button>
+            <button type="button" class="icon-btn" id="browser-reload" aria-label="Reload" title="Reload"><svg class="ic"><use href="#i-refresh" /></svg></button>
+          </div>
+          <form class="browser-url-form" id="browser-url-form">
+            <input type="text" id="browser-url-input" class="browser-url-input" placeholder="Enter URL or localhost…" aria-label="Browser URL" spellcheck="false" autocomplete="off" />
+          </form>
+          <div class="browser-history-wrap">
+            <button type="button" class="icon-btn" id="browser-history-btn" aria-label="Browser history" aria-haspopup="menu" aria-expanded="false" aria-controls="browser-history-popout" title="History">
+              <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </button>
+            <div class="popmenu browser-history-popout" id="browser-history-popout" role="menu" hidden>
+              <div class="browser-history-head"><span>History</span><button type="button" class="btn-link" id="browser-history-clear">Clear</button></div>
+              <div class="browser-history-list" id="browser-history-list"></div>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="browser-external-btn" aria-label="Open in external browser" title="Open in external browser"><svg class="ic"><use href="#i-external" /></svg></button>
+          <button type="button" class="icon-btn browser-tab-new" id="browser-tab-new" aria-label="New browser tab" title="New tab"><svg class="ic"><use href="#i-plus" /></svg></button>
+        </div>
+        <div class="browser-frame-wrap">
+          <div class="browser-empty" id="browser-empty">
+            <strong>In-app browser</strong>
+            <p>Preview and web links open here by default. If a site blocks the in-app view, open it externally from the toolbar.</p>
+          </div>
+          <iframe id="browser-frame" aria-label="In-app browser" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" hidden></iframe>
+        </div>
+        <div class="browser-foot">
+          <span id="browser-status-text">Ready</span>
+          <button type="button" class="btn-link" id="browser-foot-external">Open externally</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ================= ONBOARDING ================= -->
+  <dialog id="onboard-dialog" class="dialog ob" aria-label="Workspace setup">
+    <div class="ob-shell">
+      <aside class="ob-visual" aria-hidden="true">
+        <div class="ob-orb">
+          <img src="mascot-pixel.png" alt="" />
+        </div>
+        <ol class="ob-steps">
+          <li data-step-dot="1"><i></i>Appearance</li>
+          <li data-step-dot="2"><i></i>This computer</li>
+          <li data-step-dot="3"><i></i>Agent account</li>
+          <li data-step-dot="4"><i></i>First task</li>
+        </ol>
+      </aside>
+
+      <div class="ob-main">
+        <header class="ob-top">
+          <div class="ob-brand">
+            <div class="ob-brand-copy"><strong>Intelli<span>-Link</span></strong></div>
+          </div>
+          <span class="ob-progress-label" id="ob-step-num" aria-live="polite">Appearance · 1 of 4</span>
+          <button class="ob-close" data-action="close-onboard" aria-label="Close setup"><svg class="ic">
+              <use href="#i-close" />
+            </svg></button>
+        </header>
+
+        <section data-step="1">
+          <div class="ob-hero">
+            <h2>Make it yours</h2>
+            <p>Pick a look. You can change it any time in Settings.</p>
+          </div>
+          <div class="ob-themes" role="group" aria-label="Appearance">
+            <button type="button" class="ob-theme active" data-theme-choice="glass">
+              <span class="ob-theme-preview ob-theme-glass"><i></i><b></b><b></b></span>
+              <span class="ob-theme-name">Graphite</span>
+            </button>
+            <button type="button" class="ob-theme" data-theme-choice="white">
+              <span class="ob-theme-preview ob-theme-silver"><i></i><b></b><b></b></span>
+              <span class="ob-theme-name">Chalk</span>
+            </button>
+            <button type="button" class="ob-theme" data-theme-choice="pitch-black">
+              <span class="ob-theme-preview ob-theme-black"><i></i><b></b><b></b></span>
+              <span class="ob-theme-name">Ink</span>
+            </button>
+          </div>
+        </section>
+
+        <section data-step="2" hidden>
+          <div class="ob-hero">
+            <h2>Check this computer</h2>
+            <p>The local service links Intelli-Link to your coding agents. The desktop app runs it for you.</p>
+          </div>
+          <div class="ob-env">
+            <div class="check" data-check="runtime"><span class="status-dot sm"></span>
+              <div><strong>Local service</strong><small class="check-detail">Checking…</small></div>
+            </div>
+            <div class="check" data-check="node"><span class="status-dot sm"></span>
+              <div><strong>Node.js</strong><small class="check-detail">Checking…</small></div>
+            </div>
+            <div class="check" data-check="codex"><span class="status-dot sm"></span>
+              <div><strong>ChatGPT / Codex</strong><small class="check-detail">Checking…</small></div>
+            </div>
+            <div class="check" data-check="claude"><span class="status-dot sm"></span>
+              <div><strong>Claude Code</strong><small class="check-detail">Checking…</small></div>
+            </div>
+          </div>
+          <div class="step-actions">
+            <button class="btn" data-action="start-companion"><svg class="ic">
+                <use href="#i-play" />
+              </svg>Start service</button>
+            <button class="btn quiet" data-action="check-env"><svg class="ic">
+                <use href="#i-refresh" />
+              </svg>Re-check</button>
+            <button class="btn quiet" data-action="open-guide">Setup guide</button>
+          </div>
+        </section>
+
+        <section data-step="3" hidden>
+          <div class="ob-hero">
+            <h2>Connect an agent</h2>
+            <p>Sign in with the accounts you already use. Add more later in Settings.</p>
+          </div>
+          <div class="ob-providers">
+            <button class="ob-provider" data-action="codex-login">
+              <img src="vendor/brands/openai.svg" alt="" />
+              <span><strong>ChatGPT / Codex</strong><small>Sign in with your ChatGPT account</small></span>
+              <svg class="ic"><use href="#i-chev" /></svg>
+            </button>
+            <button class="ob-provider" data-action="claude-connect">
+              <img src="vendor/brands/claude.svg" alt="" />
+              <span><strong>Claude</strong><small>Subscription, setup token or API key</small></span>
+              <svg class="ic"><use href="#i-chev" /></svg>
+            </button>
+          </div>
+          <p class="hint">Agents ask before acting outside your project. Change this in <button type="button" class="link-btn" data-view="settings/permissions">Settings › Permissions</button>.</p>
+        </section>
+
+        <section data-step="4" hidden>
+          <div class="ob-hero">
+            <h2>You're ready</h2>
+            <p>A few things worth knowing.</p>
+          </div>
+          <dl class="ob-workflow">
+            <div><dt><kbd>/</kbd></dt><dd>Type a slash in any chat to find skills or launch an agent.</dd></div>
+            <div><dt>Runs</dt><dd>Agent runs can work on a separate branch so your folder stays untouched.</dd></div>
+            <div><dt>Stop</dt><dd>Send turns into Stop while an agent is working.</dd></div>
+            <div><dt>Brain</dt><dd>Shared instructions live in Settings › Agent instructions.</dd></div>
+          </dl>
+        </section>
+
+        <footer class="ob-foot">
+          <button class="btn quiet ob-skip" data-action="skip-onboard">Skip</button>
+          <div class="onboard-nav">
+            <button class="btn quiet" id="onboard-back" hidden>Back</button>
+            <button class="btn primary" id="onboard-next">Continue</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="team-dialog" class="dialog" aria-labelledby="team-title">
+    <form id="team-form" class="dialog-inner">
+      <button class="dialog-close" type="button" id="team-cancel" aria-label="Close">×</button>
+      <div class="team-dialog-heading"><h2 id="team-title">Start a team</h2><p>One shared chat for a bigger job. The lead keeps the work moving and brings the results back here.</p></div>
+      <label class="field"><span>What should the team deliver?</span><textarea required id="team-goal" maxlength="4000"
+          placeholder="Describe the result you want."></textarea></label>
+      <div class="team-lead-settings">
+        <label class="field"><span>Lead provider</span><select class="select" id="team-lead-provider"></select></label>
+        <label class="field"><span>Lead model</span><select class="select" id="team-lead-model"></select></label>
+        <label class="field"><span>Reasoning level</span><select class="select" id="team-lead-effort"></select></label>
+        <label class="field"><span>Subagents</span><select class="select" id="team-worker-provider"></select></label>
+      </div>
+      <small class="team-relay-note" id="team-relay-note" hidden></small>
+      <div class="team-folder-picker"><label class="field"><span>Project folder</span><input required id="team-cwd" readonly
+          aria-describedby="team-folder-help" placeholder="Choose a project folder before starting" /></label>
+        <button class="icon-btn folder-icon-button" type="button" id="team-browse" aria-label="Choose project folder" title="Choose project folder"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg></button></div>
+      <small class="folder-picker-help" id="team-folder-help">We’ll check this folder before the team starts.</small>
+      <label class="team-auto-plan"><input type="checkbox" id="team-auto-plan" role="switch" aria-checked="true" aria-labelledby="team-auto-plan-title" aria-describedby="team-mode-copy"><span class="team-auto-copy"><strong id="team-auto-plan-title">Let the lead plan the team</strong><small id="team-mode-copy">The lead chooses 1–4 teammates and splits up the work.</small></span><span class="team-switch" aria-hidden="true"></span></label>
+      <section class="team-manual-settings" id="team-manual-settings" hidden aria-labelledby="team-assignment-title">
+        <div class="team-assignment-heading"><div><strong id="team-assignment-title">Choose the teammates and tasks</strong><small>Add one name and a clear task for each teammate.</small></div><button class="btn tiny" type="button" id="team-add-agent">Add teammate</button></div>
+        <div class="team-assignment-list" id="team-assignments"></div>
+      </section>
+      <p role="status" id="team-error"></p>
+      <div class="run-buttons team-dialog-actions"><button type="button" class="btn" id="team-cancel-secondary">Cancel</button>
+        <button class="btn primary" id="team-submit">Start team</button></div>
+    </form>
+  </dialog>
+  <dialog id="schedule-dialog" class="dialog" aria-labelledby="schedule-dialog-title">
+    <form id="schedule-form" class="dialog-inner run-dialog-inner">
+      <header class="run-dialog-heading"><h2 id="schedule-dialog-title">Review scheduled report</h2><p>This saves a disabled draft. You will review it and explicitly enable recurring runs afterward.</p></header>
+      <label class="field"><span>Schedule name</span><input id="schedule-name" required maxlength="120" /></label>
+      <div class="run-folder-picker"><label class="field"><span>Project folder</span><input required id="schedule-cwd" readonly placeholder="Choose a project folder" /></label><button class="icon-btn folder-icon-button" type="button" id="schedule-browse" aria-label="Choose project folder" title="Choose project folder"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg></button></div>
+      <label class="field"><span>Task</span><textarea id="schedule-task" required rows="4" maxlength="16000"></textarea></label>
+      <div class="run-model-settings">
+        <label class="field"><span>Codex model</span><select class="select" id="schedule-model" required></select></label>
+        <label class="field"><span>Reasoning</span><select class="select" id="schedule-effort"></select></label>
+      </div>
+      <div class="schedule-time-fields"><label class="field"><span>Repeats</span><select class="select" id="schedule-cadence"><option value="daily">Every day</option><option value="weekly">Every week</option></select></label><label class="field"><span>At local time</span><input id="schedule-time" type="time" required value="08:00" /></label><label class="field"><span>Time zone</span><select class="select" id="schedule-timezone"></select></label></div>
+      <fieldset class="schedule-weekdays" id="schedule-weekdays" hidden><legend>On these days</legend><label><input type="checkbox" value="1" /> Mon</label><label><input type="checkbox" value="2" /> Tue</label><label><input type="checkbox" value="3" /> Wed</label><label><input type="checkbox" value="4" /> Thu</label><label><input type="checkbox" value="5" /> Fri</label><label><input type="checkbox" value="6" /> Sat</label><label><input type="checkbox" value="0" /> Sun</label></fieldset>
+      <p class="schedule-policy-note">Each run starts a fresh Codex thread with fixed read-only workspace access and network access disabled. Interactive permission settings do not change this policy. Model requests may use your Codex allowance.</p>
+      <p id="schedule-form-error" role="status" aria-live="polite"></p>
+      <div class="run-buttons"><button type="button" class="btn" id="schedule-cancel">Cancel</button><button type="submit" class="btn primary" id="schedule-save">Save disabled draft</button></div>
+    </form>
+  </dialog>
+  <dialog id="run-dialog" class="dialog" aria-labelledby="run-title">
+    <form id="run-form" class="dialog-inner run-dialog-inner">
+      <header class="run-dialog-heading"><h2 id="run-title">Launch an agent</h2><p>Choose a project folder and give the agent one clear task.</p></header>
+      <div class="run-folder-picker"><label class="field"><span>Project folder</span><input required id="run-cwd" readonly
+          aria-describedby="run-folder-help" placeholder="Choose a project folder before starting" /></label>
+        <button class="icon-btn folder-icon-button" type="button" id="run-browse" aria-label="Choose project folder" title="Choose project folder"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg></button></div>
+      <small class="folder-picker-help" id="run-folder-help">We’ll verify the selected folder before starting.</small>
+      <label class="field run-provider-field"><span>Provider</span><select class="select" id="run-provider"></select></label>
+      <div class="run-model-settings">
+        <label class="field" id="run-model-field"><span>Model</span><select class="select" id="run-model"></select></label>
+        <label class="field" id="run-effort-field"><span>Reasoning</span><select class="select" id="run-effort"></select></label>
+      </div>
+      <label class="field"><span>Task</span><textarea id="run-task" required rows="3"
+          maxlength="16000"></textarea></label>
+      <label class="run-option"><input type="checkbox" id="run-tree"> Make changes on a separate Git branch</label>
+      <p class="hint">Your current branch stays untouched. The new branch remains in the project folder.</p>
+      <details class="launch-guide" id="run-help"><summary>About this task</summary><div><p>The selected provider works on this task in its own session. Use it for a focused job that does not need a coordinated team. The task, result, model, folder, and available activity stay together in Sessions.</p><p>The separate branch option keeps code changes away from your current branch. The selected project folder is checked again before work starts.</p></div></details>
+      <p role="status" id="run-error"></p>
+      <div class="run-buttons"><button type="button" class="btn" id="run-schedule">Schedule this task</button><button type="button" class="btn" id="run-cancel">Cancel</button><button
+          class="btn primary" id="run-submit">Launch agent</button></div>
+    </form>
+  </dialog>
+  <!-- ================= DIALOGS ================= -->
+  <dialog id="connect-dialog" class="dialog" data-browser-only>
+    <form method="dialog" class="dialog-inner">
+      <button class="dialog-close" value="cancel" aria-label="Close">×</button>
+      <span class="icon-tile lg lime"><svg class="ic">
+          <use href="#i-link" />
+        </svg></span>
+      <h2>Connect companion</h2>
+      <p>Start the local companion, then paste its access token. The token is kept for this session only.</p>
+      <label class="field"><span>Access token</span><input id="token-input" type="password" autocomplete="off"
+          placeholder="Paste token…" spellcheck="false" /></label>
+      <div class="dialog-actions"><button type="button" class="btn quiet" id="connect-auto-token-btn"><svg class="ic">
+            <use href="#i-key" />
+          </svg>Generate &amp; copy token</button><button class="btn" value="cancel">Cancel</button><button
+          type="button" class="btn primary" id="connect-submit">Connect</button></div>
+      <p class="hint error" id="connect-error"></p>
+    </form>
+  </dialog>
+
+  <!-- ================= CODEX SIGN-IN ================= -->
+  <dialog id="codex-login-dialog" class="dialog codex-login-dialog">
+    <div class="dialog-inner">
+      <button class="dialog-close" id="codex-dialog-close" aria-label="Close">×</button>
+      <span class="icon-tile lg lime"><svg class="ic">
+          <use href="#i-link" />
+        </svg></span>
+      <h2>Sign in to ChatGPT</h2>
+      <p>Sign in from Intelli-Link in your browser; the ChatGPT desktop app is not required. Enter the device code below to connect your account.</p>
+      <div class="device-code-box">
+        <span>Device code</span>
+        <strong id="codex-dialog-code">—</strong>
+      </div>
+      <p class="hint" id="codex-dialog-status">Requesting a sign-in code…</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn quiet" id="codex-dialog-cancel">Cancel</button>
+        <button type="button" class="btn" id="codex-dialog-copy"><svg class="ic">
+            <use href="#i-copy" />
+          </svg>Copy code</button>
+        <button type="button" class="btn primary" id="codex-dialog-open"><svg class="ic">
+            <use href="#i-external" />
+          </svg>Open sign-in page</button>
+      </div>
+      <p class="fine">Intelli-Link checks for completion automatically. You can close this window; access appears when
+        the sign-in finishes.</p>
+    </div>
+  </dialog>
+
+  <!-- ================= CLAUDE ================= -->
+  <dialog id="claude-dialog" class="dialog claude-dialog" aria-label="Claude API key">
+    <div class="dialog-inner">
+      <button class="dialog-close" id="claude-dialog-close" aria-label="Close">×</button>
+      <div id="claude-signed-out" class="claude-block">
+        <h2 class="claude-dialog-title">Connect Claude</h2>
+        <button type="button" class="btn primary claude-sub-btn" id="claude-login-btn"><svg class="ic" aria-hidden="true"><use href="#i-brand-claude" /></svg>Sign in with Claude subscription</button>
+        <p class="hint">Opens Claude's sign-in window. Finish in your browser; this updates by itself.</p>
+        <details class="claude-alt">
+          <summary>Use a setup token</summary>
+          <p class="hint">For another subscription, or a PC without a browser sign-in. <button type="button" class="link-btn" id="claude-setup-btn">Get a token</button> then paste it here.</p>
+          <div class="claude-key-input-wrap"><input class="input" id="claude-token-input" type="password" autocomplete="off" placeholder="sk-ant-oat01-…" spellcheck="false" aria-label="Claude setup token" /></div>
+          <button type="button" class="btn claude-key-save" id="claude-token-save">Save token</button>
+        </details>
+        <details class="claude-alt">
+          <summary>Use an Anthropic API key</summary>
+        <label class="claude-key-label" for="claude-key-input">Anthropic API key</label>
+        <div class="claude-key-input-wrap">
+          <input class="input" id="claude-key-input" type="password" autocomplete="off" placeholder="sk-ant-api03-…"
+            spellcheck="false" required aria-invalid="false" aria-describedby="claude-key-error" />
+          <svg class="ic claude-key-warning" id="claude-key-error-icon" aria-hidden="true" hidden><use href="#i-alert" /></svg>
+        </div>
+        <p class="claude-key-error" id="claude-key-error" role="alert" hidden></p>
+        <button type="button" class="btn primary claude-key-save" id="claude-key-save"><svg class="ic" aria-hidden="true"><use href="#i-brand-claude" /></svg>Save API Key</button>
+        </details>
+        <p class="hint" id="claude-login-status">Credentials are sealed on this PC with Windows and sent only to Anthropic.</p>
+      </div>
+
+      <div id="claude-signed-in" class="claude-block" hidden>
+        <div class="claude-option">
+          <div><strong>Permission mode</strong><small>How Claude handles edits and commands in the app.</small></div>
+          <select class="select" id="claude-permission">
+            <option value="default">Ask for approval</option>
+            <option value="acceptEdits">Accept file edits automatically</option>
+            <option value="bypassPermissions">Bypass permission prompts</option>
+            <option value="plan">Plan only · no changes</option>
+          </select>
+        </div>
+        <div class="inline-control">
+          <button type="button" class="btn tiny" id="claude-refresh"><svg class="ic">
+              <use href="#i-refresh" />
+            </svg>Refresh status</button>
+          <button type="button" class="btn tiny danger" id="claude-logout">Disconnect Claude</button>
+        </div>
+      </div>
+
+      <div class="dialog-actions" id="claude-dialog-actions">
+        <button type="button" class="btn primary" id="claude-dialog-done">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= APPROVALS ================= -->
+  <dialog id="approval-dialog" class="dialog approval-dialog" aria-labelledby="approval-title">
+    <div class="dialog-inner">
+      <div class="approval-head">
+        <span class="icon-tile lg amber"><svg class="ic">
+            <use href="#i-shield" />
+          </svg></span>
+        <div><span class="approval-kind" id="approval-kind">Approval required</span>
+          <h2 id="approval-title">Run this command?</h2>
+        </div>
+      </div>
+      <pre class="approval-detail" id="approval-detail" hidden></pre>
+      <div class="approval-questions" id="approval-questions"></div>
+      <p class="hint" id="approval-hint">The agent is paused until you decide.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" id="approval-stop">Cancel this request</button>
+        <button type="button" class="btn quiet" id="approval-deny">Deny</button>
+        <button type="button" class="btn" id="approval-session">Allow for session</button>
+        <button type="button" class="btn primary" id="approval-accept">Allow once</button>
+      </div>
+    </div>
+  </dialog>
+  <!-- ================= SOURCES / DIRECTORIES DIALOG ================= -->
+  <dialog id="sources-dialog" class="dialog sources-dialog">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div class="dialog-title-group">
+          <span class="icon-tile lg lime"><svg class="ic">
+              <use href="#i-folder" />
+            </svg></span>
+          <div>
+            <h2>Library folders</h2>
+            <p>The folders on this PC that Intelli-Link scans for skills, plugins and tools.</p>
+          </div>
+        </div>
+        <button class="dialog-close" data-action="close-sources" aria-label="Close">×</button>
+      </div>
+
+      <div class="sources-form">
+        <div class="dir-field card">
+          <div class="dir-field-head">
+            <div class="dir-label">
+              <span class="badge skill">Skills</span>
+              <strong>Skills directory</strong>
+            </div>
+            <span class="chip" id="dir-status-skills"><i></i>Found</span>
+          </div>
+          <p class="dir-desc">Contains agent skill packages with <code>SKILL.md</code> instructions.</p>
+          <div class="dir-input-row">
+            <input class="input dir-input" id="dir-input-skills" spellcheck="false" placeholder="~/.codex/skills" />
+            <button class="btn tiny" data-browse="skills"><svg class="ic">
+                <use href="#i-folder" />
+              </svg>Browse</button>
+          </div>
+          <small class="dir-hint">Default: <code>~/.codex/skills</code></small>
+        </div>
+
+        <div class="dir-field card">
+          <div class="dir-field-head">
+            <div class="dir-label">
+              <span class="badge plugin">Plugins</span>
+              <strong>Plugins directory</strong>
+            </div>
+            <span class="chip" id="dir-status-plugins"><i></i>Found</span>
+          </div>
+          <p class="dir-desc">Contains bundled plugin folders with <code>plugin.json</code> manifests.</p>
+          <div class="dir-input-row">
+            <input class="input dir-input" id="dir-input-plugins" spellcheck="false" placeholder="~/.codex/plugins" />
+            <button class="btn tiny" data-browse="plugins"><svg class="ic">
+                <use href="#i-folder" />
+              </svg>Browse</button>
+          </div>
+          <small class="dir-hint">Default: <code>~/.codex/plugins</code></small>
+        </div>
+
+        <div class="dir-field card">
+          <div class="dir-field-head">
+            <div class="dir-label">
+              <span class="badge tool">Tools</span>
+              <strong>Tools directory</strong>
+            </div>
+            <span class="chip" id="dir-status-tools"><i></i>Found</span>
+          </div>
+          <p class="dir-desc">Contains tool JSON definitions, MCP bridges, and local scripts.</p>
+          <div class="dir-input-row">
+            <input class="input dir-input" id="dir-input-tools" spellcheck="false"
+              placeholder="~/.codex/intelli-link\tools" />
+            <button class="btn tiny" data-browse="tools"><svg class="ic">
+                <use href="#i-folder" />
+              </svg>Browse</button>
+          </div>
+          <small class="dir-hint">Default: <code>~/.codex/intelli-link/tools</code></small>
+        </div>
+      </div>
+
+      <div class="dialog-foot">
+        <button class="btn quiet" id="sources-reset">Reset to defaults</button>
+        <div class="head-actions">
+          <button class="btn" data-action="close-sources">Cancel</button>
+          <button class="btn primary" id="sources-save"><svg class="ic">
+              <use href="#i-check" />
+            </svg>Save &amp; Rescan</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ================= CAPABILITY / TOOL EDITOR DIALOG ================= -->
+  <dialog id="editor-dialog" class="dialog editor-dialog">
+    <div class="editor-inner">
+      <div class="editor-head">
+        <div class="editor-title-row">
+          <span class="icon-tile sm lime" id="editor-icon"><svg class="ic">
+              <use href="#i-code" />
+            </svg></span>
+          <div class="editor-headings">
+            <div class="editor-name-row">
+              <h2 id="editor-title">Edit capability</h2>
+              <span class="badge" id="editor-badge">Tool</span>
+              <span class="format-pill" id="editor-format">JSON</span>
+            </div>
+            <div class="editor-path-row">
+              <code id="editor-path">—</code>
+              <button class="icon-btn mini" id="editor-copy-path" title="Copy file path"><svg class="ic">
+                  <use href="#i-copy" />
+                </svg></button>
+            </div>
+          </div>
+        </div>
+        <button class="dialog-close" data-action="close-editor" aria-label="Close editor">×</button>
+      </div>
+
+      <div class="editor-banner" id="editor-banner">
+        <span class="icon-tile sm teal"><svg class="ic">
+            <use href="#i-info" />
+          </svg></span>
+        <span id="editor-banner-text">Direct disk sync: Saving updates this file immediately in your real
+          library.</span>
+      </div>
+
+      <div class="editor-codebox">
+        <div class="editor-gutter" id="editor-gutter">1</div>
+        <textarea id="editor-content" spellcheck="false" wrap="off" placeholder="Capability definition…"></textarea>
+      </div>
+
+      <div class="editor-foot">
+        <div class="editor-meta">
+          <span id="editor-status">Ready</span>
+          <span class="sep"></span>
+          <span id="editor-chars">0 lines · 0 chars</span>
+        </div>
+        <div class="head-actions">
+          <button class="btn quiet" id="editor-close" data-action="close-editor">Cancel</button>
+          <button class="btn primary" id="editor-save"><svg class="ic">
+              <use href="#i-save" />
+            </svg>Save changes</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="new-capability-dialog" class="dialog new-capability-dialog">
+    <div class="dialog-inner">
+      <div class="dialog-top">
+        <div>
+          <h2>Create capability</h2>
+          <p>Add a local Tool or Skill to your Intelli-Link library.</p>
+        </div>
+        <button class="dialog-close" data-action="close-new-capability"
+          aria-label="Close create capability dialog">×</button>
+      </div>
+      <label class="field" for="new-capability-name"><span>Name</span><input id="new-capability-name" class="input"
+          maxlength="80" placeholder="e.g. Project release checklist" /></label>
+      <label class="field" for="new-capability-type"><span>Type</span><select class="select" id="new-capability-type">
+          <option value="tool">Tool</option>
+          <option value="skill">Skill</option>
+        </select></label>
+      <p class="dialog-field-help" id="new-capability-error" role="status" hidden></p>
+      <div class="dialog-foot"><button class="btn" type="button"
+          data-action="close-new-capability">Cancel</button><button class="btn primary" type="button"
+          id="new-capability-create">Create and edit</button></div>
+    </div>
+  </dialog>
+
+  <!-- ================= NEW CHAT DIRECTORY DIALOG ================= -->
+  <dialog id="new-chat-dialog" class="dialog new-chat-dialog">
+    <div class="dialog-box">
+      <div class="dialog-head">
+        <div class="dialog-title-group">
+          <span class="icon-tile sm lime"><svg class="ic">
+              <use href="#i-folder" />
+            </svg></span>
+          <div>
+            <h3>Working folder</h3>
+            <p>Choose the folder on your PC for your agent to work in.</p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn dialog-close-btn" id="new-chat-close" title="Close"><svg class="ic">
+            <use href="#i-close" />
+          </svg></button>
+      </div>
+      <div class="dialog-body">
+        <label class="dialog-field-label" for="new-chat-cwd-input">Working folder on PC</label>
+        <p class="dialog-field-help" id="new-chat-error" role="status" hidden></p>
+        <div class="dialog-input-row dir-input-group">
+          <input type="text" class="dialog-text-input" id="new-chat-cwd-input" placeholder="Choose a folder to show its verified path…"
+            spellcheck="false" readonly aria-readonly="true" aria-describedby="new-chat-folder-help" />
+          <button type="button" class="btn" id="new-chat-browse-btn" title="Choose local folder on PC"><svg class="ic">
+              <use href="#i-folder" />
+            </svg>Select folder…</button>
+        </div>
+        <p class="dialog-field-help" id="new-chat-folder-help">A new chat never picks a folder automatically. The selected path is verified again before it opens.</p>
+        <div class="dir-recent" id="recent-working-folders" aria-label="Recently used working folders"></div>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" class="btn" id="new-chat-cancel">Cancel</button>
+        <button type="button" class="btn primary" id="new-chat-confirm"><svg class="ic">
+            <use href="#i-check" />
+          </svg>Open agent chat</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="chat-provider-switch-dialog" class="dialog">
+    <div class="dialog-box">
+      <div class="dialog-head"><div>
+        <h3>Start a new chat for this provider?</h3>
+        <p id="chat-provider-switch-message">This provider cannot continue the selected conversation.</p>
+      </div></div>
+      <div class="dialog-foot">
+        <button type="button" class="btn" id="chat-provider-switch-cancel">Keep current chat</button>
+        <button type="button" class="btn primary" id="chat-provider-switch-confirm">Start new chat</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="cmdk" class="dialog cmdk">
+    <div class="cmdk-inner">
+      <div class="cmdk-search"><svg class="ic" aria-hidden="true">
+          <use href="#i-search" />
+        </svg><input id="cmdk-input" placeholder="Search chats, files, messages…" autocomplete="off"
+          spellcheck="false" aria-label="Search your Intelli-Link workspace" /><kbd>Esc</kbd></div>
+      <nav class="cmdk-filters" id="cmdk-filters" aria-label="Search categories">
+        <button type="button" aria-pressed="true" class="active" data-palette-filter="all">All</button>
+        <button type="button" aria-pressed="false" data-palette-filter="actions">Actions</button>
+        <button type="button" aria-pressed="false" data-palette-filter="chats">Chats</button>
+        <button type="button" aria-pressed="false" data-palette-filter="files">Files</button>
+        <button type="button" aria-pressed="false" data-palette-filter="text">Text</button>
+        <button type="button" aria-pressed="false" data-palette-filter="people">People</button>
+      </nav>
+      <div class="cmdk-list" id="cmdk-list"></div>
+      <div class="cmdk-foot" aria-hidden="true">
+        <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+        <span><kbd>↵</kbd> Open</span>
+        <span><kbd>Esc</kbd> Close</span>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="skills-dialog" class="dialog skills-dialog" aria-labelledby="skills-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div class="dialog-title-group">
+          <div>
+            <h2 id="skills-title">Skills</h2>
+            <p>Pick a skill for your next message. The agent reads it before starting.</p>
+          </div>
+        </div>
+        <button class="dialog-close" id="skills-close" aria-label="Close">×</button>
+      </div>
+      <button type="button" class="btn" id="slash-launch-agent" hidden>Launch an agent</button>
+      <div class="skills-search"><svg class="ic">
+          <use href="#i-search" />
+        </svg><input id="skills-search" aria-label="Search skills" placeholder="Search skills…" autocomplete="off"
+          spellcheck="false" /></div>
+      <div><button type="button" class="btn tiny" id="skills-matt" aria-pressed="false">Matt Pocock skills</button>
+      </div>
+      <div id="skills-list" class="skills-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="skill-suggest-dialog" class="dialog skill-suggest-dialog">
+    <div class="dialog-inner">
+      <div class="approval-head">
+        <div><span class="approval-kind">Skill match</span>
+          <h2 id="skill-suggest-title">Use this skill?</h2>
+        </div>
+      </div>
+      <p class="skill-suggest-desc" id="skill-suggest-desc"></p>
+      <pre class="skill-suggest-prompt" id="skill-suggest-prompt"></pre>
+      <p class="hint">Deny sends your message without the skill.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn quiet" id="skill-suggest-cancel">Cancel message</button>
+        <button type="button" class="btn" id="skill-suggest-deny">Deny</button>
+        <button type="button" class="btn primary" id="skill-suggest-accept">Accept</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Custom Session Picker Popout -->
+  <div class="target-popout" id="target-popout" hidden>
+    <div class="tp-head">
+      <div class="tp-title"><svg class="ic">
+          <use href="#i-sessions" />
+        </svg><span>Select Session</span></div>
+      <span class="tp-count" id="tp-count">0 sessions</span>
+    </div>
+    <div class="tp-search-wrap">
+      <svg class="ic">
+        <use href="#i-search" />
+      </svg>
+      <input id="tp-search-input" placeholder="Search sessions…" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="tp-list" id="tp-list"></div>
+  </div>
+
+  <!-- ================= PERMISSIONS ================= -->
+  <dialog id="permissions-dialog" class="dialog permissions-dialog">
+    <div class="dialog-inner">
+      <span class="icon-tile lg lime"><svg class="ic">
+          <use href="#i-shield" />
+        </svg></span>
+      <h2>Voice permissions</h2>
+      <p>Voice uses the local Windows speech service. Intelli-Link does not request microphone access from the browser.
+      </p>
+
+      <div class="permission-list">
+        <div class="permission-row" id="perm-row-mic">
+          <span class="permission-icon"><svg class="ic">
+              <use href="#i-voice" />
+            </svg></span>
+          <div class="permission-copy">
+            <strong>Microphone</strong>
+            <small id="perm-mic-state">Checked by the local voice service when listening starts</small>
+          </div>
+        </div>
+        <div class="permission-row">
+          <span class="permission-icon"><svg class="ic">
+              <use href="#i-link" />
+            </svg></span>
+          <div class="permission-copy">
+            <strong>Local agent service</strong>
+            <small>Runs inside the app · no network listener · no ports</small>
+          </div>
+          <span class="chip online"><i></i>On this PC</span>
+        </div>
+        <div class="permission-row">
+          <span class="permission-icon"><svg class="ic">
+              <use href="#i-folder" />
+            </svg></span>
+          <div class="permission-copy">
+            <strong>Library folders</strong>
+            <small>Folder access is requested only when you choose a directory</small>
+          </div>
+          <span class="chip quiet">On demand</span>
+        </div>
+      </div>
+
+      <p class="hint error" id="perm-error"></p>
+      <div class="dialog-actions permissions-actions">
+        <button type="button" class="btn quiet" id="perm-windows-settings">Windows mic settings</button>
+        <button type="button" class="btn" data-action="dismiss-permissions">Not now</button>
+        <button type="button" class="btn primary" id="perm-allow-all"><svg class="ic">
+            <use href="#i-voice" />
+          </svg>Start voice listening</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="app-tooltip" id="app-tooltip" role="tooltip" aria-hidden="true"></div>
+  <div class="session-flyout" id="session-flyout" role="tooltip" aria-hidden="true">
+    <div class="sf-title" id="sf-title"></div>
+    <div class="sf-path" id="sf-path"></div>
+  </div>
+  <dialog id="fork-dialog" class="fork-dialog" aria-labelledby="fork-title">
+    <form method="dialog" class="fork-card">
+      <div class="fork-head"><span class="fork-ic" aria-hidden="true"><svg class="ic"><use href="#i-copy" /></svg></span><div><h2 id="fork-title">Fork this chat</h2>
+      <p class="fork-sub" id="fork-sub">A new chat opens in the same folder. Your next message carries this conversation so the new agent can pick up where it left off.</p></div></div>
+      <p class="fork-label">Continue with</p>
+      <div class="fork-models" id="fork-models" role="radiogroup" aria-label="Model to continue with"></div>
+      <p class="hint" id="fork-error" role="status"></p>
+      <div class="fork-actions"><button type="submit" class="btn" value="cancel">Cancel</button><button type="button" class="btn primary" id="fork-confirm" disabled>Fork chat</button></div>
+    </form>
+  </dialog>
+  <div class="toasts" id="toasts" popover="manual" aria-live="polite" aria-atomic="false"></div>
+  <dialog id="attachment-preview" aria-labelledby="attachment-preview-title">
+    <div class="attachment-preview-header"><strong id="attachment-preview-title"></strong>
+      <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close image preview">×</button></form>
+    </div>
+    <img alt="Attachment preview" hidden>
+    <pre id="attachment-preview-text" hidden></pre>
+    <iframe id="attachment-preview-pdf" title="PDF preview" hidden></iframe>
+  </dialog>
+  <script type="module" src="pixel-logo.js"></script>
+  <script type="module" src="app.js?v=4.3.0"></script>
+  <script type="module" src="core-model.js"></script>
+  <script type="module" src="page-models.js"></script>
+  <script type="module" src="v2-shell.js"></script>
+</body>
+
+</html>

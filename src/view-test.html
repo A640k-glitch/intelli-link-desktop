@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Intelli-Link viewport test</title>
+<style>
+  html,body{margin:0;background:#050806;overflow:hidden}
+  #stage{transform-origin:top left}
+  iframe{display:block;border:0;background:#050806}
+</style></head>
+<body>
+<div id="stage"><iframe id="frame" src="index.html#home"></iframe></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const width = Number(params.get('w')) || 1360;
+  const height = Number(params.get('h')) || 880;
+  const scale = Math.min(1, 500 / width, 900 / height);
+  const frame = document.getElementById('frame');
+  frame.style.width = width + 'px';
+  frame.style.height = height + 'px';
+  document.getElementById('stage').style.transform = `scale(${scale})`;
+  document.getElementById('stage').style.width = width + 'px';
+  document.getElementById('stage').style.height = height + 'px';
+</script>
+</body></html>

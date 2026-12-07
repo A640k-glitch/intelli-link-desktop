@@ -1,0 +1,1521 @@
+/* Design layer loaded after style.css: the 3D orb, the onboarding flow, the
+   splash and a quieter title bar. Colours come only from theme tokens so the
+   three themes stay consistent. */
+
+.orb-canvas { display: block; width: 100%; height: 100%; }
+
+/* ---------- splash ---------- */
+.splash-logo { position: relative; width: 168px; height: 168px; display: grid; place-items: center; }
+.splash-logo .orb-canvas { position: absolute; inset: 0; }
+.splash-logo img { position: relative; z-index: 1; width: 52px !important; height: 52px !important; }
+.splash.failed .splash-track { display: none; }
+.splash.failed .splash-status { max-width: 42ch; text-align: center; line-height: 1.5; color: var(--amber, #f0c37a) !important; }
+
+/* ---------- title bar ---------- */
+.tb-icon {
+  display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer;
+}
+.tb-icon:hover, .tb-icon[aria-expanded="true"] { background: var(--glass); border-color: var(--stroke); color: var(--text); }
+.tb-icon .ic { width: 15px; height: 15px; }
+
+/* ---------- home ---------- */
+#window .workbench-head { display: flex; align-items: center; gap: 18px; }
+#window .workbench-orb { flex: 0 0 auto; width: 76px; height: 76px; margin-left: -8px; }
+
+/* ---------- onboarding ---------- */
+#onboard-dialog.dialog.ob {
+  width: min(880px, calc(94vw / var(--ui-zoom, 1))) !important;
+  max-width: min(880px, calc(94vw / var(--ui-zoom, 1))) !important;
+}
+#onboard-dialog .ob-shell {
+  display: grid !important; grid-template-columns: 280px minmax(0, 1fr);
+  min-height: min(520px, 82dvh); max-height: min(640px, 88dvh);
+  overflow: hidden !important; padding: 0;
+  border-radius: 18px !important; border: 1px solid var(--stroke-3) !important;
+  background: var(--bg) !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .45) !important;
+}
+#onboard-dialog .ob-visual {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 28px 24px; border-right: 1px solid var(--stroke);
+  background:
+    radial-gradient(260px 260px at 50% 34%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    var(--glass-2);
+}
+#onboard-dialog .ob-orb { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; }
+#onboard-dialog .ob-orb .orb-canvas { position: absolute; inset: -6%; width: 112%; height: 112%; }
+#onboard-dialog .ob-orb img { position: relative; width: 46px; height: 46px; }
+#onboard-dialog .ob-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#onboard-dialog .ob-steps li {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px;
+  font-size: 12.5px; color: var(--text-3); transition: color .2s, background .2s;
+}
+#onboard-dialog .ob-steps li i {
+  width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; flex: none; transition: all .2s;
+}
+#onboard-dialog .ob-steps li.active { color: var(--text); background: var(--glass); }
+#onboard-dialog .ob-steps li.active i { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+#onboard-dialog .ob-steps li.done { color: var(--text-2); }
+#onboard-dialog .ob-steps li.done i { background: currentColor; }
+
+#onboard-dialog .ob-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#onboard-dialog .ob-top {
+  display: flex; align-items: center; gap: 12px; padding: 16px 22px 0 !important;
+  border: 0 !important; background: transparent !important;
+}
+#onboard-dialog .ob-brand { flex: 1; }
+#onboard-dialog .ob-brand-copy strong { font-size: 13px; color: var(--text); }
+#onboard-dialog .ob-brand-copy strong span { color: var(--accent); }
+#onboard-dialog .ob-progress-label { font-size: 11px; color: var(--text-3) !important; }
+#onboard-dialog .ob-close { width: 28px; height: 28px; border-radius: 8px; color: var(--text-3) !important; }
+#onboard-dialog .ob-close:hover { background: var(--glass); color: var(--text) !important; }
+
+#onboard-dialog [data-step] { flex: 1; min-height: 0; overflow-y: auto; padding: 26px 30px 8px; animation: ob-in .32s ease both; }
+#onboard-dialog [data-step][hidden] { display: none; }
+@keyframes ob-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#onboard-dialog .ob-hero { display: block !important; padding: 0 !important; margin: 0 0 22px; min-height: 0 !important; background: none !important; }
+#onboard-dialog .ob-hero h2 { margin: 0 0 6px !important; font-size: 26px !important; letter-spacing: -.03em; color: var(--text) !important; }
+#onboard-dialog .ob-hero p { margin: 0; max-width: 46ch; font-size: 13.5px; line-height: 1.55; color: var(--text-2) !important; }
+
+#onboard-dialog .ob-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#onboard-dialog .ob-theme {
+  display: grid; gap: 10px; padding: 10px; border-radius: 14px; cursor: pointer; text-align: left;
+  border: 1px solid var(--stroke); background: var(--glass-2); color: var(--text-2);
+  transition: border-color .2s, transform .2s, background .2s;
+}
+#onboard-dialog .ob-theme:hover { transform: translateY(-2px); border-color: var(--stroke-3); }
+#onboard-dialog .ob-theme.active { border-color: var(--accent); background: var(--glass); color: var(--text); }
+#onboard-dialog .ob-theme-name { font-size: 12.5px; padding: 0 2px 2px; }
+#onboard-dialog .ob-theme-preview {
+  position: relative; display: block; height: 92px; border-radius: 9px; overflow: hidden;
+  border: 1px solid rgba(127, 127, 127, .22);
+}
+#onboard-dialog .ob-theme-preview i { position: absolute; inset: 0 auto 0 0; width: 28%; }
+#onboard-dialog .ob-theme-preview b { position: absolute; left: 36%; right: 10%; height: 9px; border-radius: 5px; }
+#onboard-dialog .ob-theme-preview b:first-of-type { top: 22%; right: 34%; }
+#onboard-dialog .ob-theme-preview b:last-of-type { bottom: 18%; height: 24px; border-radius: 7px; }
+.ob-theme-glass { background: linear-gradient(160deg, #17211a, #0a0f0c); }
+.ob-theme-glass i { background: rgba(255, 255, 255, .04); }
+.ob-theme-glass b { background: rgba(255, 255, 255, .12); }
+.ob-theme-glass b:last-of-type { background: rgba(var(--accent-rgb), .35); }
+.ob-theme-silver { background: #f7f9f6; }
+.ob-theme-silver i { background: #e9efe9; }
+.ob-theme-silver b { background: #d3dbd4; }
+.ob-theme-silver b:last-of-type { background: #15803d; opacity: .75; }
+.ob-theme-black { background: #000; }
+.ob-theme-black i { background: #0b0b0d; }
+.ob-theme-black b { background: #26272b; }
+.ob-theme-black b:last-of-type { background: var(--accent); opacity: .8; }
+
+#onboard-dialog .ob-env { display: grid; gap: 8px; margin-bottom: 16px; }
+#onboard-dialog .ob-env .check {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 11px;
+  border: 1px solid var(--stroke); background: var(--glass-2);
+}
+#onboard-dialog .ob-env .check strong { display: block; font-size: 13px; color: var(--text); }
+#onboard-dialog .ob-env .check small { color: var(--text-3); font-size: 11.5px; }
+#onboard-dialog .step-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#onboard-dialog .ob-providers { display: grid; gap: 10px; margin-bottom: 16px; }
+#onboard-dialog .ob-provider {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 13px; cursor: pointer; text-align: left;
+  border: 1px solid var(--stroke); background: var(--glass-2); color: var(--text);
+  transition: border-color .2s, background .2s, transform .2s;
+}
+#onboard-dialog .ob-provider:hover { border-color: var(--accent); background: var(--glass); transform: translateY(-1px); }
+#onboard-dialog .ob-provider img { width: 26px; height: 26px; padding: 5px; border-radius: 8px; background: #fff; }
+#onboard-dialog .ob-provider span { flex: 1; display: grid; gap: 2px; }
+#onboard-dialog .ob-provider strong { font-size: 13.5px; }
+#onboard-dialog .ob-provider small { font-size: 11.5px; color: var(--text-3); }
+#onboard-dialog .ob-provider > .ic { width: 14px; height: 14px; color: var(--text-3); }
+#onboard-dialog .hint { font-size: 12px; color: var(--text-3); }
+#onboard-dialog .link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+#onboard-dialog .ob-workflow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+#onboard-dialog .ob-workflow div { padding: 14px; border-radius: 12px; border: 1px solid var(--stroke); background: var(--glass-2); }
+#onboard-dialog .ob-workflow dt { margin-bottom: 6px; font-size: 12px; color: var(--accent); }
+#onboard-dialog .ob-workflow dd { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+
+#onboard-dialog .ob-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px 22px 18px !important; border: 0 !important; background: transparent !important;
+}
+#onboard-dialog .onboard-nav { display: flex; gap: 8px; }
+
+html[data-theme="white"] #onboard-dialog .ob-shell { box-shadow: 0 24px 60px rgba(28, 43, 31, .16) !important; }
+html[data-theme="white"] #onboard-dialog .ob-provider img { background: #fff; border: 1px solid var(--stroke); }
+html[data-theme="pitch-black"] #onboard-dialog .ob-shell { background: #000 !important; }
+html[data-theme="pitch-black"] #onboard-dialog .ob-visual { background: radial-gradient(260px 260px at 50% 34%, rgba(var(--accent-rgb), .1), transparent 70%), #050506; }
+
+@media (max-width: 720px) {
+  #onboard-dialog .ob-shell { grid-template-columns: 1fr; }
+  #onboard-dialog .ob-visual { flex-direction: row; align-items: center; padding: 14px 18px; border-right: 0; border-bottom: 1px solid var(--stroke); }
+  #onboard-dialog .ob-orb { width: 72px; }
+  #onboard-dialog .ob-orb img { width: 22px; height: 22px; }
+  #onboard-dialog .ob-steps { display: none; }
+  #onboard-dialog .ob-themes, #onboard-dialog .ob-workflow { grid-template-columns: 1fr; }
+  #onboard-dialog .ob-theme { grid-template-columns: 96px 1fr; align-items: center; }
+  #onboard-dialog .ob-theme-preview { height: 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #onboard-dialog [data-step] { animation: none; }
+  #onboard-dialog .ob-theme, #onboard-dialog .ob-provider { transition: none; }
+}
+
+#window #view-home .workbench-head { justify-content: flex-start !important; }
+#onboard-dialog .ob-hero, #onboard-dialog .ob-hero::after { border: 0 !important; box-shadow: none !important; }
+#onboard-dialog .ob-hero::after { display: none !important; }
+#onboard-dialog .ob-provider.connected { border-color: color-mix(in srgb, var(--accent) 55%, var(--stroke)); }
+#onboard-dialog .ob-provider.connected small { color: var(--accent); }
+
+/* Toasts: one neutral surface for every theme; errors are red, not lime. */
+.toasts .toast {
+  background: var(--composer-popout-surface, #14161a) !important; color: var(--text) !important;
+  border: 1px solid var(--stroke-3) !important; box-shadow: 0 10px 28px rgba(0, 0, 0, .35) !important;
+}
+.toasts .toast:not(.err) .ic { color: var(--accent) !important; }
+.toasts .toast.err { border-color: color-mix(in srgb, var(--red) 45%, transparent) !important; }
+.toasts .toast.err .ic { color: var(--red) !important; }
+html[data-theme="white"] .toasts .toast { background: #fff !important; box-shadow: 0 10px 24px rgba(28, 43, 31, .14) !important; }
+html[data-theme="pitch-black"] .toasts .toast { background: #0c0d0f !important; }
+
+/* Pitch black uses a quieter accent-tinted user bubble; Obsidian keeps its lime bubble. */
+html[data-theme="pitch-black"] {
+  --user-bubble-bg: color-mix(in srgb, var(--accent) 12%, #050506);
+  --user-bubble-border: color-mix(in srgb, var(--accent) 30%, transparent);
+  --user-bubble-text: var(--text);
+}
+
+/* ---------- voice ---------- */
+#window .voice-page { max-width: 760px; }
+#window .voice-stage { display: grid; justify-items: center; gap: 14px; padding: 28px 0 22px; }
+#window .voice-orb {
+  position: relative; display: grid; place-items: center; width: 240px; height: 240px; padding: 0;
+  border: 0; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 10%, transparent), transparent 68%);
+  color: var(--text); cursor: pointer; transition: transform .25s ease;
+}
+#window .voice-orb:hover { transform: scale(1.02); }
+#window .voice-orb:active { transform: scale(.98); }
+#window .voice-orb .orb-canvas { position: absolute; inset: 0; }
+#window .voice-orb-core {
+  position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  background: var(--bg); border: 1px solid var(--stroke-3); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 8%, transparent);
+  transition: box-shadow .3s ease, border-color .3s ease;
+}
+#window .voice-orb-core .ic { width: 22px; height: 22px; color: var(--accent); }
+#window .voice-orb.listening .voice-orb-core { border-color: var(--accent); animation: voice-pulse 1.8s ease-in-out infinite; }
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 14%, transparent); } }
+#window .voice-orb strong { position: absolute; bottom: -4px; font-size: 13px; color: var(--text-2); }
+#window .voice-state { margin: 8px 0 0; font-size: 13px; color: var(--text-2); text-align: center; }
+#window .voice-transcript-wrap { width: 100%; display: grid; gap: 8px; justify-items: end; }
+#window .voice-transcript-wrap .transcript {
+  width: 100%; min-height: 64px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--stroke);
+  background: var(--glass-2); color: var(--text-2); font-size: 13.5px; line-height: 1.55;
+}
+#window .voice-settings { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--stroke); }
+#window .voice-settings .voice-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 2px; }
+#window .voice-settings .voice-row strong { display: block; font-size: 13px; }
+#window .voice-settings .voice-row small { color: var(--text-3); font-size: 12px; }
+#window .voice-settings .hint { font-size: 12px; color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { #window .voice-orb.listening .voice-orb-core { animation: none; } }
+
+/* ---------- toasts above dialogs ----------
+   Toasts live in the top layer (popover) so an open modal never hides them. */
+#toasts[popover] {
+  inset: auto; top: 50px; right: 18px; margin: 0; padding: 0; border: 0; background: transparent;
+  overflow: visible; display: flex;
+}
+#toasts[popover]:not(:popover-open) { display: none; }
+
+/* ---------- one active style for every segmented control ---------- */
+#window :is(.seg-btn, .mini-chip).active,
+#window :is(.seg-btn, .mini-chip)[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+  color: var(--text) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent) !important;
+  font-weight: 650;
+}
+html[data-theme="white"] #window :is(.seg-btn, .mini-chip).active,
+html[data-theme="white"] #window :is(.seg-btn, .mini-chip)[aria-pressed="true"] {
+  background: #dcebd5 !important; color: #0f3d1c !important;
+  box-shadow: inset 0 0 0 1px #6aa35a !important;
+}
+
+/* ---------- Strong contrast that is visible in every theme ---------- */
+html[data-theme="white"][data-contrast="strong"] {
+  --stroke: rgba(0, 0, 0, .3); --stroke-2: rgba(0, 0, 0, .2); --stroke-3: rgba(0, 0, 0, .45);
+  --silver-border: rgba(0, 0, 0, .38); --silver-border-strong: rgba(0, 0, 0, .55);
+  --silver-hover: #dfe6dd; --silver-selected: #c5dcbb;
+  --accent: #0b5a26; --accent-2: #094a1f;
+}
+html[data-theme="white"][data-contrast="strong"] #window :is(.card, .group, .settings-modal-pane section, .quick, input, textarea, select, .btn:not(.primary), .seg, .mini-chips) {
+  border-color: rgba(0, 0, 0, .38) !important;
+}
+html[data-theme="white"][data-contrast="strong"] #window :is(.seg-btn, .mini-chip).active,
+html[data-theme="white"][data-contrast="strong"] #window :is(.seg-btn, .mini-chip)[aria-pressed="true"] {
+  background: #0b5a26 !important; color: #fff !important; box-shadow: none !important;
+}
+/* focus ring removed */
+html[data-contrast="strong"]:not([data-theme="white"]) {
+  --stroke: rgba(255, 255, 255, .2); --stroke-2: rgba(255, 255, 255, .14); --stroke-3: rgba(255, 255, 255, .32);
+}
+/* focus ring removed */
+
+/* ---------- accounts ---------- */
+#window .accounts-intro { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--text-3); }
+#window .accounts-list { display: grid; gap: 14px; }
+#window .account-group h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+#window .account-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+  padding: 10px 12px; margin-bottom: 6px; border-radius: 11px; border: 1px solid var(--stroke); background: var(--glass-2);
+  transition: border-color .2s, background .2s;
+}
+#window .account-row.is-active { border-color: color-mix(in srgb, var(--account) 55%, var(--stroke)); }
+#window .account-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--account, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--account, var(--accent)) 22%, transparent); flex: none; }
+#window .account-main { display: grid; gap: 3px; min-width: 0; }
+#window .account-name {
+  min-width: 0; width: 100%; padding: 2px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600;
+}
+#window .account-name:hover { border-color: var(--stroke); }
+#window .account-name:focus { background: var(--bg); }
+#window .account-main small { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#window .account-swatches { display: flex; gap: 4px; }
+#window .account-swatch { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 0; background: var(--swatch); cursor: pointer; transition: transform .15s; }
+#window .account-swatch:hover { transform: scale(1.2); }
+#window .account-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--swatch); }
+#window .account-actions { display: flex; gap: 6px; }
+#window .accounts-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+#window .account-key-form { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+#window .account-key-form .input { flex: 1 1 220px; }
+.account-limits { display: grid; gap: 4px; margin-top: 4px; }
+.account-limit { display: grid; grid-template-columns: 74px minmax(60px, 1fr) auto; align-items: center; gap: 8px; font-size: 11px; color: var(--text-3); }
+.account-limit-bar { height: 4px; border-radius: 3px; background: var(--stroke); overflow: hidden; }
+.account-limit-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .4s ease; }
+.account-limit-bar.warn i { background: var(--amber, #f0c37a); }
+
+/* composer chip and menu */
+#window .chat-account-control { display: flex; }
+#window .account-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 170px; height: 28px; padding: 0 10px;
+  border-radius: 8px; border: 1px solid var(--stroke); background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+}
+#window .account-chip:hover { border-color: color-mix(in srgb, var(--account) 60%, var(--stroke)); color: var(--text); }
+#window .account-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#window .account-chip .account-dot { width: 8px; height: 8px; box-shadow: none; }
+.account-menu {
+  min-width: 240px; max-width: min(320px, 92vw); padding: 8px; border-radius: 12px; border: 1px solid var(--stroke-3);
+  background: var(--composer-popout-surface, #14161a); color: var(--text); box-shadow: 0 16px 40px rgba(0, 0, 0, .35);
+  position-try-fallbacks: flip-block;
+}
+html[data-theme="white"] .account-menu { background: #fff; box-shadow: 0 16px 34px rgba(28, 43, 31, .16); }
+.account-menu h3 { margin: 2px 6px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+.account-menu .account-option {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.account-menu .account-option:hover { background: var(--glass); }
+.account-menu .account-option .account-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--account); flex: none; }
+.account-menu .account-option span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu .account-option small { color: var(--text-3); font-size: 11px; }
+.account-menu .account-limits { padding: 6px 8px; border-top: 1px solid var(--stroke); margin-top: 4px; }
+.account-menu .manage { color: var(--text-2); font-size: 12px; border-top: 1px solid var(--stroke); border-radius: 0 0 8px 8px; }
+
+/* Claude dialog */
+#claude-dialog .claude-dialog-title { margin: 0 0 12px; font-size: 18px; }
+#claude-dialog .claude-sub-btn { width: 100%; justify-content: center; }
+#claude-dialog .claude-alt { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--stroke); }
+#claude-dialog .claude-alt summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+#claude-dialog .claude-alt[open] summary { margin-bottom: 8px; }
+
+@media (max-width: 760px) {
+  #window .account-row { grid-template-columns: auto minmax(0, 1fr); }
+  #window .account-swatches, #window .account-actions { grid-column: 2; }
+}
+
+/* ---------- responsive guard rails ----------
+   Rows with a label and a status or action wrap instead of clipping. */
+#window :is(.row, .voice-row, .provider-row, .check, .guide-provider-row) { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+#window :is(.row-label, .provider-row > *) { min-width: 0; }
+#window .inline-control { flex-wrap: wrap; }
+#window .page-inner { min-width: 0; }
+#window :is(.card, .group, section) { min-width: 0; }
+#window :is(.card, .group) :is(strong, small, span) { overflow-wrap: anywhere; }
+
+#window .steps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)) !important; }
+#window .steps .step > div { min-width: 0; }
+#window #guide-provider-list > * { flex-wrap: wrap; row-gap: 6px; }
+/* Settings tabs scroll sideways on narrow screens; keep each label on one line. */
+#window .settings-modal-nav .nav { scrollbar-width: none; scroll-snap-type: x proximity; }
+#window .settings-modal-nav .nav .nav-item { white-space: nowrap; scroll-snap-align: start; }
+@media (max-width: 640px) {
+  #window .settings-modal-nav { mask-image: linear-gradient(90deg, #000 85%, transparent); }
+}
+
+/* ---------- agent constellation ---------- */
+#window .constellation {
+  position: relative; height: 260px; margin: 6px 0 18px; border-radius: 16px; border: 1px solid var(--stroke);
+  background: radial-gradient(420px 200px at 50% 50%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%), var(--glass-2);
+  overflow: hidden;
+}
+#window .constellation canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#window .constellation-summary { position: absolute; left: 16px; bottom: 10px; margin: 0; font-size: 12px; color: var(--text-3); }
+@media (max-width: 560px) { #window .constellation { height: 220px; } }
+
+/* ---------- visible refresh ---------- */
+html.workspace-refreshing #window::after {
+  content: ""; position: fixed; left: 0; top: 0; height: 2px; width: 100%; z-index: 500; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 40% 100%; background-repeat: no-repeat; animation: refresh-sweep 1s ease-in-out infinite;
+}
+@keyframes refresh-sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+html.workspace-refreshing #window .view:not([hidden]) .page-inner { opacity: .72; transition: opacity .2s ease; }
+html.workspace-refreshed #window .view:not([hidden]) .page-inner { animation: page-settle .45s ease both; }
+@keyframes page-settle { from { opacity: .6; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- micro-interactions (light, motion-safe) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  #window .view:not([hidden]) .page-inner { animation: page-settle .28s ease both; }
+  #window :is(.btn, .seg-btn, .mini-chip, .nav-item, .account-option, .ob-theme, .ob-provider) { transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .12s ease; }
+  #window .btn:active:not(:disabled) { transform: scale(.97); }
+  #window :is(.card, .group) { transition: border-color .2s ease; }
+  .toasts .toast { animation: toast-in .22s cubic-bezier(.22, 1, .36, 1) both; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+}
+
+/* The constellation shows each provider's state; the older three-card network repeated it. */
+#window #view-agents #home-network { display: none !important; }
+
+/* ---------- Agent connections: one hero card, then two supporting sections ---------- */
+#window #view-agents .page-inner { display: grid; gap: 20px; }
+#window #view-agents .page-head { margin-bottom: 0; }
+#window #view-agents .home-connectivity {
+  padding: 20px 22px 16px !important; border-radius: 16px !important; border: 1px solid var(--stroke) !important;
+  background: var(--glass-2) !important; margin: 0 !important;
+}
+#window #view-agents .home-connectivity-head h2 { font-size: 18px; margin: 0 0 4px; }
+#window #view-agents .home-connectivity-head p { margin: 0; font-size: 13px; color: var(--text-2); }
+#window #view-agents .constellation { margin: 14px 0 10px; border: 0; background: none; }
+#window #view-agents .home-connection-foot { padding-top: 10px; border-top: 1px solid var(--stroke); font-size: 12px; color: var(--text-3); }
+#window #view-agents :is(.harness-paths, .settings-overview .card) {
+  margin: 0 !important; padding: 18px 20px !important; border-radius: 14px !important; border: 1px solid var(--stroke) !important; background: transparent !important;
+}
+#window #view-agents :is(.harness-head h2, .settings-overview .card-head h2) { font-size: 15px !important; margin: 0; }
+#window #view-agents .harness-head { padding-bottom: 10px; margin-bottom: 8px; }
+#window #view-agents .harness-head a, #window #view-agents .runtime-link { font-size: 12px; color: var(--text-2); }
+#window #view-agents .settings-overview { margin: 0; }
+
+/* ---------- documentation ---------- */
+#window .docs .card-head { flex-wrap: wrap; gap: 12px; }
+#window .docs-search { width: min(260px, 100%); }
+#window .docs-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+#window .docs-toc a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--stroke); font-size: 12px; color: var(--text-2); text-decoration: none; }
+#window .docs-toc a:hover { border-color: var(--accent); color: var(--text); }
+#window .docs-topics { display: grid; gap: 6px; }
+#window .doc-topic { border: 1px solid var(--stroke); border-radius: 11px; background: var(--glass-2); }
+#window .doc-topic summary { padding: 12px 14px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text); list-style: none; display: flex; justify-content: space-between; }
+#window .doc-topic summary::after { content: "+"; color: var(--text-3); transition: transform .2s ease; }
+#window .doc-topic[open] summary::after { transform: rotate(45deg); }
+#window .doc-topic.flash { animation: doc-flash 1.2s ease; }
+@keyframes doc-flash { 30% { border-color: var(--accent); } }
+#window .doc-body { padding: 0 14px 14px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+#window .doc-body :is(p, ul, ol, dl) { margin: 0 0 10px; }
+#window .doc-body a { color: var(--accent); }
+#window .doc-body code, #window .doc-body kbd { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--glass); border: 1px solid var(--stroke); }
+#window .doc-body dl > div { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--stroke-2); }
+#window .doc-body dt { color: var(--text); font-weight: 600; }
+#window .doc-body dd { margin: 0; }
+@media (max-width: 560px) { #window .doc-body dl > div { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Zoom presets used their own white/black active state; match the other segmented controls. */
+html #window .zoom-presets .mini-chip.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent) !important; color: var(--text) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent) !important;
+}
+html[data-theme="white"] #window .zoom-presets .mini-chip.active { background: #dcebd5 !important; color: #0f3d1c !important; box-shadow: inset 0 0 0 1px #6aa35a !important; }
+html[data-theme="white"][data-contrast="strong"] #window .zoom-presets .mini-chip.active { background: #0b5a26 !important; color: #fff !important; box-shadow: none !important; }
+
+#window #view-agents .constellation { overflow: visible; }
+#window .constellation-tip {
+  box-sizing: border-box; max-width: calc(100% - 16px); overflow-wrap: anywhere;
+  position: absolute; left: 0; top: 0; z-index: 2; width: 270px; padding: 12px 14px; border-radius: 12px; pointer-events: none;
+  border: 1px solid var(--stroke-3); background: var(--composer-popout-surface, #14161a); color: var(--text);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .35); display: grid; gap: 4px; font-size: 12px; animation: tip-in .14s ease both;
+}
+#window .constellation-tip[hidden] { display: none; }
+#window .constellation-tip strong { font-size: 13.5px; }
+#window .constellation-tip .tip-status { color: var(--accent); }
+#window .constellation-tip .tip-row { color: var(--text-2); }
+#window .constellation-tip .tip-note { color: var(--text-3); font-size: 11px; line-height: 1.45; margin-top: 2px; }
+html[data-theme="white"] #window .constellation-tip { background: #fff; box-shadow: 0 14px 30px rgba(28, 43, 31, .16); }
+@keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Silver: clean surfaces, soft edges, contrast from borders not blocks ---------- */
+html[data-theme="white"] {
+  --silver-shadow: 0 1px 2px rgba(28, 43, 31, .05);
+  --shadow-card: var(--silver-shadow);
+}
+html[data-theme="white"] #window :is(.tool-card, .cap-row, .list-card .row, .sess-row, .run-console, .check, .doc-topic, .account-row) {
+  border-radius: 12px !important; border: 1px solid var(--silver-border) !important;
+  background: #fff !important; box-shadow: var(--silver-shadow) !important;
+}
+html[data-theme="white"] #window .tool-card:hover { border-color: var(--silver-border-strong) !important; }
+html[data-theme="white"] #window #view-profile :is(.group-head, .row) { background: transparent !important; box-shadow: none !important; }
+html[data-theme="white"] #window #view-chat th { background: var(--silver-raised) !important; }
+html[data-theme="white"] #window :is(.card, .group, .quick, .home-connectivity, .harness-paths) { box-shadow: var(--silver-shadow) !important; border-radius: 14px !important; }
+html[data-theme="white"] #window #view-tools .tool-card {
+  border-radius: 12px !important; border: 1px solid var(--silver-border) !important;
+  background: #fff !important; box-shadow: var(--silver-shadow) !important; padding: 14px 14px !important;
+}
+
+/* ---------- Tools: soft cards in every theme instead of divider lines ---------- */
+html:not([data-theme="white"]) #window #view-tools .tool-card {
+  border: 1px solid var(--stroke) !important; border-radius: 12px !important;
+  background: var(--glass-2) !important; padding: 14px !important; box-shadow: none !important;
+}
+html:not([data-theme="white"]) #window #view-tools .tool-card:hover { border-color: var(--stroke-3) !important; background: var(--glass) !important; }
+#window #view-tools :is(.tool-grid, .cap-grid, .tools-grid) { gap: 8px !important; }
+
+/* ---------- capability editor: quiet and readable ---------- */
+#editor-dialog .editor-banner { background: transparent !important; border: 0 !important; padding: 0 !important; margin: 4px 0 10px !important; font-size: 12px; color: var(--text-3) !important; }
+#editor-dialog #editor-path { color: var(--text-3); }
+#editor-dialog .editor-gutter, #editor-dialog #editor-content {
+  font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace !important; font-size: 12.5px !important; line-height: 1.6 !important; font-weight: 400 !important;
+}
+#editor-dialog .editor-gutter { background: transparent !important; color: var(--text-3) !important; opacity: .7; border-right: 1px solid var(--stroke) !important; }
+#editor-dialog #editor-content { color: var(--text) !important; background: transparent !important; }
+#editor-dialog :is(.editor-codebox, .editor-body) { border-radius: 12px !important; border: 1px solid var(--stroke) !important; background: var(--glass-2) !important; }
+html[data-theme="white"] #editor-dialog .editor-codebox { background: #fbfcfb !important; border-color: var(--silver-border) !important; }
+
+/* Narrow windows have one menu button; the docked-sidebar toggle is for wide windows. */
+html body #window.side-narrow #titlebar #sidebar-toggle.tb-side-toggle { display: none !important; }
+
+/* Settings fits the window at any workspace zoom; it tightens on narrow windows. */
+#window #view-settings .settings-layout {
+  width: min(880px, calc(94vw / var(--ui-zoom, 1))) !important;
+  height: min(640px, calc(86vh / var(--ui-zoom, 1))) !important;
+}
+@media (max-width: 960px) {
+  #window #view-settings .settings-layout { grid-template-columns: 172px minmax(0, 1fr) !important; }
+  #window #view-settings .settings-pane, #window #view-settings .settings-layout > .page { font-size: .96em; }
+  #window #view-settings .settings-layout > .page .page-inner { padding-left: 22px !important; padding-right: 22px !important; }
+}
+@media (max-width: 760px) {
+  #window #view-settings .settings-layout { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr); }
+  #window #view-settings .settings-modal-nav { border-right: 0 !important; border-bottom: 1px solid var(--stroke-2); padding: 10px 12px; }
+  #window #view-settings .settings-modal-nav .nav { flex-direction: row !important; overflow-x: auto; }
+}
+
+/* Sessions use the full page width; groups flow into columns on wide screens. */
+#window #view-sessions .session-monitor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 10px; align-items: start; }
+#window #view-sessions .session-monitor-section { margin-bottom: 20px; }
+#window #view-sessions .session-monitor-section h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+#window #view-sessions .session-monitor-group { border: 1px solid var(--stroke); border-radius: 12px; padding: 6px; background: var(--glass-2); }
+#window #view-sessions .session-monitor-agents { margin-left: 18px; border-left: 2px solid var(--stroke); padding-left: 8px; }
+html[data-theme="white"] #window #view-sessions .session-monitor-group { background: #fff; border-color: var(--silver-border); }
+
+/* With no session open, the list takes the whole width instead of leaving an empty detail column. */
+#window #view-sessions .sessions-workspace:has(#session-focus[hidden]) { grid-template-columns: minmax(0, 1fr) !important; }
+#window #view-sessions .sessions-workspace:has(#session-focus[hidden]) #session-focus-dock { display: none !important; }
+#window #view-sessions .sessions-workspace:has(#session-focus[hidden]) #session-list { grid-column: 1 / -1 !important; }
+/* Titles read in the text colour; the provider logo already says which provider. */
+#window #view-sessions .sess-row .sess-copy strong { color: var(--text) !important; }
+#window #view-sessions .sess-row .session-age { color: var(--text-3) !important; }
+#window #view-sessions .sess-row .sess-copy strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------- Home: one centred prompt ---------- */
+#window #view-home .page-inner { max-width: 820px; margin: 0 auto; }
+#window #view-home .workbench-head {
+  flex-direction: column; align-items: center !important; justify-content: center !important; text-align: center;
+  min-height: 0 !important; padding: clamp(24px, 8vh, 72px) 0 18px !important; gap: 6px !important;
+}
+#window #view-home .workbench-orb { width: 96px; height: 96px; margin: 0; }
+#window #view-home .workbench-title h1 { font-size: clamp(26px, 3vw, 36px) !important; margin: 0; }
+#window #view-home .workbench-title p { margin: 6px 0 0 !important; color: var(--text-3) !important; }
+/* The title bar and status bar already show the service state. */
+#window #view-home .runtime-link { display: none !important; }
+#window #view-home .quick { border-radius: 18px !important; padding: 16px 18px 14px !important; }
+#window #view-home .quick textarea { font-size: 15px; min-height: 64px; }
+#window #view-home .home-prompts button { border-radius: 999px !important; font-size: 12px !important; padding: 5px 11px !important; }
+
+/* model picker facts and file drop target */
+.model-facts { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-3); font-weight: 400; }
+#window #chat-form.is-dropping { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 16px; }
+
+/* sessions: fold a team's subagents */
+#window #view-sessions .session-agents-toggle {
+  margin: 2px 0 4px 44px; padding: 3px 8px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-3); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+#window #view-sessions .session-agents-toggle:hover { background: var(--glass); color: var(--text); }
+/* filters wrap instead of running off a narrow window */
+#window #view-sessions #session-filter { flex-wrap: wrap; height: auto; }
+
+/* runs: a titled list with history */
+#window .runs-section { margin-top: 28px; }
+#window .runs-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+#window .runs-section-head h2 { margin: 0 0 4px; font-size: 16px; }
+#window .runs-section-head p { margin: 0; max-width: 60ch; font-size: 12.5px; color: var(--text-3); }
+#window .run-history { margin-top: 12px; }
+#window .run-history > summary { cursor: pointer; padding: 8px 2px; font-size: 13px; color: var(--text-2); }
+#window .run-history > summary small { color: var(--text-3); }
+
+/* Refresh: the page dims and blurs behind a centred spinner, then settles back in. */
+#window .main { position: relative; }
+html.workspace-refreshing #window .main::before {
+  content: ""; position: absolute; inset: 0; z-index: 40;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  animation: refresh-fade .18s ease both;
+}
+#window .refresh-overlay {
+  position: absolute; inset: 0; z-index: 41; display: none; place-items: center; align-content: center; gap: 14px;
+  color: var(--text); font-size: 13.5px; font-weight: 600; pointer-events: none;
+}
+html.workspace-refreshing #window .refresh-overlay { display: grid; animation: refresh-fade .18s ease both; }
+#window .refresh-ring {
+  width: 38px; height: 38px; border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent);
+  animation: refresh-spin .8s linear infinite;
+}
+@keyframes refresh-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+html.workspace-refreshing #window .view:not([hidden]) .page-inner { opacity: 1 !important; transform: scale(.985); transition: transform .3s ease; }
+html.workspace-refreshed #window .view:not([hidden]) .page-inner { animation: page-settle .5s cubic-bezier(.22,1,.36,1) both; }
+@media (prefers-reduced-motion: reduce) { #window .refresh-ring { animation-duration: 2.4s; } }
+#window #view-sessions #session-filter { max-width: 100%; min-width: 0; flex: 1 1 auto; }
+
+/* Sessions: compact detail with a clear hierarchy */
+#window #view-sessions .sessions-workspace { padding-inline: clamp(12px, 3vw, 40px); }
+#window #view-sessions #detail-title { font-size: 15px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#window #view-sessions #detail-sub { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#window #view-sessions .activity-inner { padding-inline: clamp(8px, 2vw, 24px); }
+#window #view-sessions .session-overview-block { margin: 0 0 14px; }
+#window #view-sessions .session-overview-block h3,
+#window #view-sessions .session-actions-heading { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin: 0 0 4px; }
+#window #view-sessions .session-overview-block p,
+#window #view-sessions .member-update p { font-size: 12.5px; line-height: 1.55; color: var(--text-2); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#window #view-sessions .clamp-text.is-clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#window #view-sessions .clamp-toggle { background: none; border: 0; padding: 2px 0; margin-top: 2px; font-size: 11.5px; color: var(--accent, var(--text-2)); cursor: pointer; }
+#window #view-sessions .clamp-toggle:hover { text-decoration: underline; }
+#window #view-sessions .member-back { margin-bottom: 10px; color: var(--text-3); }
+#window #view-sessions .member-update { padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--stroke) 60%, transparent); }
+#window #view-sessions .session-actions-empty { font-size: 12px; color: var(--text-3); }
+#window #view-sessions .session-process summary { font-size: 12px; }
+#window #view-sessions .session-member-row.active { background: var(--glass); box-shadow: none; }
+#window #view-sessions .session-member-row .sess-copy small { font-size: 11px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Minimal chat composer: text on top, + on the left, mic and send on the
+   right; model and reasoning sit quietly under the card. */
+#window #chat-form.is-minimal { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+#window #chat-form.is-minimal .compose-card { padding: 12px 12px 8px 16px; border-radius: 16px; width: 100%; margin-inline: auto; }
+#window #chat-form.is-minimal .compose-card textarea { font-size: 13.5px; line-height: 1.5; min-height: 24px; height: 24px; padding: 2px 0; }
+#window #chat-form.is-minimal .compose-foot { display: flex !important; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; }
+#window #chat-form.is-minimal .chat-submit-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+#window #chat-form.is-minimal .composer-icon { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 999px; background: transparent; border: 0; color: var(--text-2); cursor: pointer; transition: background .15s, color .15s; }
+#window #chat-form.is-minimal .composer-icon:hover:not(:disabled) { background: var(--glass); color: var(--text); }
+#window #chat-form.is-minimal .composer-icon .ic { width: 17px; height: 17px; }
+#window #chat-form.is-minimal #chat-send { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 999px; display: inline-grid; place-items: center; }
+#window #chat-form.is-minimal #chat-mic.is-recording { color: #fff; background: #d64545; animation: il-mic-pulse 1.4s ease-in-out infinite; }
+@keyframes il-mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(214, 69, 69, .45); } 50% { box-shadow: 0 0 0 6px rgba(214, 69, 69, 0); } }
+@media (prefers-reduced-motion: reduce) { #window #chat-form.is-minimal #chat-mic.is-recording { animation: none; } }
+#window #chat-form.is-minimal #chat-error:empty { display: none; }
+#window #chat-form.is-minimal .compose-meta { display: flex; justify-content: flex-end; align-items: center; gap: 6px; width: 100%; max-width: var(--composer-width, 100%); margin-inline: auto; padding-inline: 4px; }
+#window #chat-form.is-minimal .compose-meta .cselect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px; border: 0; background: transparent; font-size: 12px; color: var(--text-2); }
+#window #chat-form.is-minimal .compose-meta .cselect-btn:hover { background: var(--glass); color: var(--text); }
+#window #chat-form.is-minimal .chat-model-effort { color: var(--text-3); }
+#window #chat-form.is-minimal .chat-model-effort:empty { display: none; }
+#window #chat-form.is-minimal .compose-meta .account-chip { height: 26px; font-size: 12px; }
+#chat-plus-menu { inset: auto; margin: 0; padding: 6px; min-width: 220px; border-radius: 12px; border: 1px solid var(--border, var(--stroke)); background: var(--panel, #171d19); color: var(--text); box-shadow: 0 8px 24px #0004; }
+#chat-plus-menu .compose-plus-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+#chat-plus-menu .compose-plus-item:hover:not(:disabled) { background: var(--glass); }
+#chat-plus-menu .compose-plus-item .ic { width: 16px; height: 16px; flex: none; }
+#chat-model-menu .chat-reasoning-control { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; padding: 10px 8px 6px; margin-top: 4px; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+#chat-model-menu .chat-reasoning-control[hidden] { display: none; }
+#chat-model-menu .chat-reasoning-control label { font-size: 12.5px; }
+#chat-model-menu .chat-reasoning-control #chat-reasoning-value { justify-self: end; font-size: 12px; opacity: .75; }
+#chat-model-menu .chat-reasoning-control input, #chat-model-menu .chat-reasoning-control .reasoning-stops { grid-column: 1 / -1; }
+html[data-theme="white"] #chat-plus-menu { background: #fff; color: #1d2328; border-color: var(--silver-border, #d6dade); }
+
+/* Fork dialog */
+.fork-dialog { border: 0; padding: 0; background: transparent; max-width: min(460px, calc(100vw - 32px)); width: 100%; }
+.fork-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.fork-card { background: var(--panel, #171d19); color: var(--text); border: 1px solid var(--stroke); border-radius: 16px; padding: 20px; display: grid; gap: 12px; }
+html[data-theme="white"] .fork-card { background: #fff; color: #1d2328; border-color: var(--silver-border, #d6dade); }
+.fork-card h2 { font-size: 16px; margin: 0; }
+.fork-sub { font-size: 12.5px; color: var(--text-2); margin: 0; line-height: 1.5; }
+.fork-models { display: grid; gap: 14px; max-height: 340px; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+.fork-models section { display: grid; gap: 2px; }
+.fork-models h3 { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); margin: 0 0 4px; padding: 0 10px; }
+.fork-models h3 small { text-transform: none; letter-spacing: 0; opacity: .8; }
+/* Rows: neutral hover and selected fills, a check on the chosen model. No accent edges. */
+html #fork-dialog .fork-model { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; text-align: left; padding: 7px 10px; border-radius: 8px; border: 0; box-shadow: none; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color .12s, color .12s; }
+html #fork-dialog .fork-model:hover { background: color-mix(in srgb, currentColor 7%, transparent); color: var(--text); }
+/* focus ring removed */
+html #fork-dialog .fork-model[aria-checked="true"] { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--text); }
+html #fork-dialog .fork-model::after { content: ""; width: 14px; height: 14px; flex: none; opacity: 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+html #fork-dialog .fork-model[aria-checked="true"]::after { opacity: 1; }
+html[data-theme="white"] #fork-dialog .fork-model { color: #3d464d; }
+html[data-theme="white"] #fork-dialog .fork-model:is(:hover, [aria-checked="true"]) { color: #1d2328; }
+.fork-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+#fork-error:empty { display: none; }
+html[data-theme="white"] #window #chat-form.is-minimal .composer-icon:not(.is-recording) { background: transparent; box-shadow: none; color: #4a535a; }
+html[data-theme="white"] #window #chat-form.is-minimal .composer-icon:hover:not(:disabled) { background: #eef1f3; color: #1d2328; }
+
+/* Context & usage: compact, colour-coded by provider */
+#usage-pop { --pc: var(--text-3); width: min(340px, calc(100vw - 24px)) !important; padding: 12px 14px !important; }
+#usage-pop[data-provider="codex"] { --pc: #3b82f6; }
+#usage-pop[data-provider="claude"] { --pc: #f97316; }
+#usage-pop[data-provider="opencode"] { --pc: #a855f7; }
+#usage-pop .usage-pop-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+#usage-pop .usage-pop-logo { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 7px; background: color-mix(in srgb, var(--pc) 16%, transparent); }
+#usage-pop .usage-pop-logo:empty { display: none; }
+#usage-pop .usage-pop-logo :is(svg, img) { width: 14px; height: 14px; }
+#usage-pop .usage-pop-titles { flex: 1; min-width: 0; }
+#usage-pop .usage-pop-titles strong { font-size: 12.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#usage-pop .usage-pop-titles small { font-size: 10.5px; color: var(--text-3); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#usage-pop .usage-pop-state { font-size: 9.5px !important; padding: 2px 7px !important; border-radius: 999px !important; color: var(--pc) !important; border: 1px solid color-mix(in srgb, var(--pc) 45%, transparent) !important; background: color-mix(in srgb, var(--pc) 10%, transparent) !important; }
+#usage-pop .usage-context { padding: 0 !important; border: 0 !important; background: none !important; margin-bottom: 10px; }
+#usage-pop .usage-context-top { font-size: 11px; color: var(--text-2); margin-bottom: 5px; }
+#usage-pop .usage-context-top b { font-size: 12px; }
+#usage-pop .usage-bar { height: 4px !important; border-radius: 999px; }
+#usage-pop .usage-bar > i { background: var(--pc) !important; }
+#usage-pop .usage-context-foot { font-size: 10px; color: var(--text-3); margin-top: 4px; }
+#usage-pop .usage-quick { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px !important; padding: 8px 0 !important; border-block: 1px solid color-mix(in srgb, var(--stroke) 70%, transparent) !important; margin-bottom: 8px; }
+#usage-pop .usage-quick > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#usage-pop .usage-quick span { font-size: 9.5px !important; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); white-space: nowrap; }
+#usage-pop .usage-quick b { font-size: 12px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#usage-pop .usage-advice { font-size: 11px !important; color: var(--text-3); margin: 0 0 8px !important; padding: 0 !important; background: none !important; border: 0 !important; }
+#usage-pop .usage-advice:empty { display: none; }
+#usage-pop .usage-more { display: none !important; }
+#usage-pop.show-details .usage-more { display: block !important; }
+#usage-pop .usage-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 3px 14px !important; margin-bottom: 6px; }
+#usage-pop .usage-grid > div { display: flex !important; justify-content: space-between !important; align-items: center; gap: 8px; min-width: 0; font-size: 11px; }
+#usage-pop .usage-grid span { font-size: 10px !important; color: var(--text-3); text-transform: none !important; letter-spacing: 0 !important; white-space: nowrap; }
+#usage-pop .usage-grid b { font-size: 11px !important; font-weight: 600; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 4px; }
+#usage-pop .usage-grid b :is(svg, img) { width: 12px; height: 12px; }
+#usage-pop .usage-sub { font-size: 10.5px !important; color: var(--text-3); margin: 4px 0 6px !important; }
+#usage-pop .usage-limits { font-size: 11px; margin-bottom: 6px; }
+#usage-pop .usage-limits:empty { display: none; }
+#usage-pop .usage-pop-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+#usage-pop .usage-more-toggle { background: none; border: 0; padding: 2px 0; font-size: 11px; color: var(--text-2); cursor: pointer; }
+#usage-pop .usage-more-toggle:hover { color: var(--text); text-decoration: underline; }
+@media (max-width: 420px) { #usage-pop .usage-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } #usage-pop .usage-grid { grid-template-columns: 1fr; } }
+
+/* Working state: a rotating gradient ring instead of the three strokes */
+.work-mark {
+  display: inline-block; width: 11px !important; height: 11px !important; flex: none; border-radius: 50%;
+  margin-inline-end: 5px; vertical-align: -1px; stroke: none !important;
+  background: conic-gradient(from 0deg, transparent 0 20%, var(--work-line-1, #60a5fa), var(--work-line-2, #a78bfa), var(--work-line-3, #34d399));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: il-work-spin .9s linear infinite;
+}
+@keyframes il-work-spin { to { transform: rotate(1turn); } }
+
+/* Collapsed sidebar: the working page's icon gets a soft orbiting ring */
+#window.side-collapsed .nav-item:has(.nav-work:not([hidden])) { position: relative; isolation: isolate; }
+#window.side-collapsed .nav-item .nav-work:not([hidden]) { display: none !important; }
+#window.side-collapsed .nav-item:has(.nav-work:not([hidden]))::before {
+  content: '' !important; display: block !important; position: absolute; inset: 3px; border-radius: 11px; z-index: -1; pointer-events: none;
+  padding: 1.5px;
+  background: conic-gradient(from var(--il-work-angle, 0deg), transparent 0 35%, var(--work-line-1, #60a5fa), var(--work-line-2, #a78bfa), var(--work-line-3, #34d399), transparent 95%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: il-work-orbit 1.6s linear infinite;
+}
+#window.side-collapsed .nav-item:has(.nav-work:not([hidden]))::after {
+  content: '' !important; display: block !important; position: absolute; inset: 6px; border-radius: 9px; z-index: -2; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--work-line-1, #60a5fa) 22%, transparent), transparent 70%);
+  animation: il-work-breathe 1.6s ease-in-out infinite;
+}
+@property --il-work-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes il-work-orbit { to { --il-work-angle: 360deg; } }
+@keyframes il-work-breathe { 0%, 100% { opacity: .35; } 50% { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) {
+  .work-mark, #window.side-collapsed .nav-item:has(.nav-work:not([hidden]))::before,
+  #window.side-collapsed .nav-item:has(.nav-work:not([hidden]))::after { animation: none; }
+}
+
+
+/* Chat header: one compact row — title, then model and effort, controls right. */
+#window #view-chat .chat-bar-head { flex-direction: row !important; align-items: center !important; padding: 6px 14px !important; min-height: 38px !important; }
+#window #view-chat .chat-head-main { align-items: center !important; }
+#window #view-chat .chat-title-group { display: flex !important; align-items: baseline !important; gap: 8px !important; flex: 1 1 auto !important; min-width: 0 !important; }
+#window #view-chat .chat-title-group h1 { font-size: 13.5px !important; font-weight: 600 !important; flex: 0 1 auto !important; min-width: 0 !important; margin: 0 !important; }
+#window #view-chat #chat-sub { flex: 0 0 auto !important; height: auto !important; margin: 0 !important; font-size: 11px !important; color: var(--text-3) !important; gap: 6px !important; }
+#window #view-chat #chat-sub .chat-session-name { display: none !important; }
+#window #view-chat #chat-sub .chat-session-meta { gap: 6px !important; }
+#window #view-chat #chat-sub .chat-session-model:not(:empty)::before { content: none !important; }
+#window #view-chat #chat-sub .chat-session-effort { display: inline !important; }
+
+/* Agent output: a reading font and calmer weight so long replies stay legible.
+   The rounded display font stays for the interface itself. */
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) {
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif !important;
+  font-weight: 400 !important;
+  line-height: 1.65 !important;
+  letter-spacing: .005em;
+  max-width: 78ch;
+}
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :is(p, li) { font-weight: 400 !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 .85em !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) li + li { margin-top: .3em; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :is(strong, b) { font-weight: 650 !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :is(h1, h2, h3, h4) {
+  font-family: var(--font-display) !important; font-weight: 600 !important; line-height: 1.3 !important; margin: 1.1em 0 .45em !important;
+}
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) h1 { font-size: 1.22em !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) h2 { font-size: 1.12em !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :is(h3, h4) { font-size: 1.02em !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) > :first-child { margin-top: 0 !important; }
+/* Inline code: monospace, tinted with the theme accent, no heavy border. */
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :not(pre) > code {
+  font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace !important;
+  font-size: .88em !important; font-weight: 500 !important;
+  padding: .1em .38em !important; border-radius: 5px !important;
+  border: 0 !important;
+  background: color-mix(in srgb, var(--accent) 11%, transparent) !important;
+  color: color-mix(in srgb, var(--accent) 55%, var(--text)) !important;
+}
+/* Code blocks: their own surface, monospace, comfortable size. */
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) pre {
+  font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace !important;
+  font-size: 12.5px !important; line-height: 1.55 !important;
+  padding: 10px 12px !important; border-radius: 8px !important;
+  background: color-mix(in srgb, var(--text) 5%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent) !important;
+}
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) pre code { font: inherit !important; background: none !important; padding: 0 !important; color: inherit !important; }
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) a {
+  color: var(--accent) !important; text-decoration: underline !important; text-underline-offset: 2px; text-decoration-thickness: 1px;
+}
+#window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) blockquote {
+  border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent) !important; padding-left: 10px !important; color: var(--text-2) !important;
+}
+/* Silver (light) theme: the accent is dark green, so lean inline code darker. */
+html[data-theme="white"] #window :is(.chat-msg.agent .message-prose, .session-message-payload .message-prose, .run-answer) :not(pre) > code {
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
+  color: color-mix(in srgb, var(--accent) 70%, var(--text)) !important;
+}
+#window #view-chat .chat-msg.agent .chat-bubble.message-prose { line-height: 1.65 !important; }
+
+/* Model menu: effort first, as chips, for every provider. */
+#chat-model-menu .chat-reasoning-control { position: sticky; top: 0; z-index: 2; margin: 0 0 4px !important; padding: 8px 8px 8px !important; border-top: 0 !important; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); background: inherit; background-color: var(--panel, #11161a); grid-template-columns: auto 1fr !important; }
+#chat-model-menu .chat-reasoning-control #chat-reasoning,
+#chat-model-menu .chat-reasoning-control .reasoning-stops { display: none !important; }
+#chat-model-menu .chat-reasoning-control label { font-size: 11px !important; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
+#chat-model-menu .effort-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+#chat-model-menu .effort-chip { font: inherit; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; cursor: pointer; color: var(--text-2); background: transparent; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+#chat-model-menu .effort-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+#chat-model-menu .effort-chip.active { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+/* focus ring removed */
+#chat-model-menu .effort-fixed { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-3); }
+#chat-model-menu .chat-reasoning-control.fixed #chat-reasoning-value { display: none; }
+
+/* Model menu rows: one line each, effort chips in a row. */
+#chat-model-menu .effort-chips .effort-chip { width: auto !important; flex: 0 0 auto !important; display: inline-flex !important; }
+#chat-model-menu #chat-model-rows button[data-pick] { min-height: 0 !important; padding: 5px 8px !important; }
+#chat-model-menu #chat-model-rows button[data-pick] .model-facts { display: none !important; }
+#chat-model-menu #chat-model-rows button[data-pick] > span { font-size: 12.5px !important; }
+#window #chat-form #chat-model-menu .chat-reasoning-control { width: auto !important; font-size: 12px !important; line-height: 1.3 !important; background-color: var(--composer-popout-surface, #14161a) !important; }
+
+/* ── Density: compact dialogs and pages (all themes) ── */
+dialog:is(.dialog, .fork-dialog) .dialog-inner { padding: 14px 16px !important; gap: 8px !important; }
+dialog:is(.dialog, .fork-dialog) h2 { font-size: 14.5px !important; line-height: 1.3 !important; margin: 0 !important; }
+dialog:is(.dialog, .fork-dialog) :is(.dialog-inner > p, [class*="heading"] p, .dialog-sub) { font-size: 11.5px !important; line-height: 1.45 !important; margin: 2px 0 0 !important; }
+dialog:is(.dialog, .fork-dialog) .field { gap: 4px !important; }
+dialog:is(.dialog, .fork-dialog) .field > span { font-size: 9.5px !important; letter-spacing: .05em; }
+dialog:is(.dialog, .fork-dialog) :is(select.select, input.input, .field input:not([type=checkbox]):not([type=radio]):not([type=range])) { height: 29px !important; min-height: 29px !important; font-size: 12px !important; padding-block: 0 !important; }
+dialog:is(.dialog, .fork-dialog) textarea { min-height: 54px !important; font-size: 12px !important; padding: 7px 9px !important; }
+dialog:is(.dialog, .fork-dialog) :is(.btn, button.btn) { min-height: 28px !important; height: 28px; padding: 0 12px !important; font-size: 12px !important; }
+dialog:is(.dialog, .fork-dialog) small { font-size: 10.5px !important; }
+dialog.dialog .team-lead-settings { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 8px !important; }
+dialog.dialog .team-auto-plan { padding: 8px 10px !important; }
+dialog.dialog .team-relay-note { display: block; color: var(--text-3); margin-top: -2px; }
+dialog.dialog .team-relay-note[hidden] { display: none; }
+@media (max-width: 640px) { dialog.dialog .team-lead-settings { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+
+/* Pages: tighter frame and headings. */
+#window .view:not(#view-chat):not(#view-sessions) .page-inner { padding: 16px clamp(14px, 2.4vw, 28px) 26px !important; gap: 12px !important; }
+#window .view :is(.bar-head, .page-head) h1 { font-size: 17px !important; line-height: 1.25 !important; }
+#window #view-home h1 { font-size: 22px !important; }
+#window .view :is(.bar-head, .page-head) :is(p, .sub) { font-size: 11.5px !important; }
+#window .view .card { padding: 12px 14px !important; }
+
+/* Sidebar recents grouped by project. */
+#window .recent-project + .recent-project { margin-top: 6px; }
+#window .recent-project-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 8px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; color: var(--text-3); text-align: left; border-radius: 6px; }
+#window .recent-project-head:hover { color: var(--text); background: rgba(var(--accent-rgb), .05); }
+#window .recent-project-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#window .recent-project-chev { width: 12px; height: 12px; flex: none; transition: transform .15s ease; }
+#window .recent-project.is-collapsed .recent-project-chev { transform: rotate(-90deg); }
+#window .recent-project-chats[hidden] { display: none; }
+
+/* New chat: minimal start view with recent projects. */
+#window .chat-start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-height: 100%; padding: 24px 16px; }
+#window .chat-start-mark { width: 30px !important; height: 30px !important; margin: 0 0 -1px auto !important; position: relative; z-index: 1; object-fit: contain; transform: translateX(-14px); }
+#window .chat-start-card { width: min(310px, 100%); display: flex; flex-direction: column; padding: 4px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); background: color-mix(in srgb, var(--text) 3%, transparent); }
+#window .chat-start-folder, #window .chat-start-other { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+#window .chat-start-folder .ic { width: 14px; height: 14px; flex: none; color: var(--text-3); }
+#window .chat-start-folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#window .chat-start-folder:hover, #window .chat-start-other:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+#window .chat-start-check { width: 14px; height: 14px; flex: none; color: var(--text); }
+#window .chat-start-other { color: var(--text-2); font-size: 12px; border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent); border-radius: 0 0 7px 7px; margin-top: 2px; }
+/* focus ring removed */
+
+/* Zoom and text-size presets past the layout limit. */
+#window :is(.zoom-presets .mini-chip, .font-scale-group .seg-btn):disabled { opacity: .32 !important; cursor: not-allowed !important; pointer-events: auto; }
+
+/* Your own messages need no avatar; the right-aligned bubble says who sent them. */
+#window .chat-msg.me > .chat-avatar.me { display: none !important; }
+
+/* Runs: one outlined list with hairline dividers, not a card inside a card. */
+#window :is(#run-list, #run-history-list):not(:empty) { display: grid; gap: 0 !important; border: 1px solid var(--stroke-3) !important; border-radius: 12px !important; overflow: hidden; background: var(--glass-2); }
+#window :is(#run-list, #run-history-list) > .run-console { margin: 0 !important; border: 0 !important; border-bottom: 1px solid var(--stroke-3) !important; border-radius: 0 !important; box-shadow: none !important; background: none !important; }
+#window :is(#run-list, #run-history-list) > .run-console:last-child { border-bottom: 0 !important; }
+html[data-theme="white"] #window :is(#run-list, #run-history-list):not(:empty) { border-color: var(--silver-border) !important; background: var(--silver-surface); }
+html[data-theme="white"] #window :is(#run-list, #run-history-list) > .run-console { border-bottom-color: var(--silver-border) !important; }
+
+/* Markdown tables: compact and readable at a glance. No box around the
+   table and no column rules; hairlines between rows only. Short cells
+   (prices, dates, names) stay on one line; long ones wrap. */
+#window .message-table-scroll { border: 0 !important; border-radius: 0 !important; background: none !important; margin: 0 0 .8em; }
+#window .message-table-scroll table { width: auto !important; min-width: 0 !important; max-width: 100%; border-collapse: collapse !important; font-size: calc(13px * var(--font-scale, 1)); line-height: 1.4; }
+#window .message-table-scroll :is(th, td) { min-width: 0 !important; max-width: 36ch; padding: 5px 14px 5px 0 !important; border: 0 !important; border-bottom: 1px solid var(--stroke-3) !important; }
+#window .message-table-scroll :is(th, td):last-child { padding-right: 0 !important; }
+#window .message-table-scroll th { background: none !important; font-weight: 600; color: var(--text-2); font-size: .92em; border-bottom: 1px solid var(--stroke-2) !important; }
+#window .message-table-scroll tr:last-child td { border-bottom: 0 !important; }
+#window .message-table-scroll td.is-short, #window .message-table-scroll th.is-short { white-space: nowrap !important; }
+html[data-theme="white"] #window .message-table-scroll { background: none !important; }
+html[data-theme="white"] #window .message-table-scroll th { background: none !important; }
+html[data-theme="white"] #window .message-table-scroll :is(th, td) { border-bottom-color: var(--silver-border) !important; }
+
+/* ---- Sidebar, chat history, Sessions and Agent runs (harness polish) ---- */
+
+/* Chat history: neutral titles with a small provider mark, grouped by date. */
+#window .chat-history-group + .chat-history-group { margin-top: 8px; }
+#window .chat-history-group-label {
+  padding: 6px 8px 3px; font-size: 9.5px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-3);
+}
+#window #chat-history-list .chat-history-item :is(.chat-item-copy, .chat-item-copy strong) { color: inherit !important; font-weight: 500 !important; }
+#window .chat-history-item .chat-item-mark { display: grid; place-items: center; flex: 0 0 14px; width: 14px; height: 14px; overflow: hidden; opacity: .85; }
+#window .chat-history-item .chat-item-mark .provider-badge { width: 14px !important; height: 14px !important; min-width: 14px !important; background: none !important; border: 0 !important; }
+#window .chat-history-item .chat-item-mark .prov-ic { width: 12px !important; height: 12px !important; }
+#window .chat-history-item .chat-item-mark .provider-badge.codex { color: #60a5fa; }
+#window .chat-history-item .chat-item-mark .provider-badge.claude { color: #fb923c; }
+html[data-theme=white] #window .chat-history-item .chat-item-mark .provider-badge.codex { color: #1d4ed8; }
+html[data-theme=white] #window .chat-history-item .chat-item-mark .provider-badge.claude { color: #c2410c; }
+#window #chat-history-list .chat-history-item .session-age:not(.is-working) { color: var(--text-3) !important; }
+/* Selected rows: neutral fill only, never an accent edge. */
+#window .chat-history-item.active { box-shadow: none !important; border-left-color: transparent !important; }
+
+/* The collapsed history tab sits over the transcript's top-left corner. */
+#window #chat-split.history-collapsed .chat-team-status { width: min(var(--transcript-width, 100%), calc(100% - 120px)); }
+
+/* Sidebar Recent: a quiet "See all" row under a project's latest five. */
+#sidebar .recent-project-more {
+  display: block; width: 100%; margin: 1px 0 4px; padding: 4px 8px 4px 28px; border: 0; border-radius: 6px;
+  background: none; color: var(--text-3); font-size: 10.5px; text-align: left; cursor: pointer;
+}
+#sidebar .recent-project-more:hover { background: var(--glass); color: var(--text-2); }
+
+/* Sessions: compact cards; the subagent toggle sits under the title row. */
+#window #view-sessions .session-agents-toggle { margin: -4px 0 0 !important; padding: 2px 12px 8px 44px !important; min-height: 0 !important; font-size: 11px !important; color: var(--text-3) !important; background: none !important; border: 0 !important; text-align: left; }
+#window #view-sessions .session-agents-toggle:hover { color: var(--text) !important; }
+#window #view-sessions .session-state.is-finished { color: var(--text-3); }
+#window #view-sessions .session-state.is-attention { color: #f59e0b; }
+html[data-theme=white] #window #view-sessions .session-state.is-attention { color: #b45309; }
+#window #view-sessions .session-markdown { font-size: 12.5px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
+#window #view-sessions .session-markdown > :first-child { margin-top: 0; }
+#window #view-sessions .session-markdown > :last-child { margin-bottom: 0; }
+#window #view-sessions .session-markdown :is(h1, h2, h3, h4) { margin: 8px 0 4px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+#window #view-sessions .session-markdown :is(p, ul, ol) { margin: 0 0 6px; white-space: normal; }
+#window #view-sessions .session-markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 11.5px; }
+#window #view-sessions .session-markdown :is(th, td) { padding: 3px 8px; border-bottom: 1px solid var(--stroke-2); text-align: left; }
+#window #view-sessions .session-markdown code { font-size: 11.5px; }
+#window #view-sessions .session-markdown.clamp-text.is-clamped { display: block; max-height: 7.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+
+/* Agent runs: once there are runs, the start options become a button row
+   and the runs list leads the page. */
+#view-runs .runs-page.has-runs .launch-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+#view-runs .runs-page.has-runs .launch-option { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+#view-runs .runs-page.has-runs .launch-option > div { display: none; }
+#view-runs .runs-page.has-runs .runs-section { margin: 0 0 28px; }
+#view-runs .runs-page.has-runs #run-connection:empty { display: none; }
+#view-runs #schedule-status:empty { display: none; }
+#run-list .run-state[data-state="failed"], #run-history-list .run-state[data-state="failed"] { color: #f87171; background: color-mix(in srgb, #f87171 14%, transparent); }
+#run-list .run-state[data-state="blocked"], #run-history-list .run-state[data-state="blocked"],
+#run-list .run-state[data-state="interrupted"], #run-history-list .run-state[data-state="interrupted"] { color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }
+#run-list .run-state[data-state="completed"], #run-history-list .run-state[data-state="completed"] { color: #4ade80; background: color-mix(in srgb, #4ade80 12%, transparent); }
+html[data-theme=white] #run-list .run-state[data-state="failed"], html[data-theme=white] #run-history-list .run-state[data-state="failed"] { color: #b91c1c; }
+html[data-theme=white] #run-list .run-state[data-state="completed"], html[data-theme=white] #run-history-list .run-state[data-state="completed"] { color: #15803d; }
+#window #view-sessions .session-markdown th { white-space: nowrap; }
+
+/* Sidebar: the navigation keeps its place and Recent fills the rest of the
+   height with its own scroll, so recent chats stay reachable. */
+#sidebar .side-scroll { display: flex; flex-direction: column; }
+#sidebar .side-scroll > :not(#recent-block) { flex: none; }
+#sidebar #recent-block { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 150px; }
+#sidebar #recent-block > .recent-caption { flex: none; }
+#sidebar #side-sessions { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 820px) {
+  #sidebar .side-scroll .nav-item { min-height: 25px !important; height: 25px !important; }
+  #sidebar .side-scroll .side-caption { padding-top: 8px !important; padding-bottom: 3px !important; }
+}
+
+/* Sessions: denser cards so more work fits on screen. */
+#window #view-sessions .session-monitor-grid { gap: 6px !important; }
+#window #view-sessions .session-monitor-group { padding: 3px !important; }
+#window #view-sessions #session-list .sess-row { min-height: 44px !important; padding-block: 5px !important; }
+#window #view-sessions .session-agents-toggle { padding: 0 12px 6px 44px !important; margin: 0 !important; line-height: 1.4; }
+#window #view-sessions #detail-close { width: 26px; height: 26px; display: inline-grid; place-items: center; }
+#window #view-sessions #detail-close .ic { width: 14px; height: 14px; }
+
+/* Native check boxes and radio buttons: the global `appearance: none` on every
+   input left these with no visible box, so a choice showed no state. */
+#window .approval-option input:is([type=radio], [type=checkbox]),
+dialog .approval-option input:is([type=radio], [type=checkbox]),
+#run-tree,
+#schedule-dialog .schedule-weekdays input[type=checkbox] {
+  -webkit-appearance: auto !important; appearance: auto !important;
+  width: 14px; height: 14px; flex: none; accent-color: var(--text-2);
+}
+dialog .approval-option:has(input:checked) { background: var(--glass); }
+
+/* Memory sources under an agent reply: one quiet line, neutral chips. */
+#window .message-prose .memory-sources { display: flex !important; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0 !important; font-size: 11.5px !important; line-height: 1.4 !important; color: var(--text-3) !important; }
+#window .message-prose .memory-sources-label { font-weight: 600; margin-right: 2px; }
+#window .message-prose .memory-source { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); color: var(--text-2) !important; font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace; }
+#window .message-prose .memory-source small { font-family: var(--font); font-size: inherit; color: var(--text-3) !important; }
+
+/* Session state pills stay neutral; the provider colour belongs to the logo. */
+#window #view-sessions #session-list .sess-row .session-state { color: var(--text-3) !important; }
+#window #view-sessions #session-list .sess-row .session-state.is-working { color: var(--text-2) !important; }
+#window #view-sessions #session-list .sess-row .session-state.is-attention { color: #f59e0b !important; }
+html[data-theme=white] #window #view-sessions #session-list .sess-row .session-state.is-attention { color: #b45309 !important; }
+
+/* ===== App-wide polish: calm type, neutral surfaces, no glow =====
+   The UI font was Arial Rounded MT Bold, a heavy display face, so every label
+   read as bold. Use the platform UI face and let weight carry hierarchy. */
+:root, #window {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font);
+}
+body, #window, dialog, .toasts, .account-menu { font-family: var(--font) !important; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+#window :is(h1, h2, h3, .page-head h1, .bar-head h1, .run-header h1) { font-family: var(--font-display) !important; font-weight: 600 !important; letter-spacing: -0.012em !important; }
+#window :is(.page-head, .bar-head, .run-header) h1 { font-size: 21px !important; }
+#window #view-home .workbench-head h1 { font-size: 26px !important; letter-spacing: -0.02em !important; }
+#window :is(strong, b, th, .row-label > span, .row-label > strong) { font-weight: 600; }
+#window :is(.nav-item, .side-caption, .chat-history-item, .recent-project-head) { font-weight: 500; }
+#window .nav-item.active, #window .nav-item[aria-current="page"] { font-weight: 600; color: var(--text) !important; }
+#window :is(.side-caption, .chat-history-group-label, .group-head) { letter-spacing: .01em; }
+#window :is(code, kbd, pre, .mono) { font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace; }
+
+/* Surface tokens for the polish rules, one set per theme. */
+html:root, html:root #window {
+  --pl-app: #1f1f1e; --pl-side: #1a1a19; --pl-pane: #1c1c1b; --pl-raised: #262624; --pl-composer: #2a2a28;
+  --pl-card: rgba(255,255,255,.025); --pl-card-hover: rgba(255,255,255,.045); --pl-border: rgba(255,255,255,.085);
+  --pl-dialog: #222220; --user-bubble-bg: #141413; --user-bubble-border: transparent;
+}
+html[data-theme="pitch-black"]:root, html[data-theme="pitch-black"]:root #window {
+  --pl-app: #000; --pl-side: #000; --pl-pane: #070707; --pl-raised: #111; --pl-composer: #121212;
+  --pl-card: rgba(255,255,255,.03); --pl-card-hover: rgba(255,255,255,.055); --pl-border: rgba(255,255,255,.1);
+  --pl-dialog: #0b0b0b; --user-bubble-bg: #1c1c1c;
+}
+html[data-theme="white"]:root, html[data-theme="white"]:root #window {
+  --pl-app: #ffffff; --pl-side: #f7f7f5; --pl-pane: #fbfbfa; --pl-raised: #ffffff; --pl-composer: #ffffff;
+  --pl-card: #ffffff; --pl-card-hover: #fafaf9; --pl-border: #e3e3e0;
+  --pl-dialog: #ffffff; --user-bubble-bg: #f0f0ee; --user-bubble-text: #1d1d1b;
+}
+
+/* Obsidian Glass (default theme): neutral graphite instead of green-tinted
+   panels and gradients. The accent stays for primary actions and status only. */
+html:not([data-theme="pitch-black"]):not([data-theme="white"]) #window {
+  --text: #ece9e2; --text-2: #c3c0b6; --text-3: #9b988f;
+  --stroke: rgba(255,255,255,.08); --stroke-2: rgba(255,255,255,.055); --stroke-3: rgba(255,255,255,.12);
+  --glass: rgba(255,255,255,.045);
+}
+html:root #window, html:root .window { background: var(--pl-app) !important; }
+html:root #window #sidebar { background: var(--pl-side) !important; background-image: none !important; }
+html:root #window :is(.list-pane, #chat-history) { background: var(--pl-pane) !important; background-image: none !important; box-shadow: none !important; }
+html:root #window :is(#view-home .quick, .compose-card) {
+  background: var(--pl-raised) !important; background-image: none !important; border: 1px solid var(--pl-border) !important;
+}
+html:root #window :is(.card, .group, .tool-card, .run-choice, .run-console, .home-connectivity, .check, .step, .doc-topic, .account-row, .cap-row, .harness-paths, .session-monitor-group) {
+  background-color: var(--pl-card) !important; background-image: none !important; border-color: var(--pl-border) !important; box-shadow: none !important;
+}
+html:root #window :is(.tool-card, .run-console, .account-row):hover { background-color: var(--pl-card-hover) !important; }
+html:root .settings-modal, html:root #settings-dialog { background: var(--pl-dialog) !important; background-image: none !important; }
+
+/* Composer focus: a slightly stronger neutral border, not an accent ring. */
+/* focus ring removed */
+
+/* Quiet decoration: no glowing dots, halos or text shadows. */
+#window :is(.node-orbit i, .status-dot, .core-model, .home-network .node-orbit) { box-shadow: none !important; }
+#window :is(h1, h2, h3, .nav-item, .btn) { text-shadow: none !important; }
+
+/* Consistent controls: one radius scale, calm hover states. */
+#window :is(.btn, .icon-btn, .seg, .mini-chips) { border-radius: 8px !important; }
+#window .seg-btn, #window .mini-chip { border-radius: 6px !important; }
+#window :is(.btn, .seg-btn, .mini-chip, .nav-item, .icon-btn) { transition: background-color .12s ease, color .12s ease, border-color .12s ease !important; }
+#window .btn:not(.primary) { font-weight: 500; }
+
+/* Body copy at regular weight. With the old display face every weight looked
+   the same, so most text was set to 500; with a real UI face that reads bold. */
+body, #window, dialog { font-weight: 400 !important; }
+#window :is(p, small, li, dd, time, td, .tool-desc, .hint, .sub, .row-label small),
+dialog :is(p, small, li, dd, .hint) { font-weight: 400 !important; }
+#window .chat-msg.me .chat-bubble, #window .chat-msg.me .chat-bubble * { font-weight: 400 !important; }
+#window .chat-msg.me .chat-bubble :is(strong, b) { font-weight: 600 !important; }
+#window :is(.btn.primary, .seg-btn.active, .mini-chip.active) { font-weight: 600 !important; }
+#window :is(#run-list, #run-history-list) .run-summary-copy strong { font-weight: 500 !important; }
+#window .scheduled-policy { color: var(--text-3) !important; }
+/* Tiny uppercase tags were 8.5px; keep them legible. */
+#window :is(.caption, .pill-tag, .cap-kind) { font-size: 10px !important; letter-spacing: .04em !important; font-weight: 600 !important; }
+
+/* Chat reads like a document: a centred column, 15px text with room to
+   breathe, quiet user bubbles with no border, and calm tool cards. */
+#window .chat-msg.agent .chat-message-content { max-width: calc(100% - 30px) !important; }
+#window .chat-msg.agent .message-prose,
+#window .chat-msg.agent .message-prose :is(p, li) { font-size: calc(15px * var(--font-scale, 1)) !important; line-height: 1.65 !important; }
+#window .chat-msg.agent .message-prose p { margin-bottom: .8em !important; }
+#window .chat-msg.agent .message-prose :is(ul, ol) { padding-left: 1.3em; }
+#window .chat-msg.agent .message-prose li { margin: .3em 0; }
+#window .chat-msg.me .chat-bubble {
+  font-size: calc(15px * var(--font-scale, 1)) !important; line-height: 1.55 !important;
+  border: 0 !important; border-radius: 16px !important; padding: 9px 15px !important;
+}
+#window .chat-msg.me .chat-bubble.is-collapsed { padding-bottom: 28px !important; }
+html:root #window .chat-msg.me .chat-bubble { background: var(--user-bubble-bg) !important; color: var(--text) !important; }
+#window .chat-msg + .chat-msg { margin-top: 18px; }
+#window .chat-msg.agent .chat-avatar { opacity: .9; }
+/* Tool and file cards in the transcript: one soft border, 12px corners. */
+#window #chat-transcript :is(.call, .tool-call, .chat-tool, .file-changes, details.chat-thinking) { border-radius: 12px !important; border-color: var(--stroke) !important; box-shadow: none !important; background-image: none !important; }
+/* Composer: one rounded surface, soft border, no glow. */
+#window #chat-form .compose-card { border-radius: 18px !important; }
+html:root #window #chat-form .compose-card { background: var(--pl-composer) !important; border-color: var(--pl-border) !important; }
+
+/* Light theme: selected and active states are a neutral grey fill, never green. */
+html[data-theme="white"] #window { --silver-selected: #ececea; }
+html[data-theme="white"] #window :is(.chat-history-item.active, .sess-row.active, #session-list .sess-row.active, #sidebar .recent-item.active),
+html[data-theme="white"] #window :is(#sidebar, #settings-sidebar) .nav-item.active {
+  background: #ececea !important; color: #1d1d1b !important; box-shadow: none !important; font-weight: 600 !important;
+}
+html[data-theme="white"] #window :is(#sidebar, #settings-sidebar) .nav-item.active .ic { color: #1d1d1b !important; }
+html[data-theme="white"] #window :is(.seg-btn, .mini-chip):is(.active, [aria-pressed="true"]),
+html[data-theme="white"] #window .zoom-presets .mini-chip.active {
+  background: #fff !important; color: #1d1d1b !important; box-shadow: 0 0 0 1px #d9d9d6, 0 1px 2px rgba(0,0,0,.06) !important;
+}
+html[data-theme="white"] #window #chat-history-list { scrollbar-color: #cfcfcb transparent; }
+html[data-theme="white"] #window ::-webkit-scrollbar-thumb { background: #cfcfcb !important; border-radius: 999px; }
+html:not([data-theme="white"]) #window ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14) !important; border-radius: 999px; }
+
+/* ---------- Split view: panes docked beside the main view (pane-dock.js) ----------
+   Neutral throughout: focus and hover use a faint tint of the text colour, never accent edges. */
+#window .main-split { display: flex; flex: 1; min-height: 0; min-width: 0; }
+#window .main-split > .view-stack { flex: 1 1 0; min-width: 0; }
+#window .pane-dock { display: flex; flex: none; min-height: 0; max-width: calc(100% - 440px); overflow-x: auto; border-left: 1px solid var(--stroke); }
+#window .pane-dock[hidden] { display: none; }
+#window .dock-pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 280px; min-height: 0; background: var(--bg); }
+#window .dock-pane + .dock-pane { border-left: 1px solid var(--stroke); }
+#window .dock-resize { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 6; }
+#window .dock-resize:hover, body.is-pane-resizing #window .dock-resize:active { background: color-mix(in srgb, var(--text) 14%, transparent); }
+#window .dock-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--stroke); }
+#window .dock-pane.is-focused .dock-pane-head { background: color-mix(in srgb, var(--text) 4%, transparent); }
+#window .dock-pane-title { display: grid; min-width: 0; gap: 1px; }
+#window .dock-pane-title strong { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#window .dock-pane-title small { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#window .dock-pane-title small:empty { display: none; }
+#window .dock-pane-actions { display: flex; gap: 2px; flex: none; }
+#window .dock-pane-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#window .dock-pane-body > .view { position: absolute; inset: 0; animation: none; }
+
+#window .side-chat-note { margin: auto; font-size: 12px; color: var(--text-3); text-align: center; }
+
+body.is-pane-resizing { cursor: col-resize; user-select: none; }
+body.is-pane-resizing iframe { pointer-events: none; }
+
+/* ===== Light theme: warm paper tones, soft borders, gentle depth =====
+   Pure white with grey-green panels and near-black borders read as cheap. */
+html[data-theme="white"]:root, html[data-theme="white"]:root #window {
+  --pl-app: #faf9f6; --pl-side: #f3f2ed; --pl-pane: #f6f5f1; --pl-raised: #ffffff; --pl-composer: #ffffff;
+  --pl-card: #ffffff; --pl-card-hover: #fcfbf9; --pl-border: #e5e3dc; --pl-dialog: #faf9f6;
+  --user-bubble-bg: #efede6; --user-bubble-text: #1f1e1c;
+  --text: #1f1e1c; --text-2: #55534d; --text-3: #85827a;
+  --stroke: #e5e3dc; --stroke-2: #edebe5; --stroke-3: #d6d3ca;
+  --silver-border: #e5e3dc; --silver-border-strong: #d6d3ca; --silver-hover: #eeece6; --silver-selected: #e9e7e0;
+  --pl-shadow: 0 1px 2px rgba(31,30,28,.04), 0 2px 10px rgba(31,30,28,.04);
+}
+html[data-theme="white"][data-contrast="strong"]:root, html[data-theme="white"][data-contrast="strong"]:root #window {
+  --pl-border: #c9c6bd; --stroke: #c9c6bd; --stroke-2: #d6d3ca; --stroke-3: #a9a59b;
+  --silver-border: #c9c6bd; --silver-border-strong: #a9a59b; --text-2: #3f3d39; --text-3: #5f5c55;
+}
+html[data-theme="white"][data-contrast="strong"] #window :is(.card, .group, .settings-modal-pane section, .quick, input, textarea, select, .btn:not(.primary), .seg, .mini-chips) { border-color: var(--pl-border) !important; }
+html[data-theme="white"] #window :is(.seg-btn, .mini-chip):is(.active, [aria-pressed="true"]) { background: #fff !important; color: #1f1e1c !important; box-shadow: 0 0 0 1px var(--stroke-3), 0 1px 2px rgba(0,0,0,.05) !important; }
+html[data-theme="white"] #window :is(.seg, .mini-chips) { background: #efede7 !important; border-color: transparent !important; }
+
+html[data-theme="white"] #window .side-caption { background: transparent !important; }
+html[data-theme="white"] #window #sidebar { border-right: 1px solid var(--pl-border) !important; }
+html[data-theme="white"] #window :is(.statusbar, #statusbar) { background: var(--pl-app) !important; border-top-color: var(--pl-border) !important; }
+html[data-theme="white"] #window :is(.topbar, #titlebar, .titlebar) { background: var(--pl-side) !important; border-bottom-color: var(--pl-border) !important; }
+html[data-theme="white"] #window :is(#sidebar, #settings-sidebar) .nav-item:not(.active):hover { background: #ebe9e3 !important; }
+html[data-theme="white"] #window :is(.chat-history-item.active, .sess-row.active, #sidebar .recent-item.active),
+html[data-theme="white"] #window :is(#sidebar, #settings-sidebar) .nav-item.active { background: #e7e5de !important; }
+
+/* Raised surfaces get a soft shadow instead of a hard outline. */
+html[data-theme="white"] #window :is(#view-home .quick, #chat-form .compose-card) { box-shadow: var(--pl-shadow) !important; }
+html[data-theme="white"] #window :is(.card, .group, .tool-card, .run-console, .account-row, .check, .session-monitor-group) { box-shadow: 0 1px 2px rgba(31,30,28,.03) !important; }
+html[data-theme="white"] #window #view-home .quick :is(.quick-foot, .home-prompts) { border-color: var(--pl-border) !important; }
+html[data-theme="white"] #window #view-home .home-prompts button { background: transparent !important; border: 1px solid var(--pl-border) !important; color: var(--text-2) !important; }
+html[data-theme="white"] #window #view-home .home-prompts button:hover { background: #f3f2ed !important; color: var(--text) !important; }
+html[data-theme="white"] #window .btn:not(.primary) { background: #fff !important; border-color: var(--pl-border) !important; color: var(--text) !important; }
+html[data-theme="white"] #window .btn:not(.primary):hover { background: #f6f5f1 !important; }
+html[data-theme="white"] #window .btn.primary { background: #1f1e1c !important; color: #fff !important; border-color: #1f1e1c !important; }
+html[data-theme="white"] #window :is(input, textarea, select):not([type=radio]):not([type=checkbox]) { border-color: var(--pl-border) !important; }
+
+/* Settings modal uses the theme's dialog surface in every theme. */
+html:root #window #view-settings .settings-layout { background: var(--pl-dialog) !important; background-image: none !important; }
+html[data-theme="white"] #window #view-settings .settings-layout { box-shadow: 0 24px 60px rgba(31,30,28,.14) !important; border: 1px solid var(--pl-border) !important; }
+html[data-theme="white"] #window :is(#sidebar, #settings-sidebar) .side-caption { background: transparent !important; }
+html[data-theme="white"] #window #direct-chat.chat-body { background: var(--pl-app) !important; }
+html[data-theme="white"] #window :is(#chat-history-search, .search-field, #view-tools .tools-filter input) { background: #fff !important; }
+html[data-theme="white"] #window #chat-history-list::-webkit-scrollbar-thumb,
+html[data-theme="white"] #window .chat-history-list::-webkit-scrollbar-thumb { background: #d6d3ca !important; }
+
+/* ---------- Collapsed sidebar: the rail shows icons only, so Recents is hidden. ---------- */
+#window.side-collapsed #sidebar #recent-block { display: none !important; }
+
+/* ---------- No focus rings, app wide (user rule). ----------
+   :not(#_) only raises specificity so these win over older ring rules.
+   High contrast mode (data-contrast="strong") keeps its rings for accessibility. */
+/* focus ring removed */
+/* focus ring removed */
+/* focus ring removed */
+/* focus ring removed */
+
+/* ---------- Split view menu ---------- */
+#window .split-menu { width: 340px; max-height: min(560px, calc(100vh - 80px)); overflow: auto; z-index: 900; padding: 6px; }
+#window .split-menu-head { display: grid; gap: 3px; padding: 8px 10px 10px; }
+#window .split-menu-head strong { font-size: 13.5px; font-weight: 600; color: var(--text); }
+#window .split-menu-head small { font-size: 12px; line-height: 1.45; color: var(--text-3); }
+#window .split-menu .split-row { height: auto !important; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px !important; padding: 6px 10px !important; border-radius: 8px !important; font-size: 13px !important; text-align: left; }
+#window .split-menu .split-row:hover, #window .split-menu .split-row:focus-visible { background: color-mix(in srgb, var(--text) 6%, transparent); }
+#window .split-menu .split-row[aria-disabled="true"] { opacity: .55; cursor: default; }
+#window .split-row-mark { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); }
+#window .split-row-mark .ic { width: 15px; height: 15px; }
+#window .split-row-mark .provider-badge, #window .split-row-mark .prov-ic { width: 16px; height: 16px; }
+#window .split-row-text { display: grid; gap: 1px; flex: 1; min-width: 0; }
+#window .split-row-text strong { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#window .split-row-text small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#window .split-open-row { display: flex; align-items: center; gap: 2px; }
+#window .split-open-row .split-row { flex: 1; min-width: 0; }
+#window .split-open-close { flex: none; }
+#window .split-search { display: flex; align-items: center; gap: 8px; margin: 2px 4px 6px; padding: 0 10px; height: 34px; border-radius: 8px; border: 1px solid var(--stroke); background: color-mix(in srgb, var(--text) 3%, transparent); color: var(--text-3); }
+#window .split-search .ic { width: 14px; height: 14px; flex: none; }
+#window .split-search input { flex: 1; min-width: 0; height: 100%; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--text); font: inherit; font-size: 13px; padding: 0; }
+/* focus ring removed */
+#window .split-chats { display: grid; gap: 1px; }
+#window .split-menu-empty { margin: 0; padding: 10px; font-size: 12px; color: var(--text-3); }
+#window .split-menu .popmenu-caption { padding: 8px 10px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+#window .split-menu-hint { margin: 0; padding: 6px 10px 6px; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+#window .tb-split-btn.has-panes { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+
+/* Open toolbar toggles (browser, split view) use a neutral fill, never accent. */
+html:not(#_) #window :is(.tb-browser-btn.is-open, .tb-split-btn.has-panes) { background: color-mix(in srgb, var(--text) 9%, transparent) !important; border-color: transparent !important; color: var(--text) !important; }
+html:not(#_) #window :is(.tb-browser-btn.is-open, .tb-split-btn.has-panes) :is(span, .ic, svg, use) { color: var(--text) !important; stroke: currentColor !important; }
+
+/* ===== One theme system for every surface (round 2) =====
+   Older rules hard-code cool or green-tinted surfaces for the titlebar, menus,
+   the command palette, dialogs and the composer; point the shared tokens and
+   those surfaces at the per-theme --pl-* palette. :not(#_) only lifts
+   specificity above the older rules. */
+html:root, html:root #window {
+  --pl-pop: #262624; --pl-pop-border: rgba(255,255,255,.1); --pl-pop-hover: rgba(255,255,255,.06);
+  --pl-pop-shadow: 0 12px 32px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.24);
+  --bg: var(--pl-app); --composer-popout-surface: var(--pl-pop); --pane-toggle-tip-bg: var(--pl-pop);
+}
+html[data-theme="pitch-black"]:root, html[data-theme="pitch-black"]:root #window {
+  --pl-pop: #111111; --pl-pop-border: rgba(255,255,255,.12); --pl-pop-hover: rgba(255,255,255,.07);
+}
+html[data-theme="white"]:root, html[data-theme="white"]:root #window {
+  --pl-pop: #ffffff; --pl-pop-border: #e3e1da; --pl-pop-hover: #f3f2ed;
+  --pl-pop-shadow: 0 12px 32px rgba(31,30,28,.12), 0 2px 6px rgba(31,30,28,.06);
+}
+/* Strong contrast also moves the primary text, in every theme. */
+html[data-theme="white"][data-contrast="strong"]:root, html[data-theme="white"][data-contrast="strong"]:root #window { --text: #000000; --user-bubble-text: #000000; }
+html[data-contrast="strong"]:not([data-theme="white"]):root, html[data-contrast="strong"]:not([data-theme="white"]):root #window { --text: #ffffff; }
+
+html:root:not(#_) :is(.popmenu, .side-pop, .usage-pop, .account-menu, #chat-plus-menu, .chat-slash-menu, .constellation-tip, #app-tooltip, .fork-card, .cmdk-inner, dialog.dialog, .dialog) {
+  background: var(--pl-pop) !important; background-image: none !important;
+  border: 1px solid var(--pl-pop-border) !important; box-shadow: var(--pl-pop-shadow) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+html:root:not(#_) #cmdk.dialog { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html:root:not(#_) :is(.popmenu-item, .cmdk-item, .split-row):is(:hover, .active) { background: var(--pl-pop-hover) !important; color: var(--text) !important; }
+html:root:not(#_) .cmdk-item.active .ic, html:root:not(#_) .popmenu-item:hover .ic { color: var(--text-2) !important; }
+html:root:not(#_) .cmdk-item small { color: var(--text-3) !important; }
+html:root:not(#_) .popmenu-sep { background: var(--pl-pop-border) !important; }
+html:root:not(#_) .toasts .toast { background: var(--pl-pop) !important; border-color: var(--pl-pop-border) !important; color: var(--text) !important; }
+html:root:not(#_) #window #titlebar { background: var(--pl-side) !important; background-image: none !important; border-bottom: 1px solid var(--pl-border) !important; }
+html:root:not(#_) #window .statusbar { background: var(--pl-app) !important; border-top: 1px solid var(--pl-border) !important; }
+html:root:not(#_) #window :is(#view-chat #chat-form .compose-card, #session-composer .compose-card) {
+  background: var(--pl-composer) !important; border-color: var(--pl-border) !important;
+  box-shadow: none !important; backdrop-filter: none !important;
+}
+html[data-theme="white"]:root:not(#_) #window :is(#view-chat #chat-form .compose-card, #session-composer .compose-card) { box-shadow: var(--pl-shadow) !important; }
+html:root:not(#_) #window .voice-orb-core { background: var(--pl-app) !important; }
+/* Light usage popover: its text was hard-coded for a dark surface. */
+html[data-theme="white"]:root:not(#_) #window .usage-pop :is(strong, b) { color: var(--text) !important; }
+html[data-theme="white"]:root:not(#_) #window .usage-pop :is(small, span:not(.usage-pop-state), button) { color: var(--text-2) !important; }
+html[data-theme="white"]:root:not(#_) #window .usage-pop :is(.usage-context, .usage-quick div, .usage-grid div, .usage-limit) { background: #f6f5f1 !important; border-color: var(--pl-pop-border) !important; }
+html[data-theme="white"]:root:not(#_) #window .usage-pop .usage-limit-bar { background: #e9e7e0 !important; }
+html[data-theme="white"]:root:not(#_) #window .usage-pop #usage-new-chat { background: #fff !important; border-color: var(--pl-pop-border) !important; color: var(--text) !important; }
+html[data-theme="white"]:root:not(#_) #window :is(.pill-count, .chip) { color: var(--text-2) !important; }
+
+/* ===== Speed: no live blur, no animated grid columns =====
+   The window is opaque, so a 40px backdrop blur on the whole window (and on the
+   composer and menus) only cost a full-screen blur on every repaint. The
+   sidebar collapse animated grid-template-columns, which re-lays out the whole
+   app (8k+ nodes) on every frame; it now snaps. */
+html:not(#_) body *:not(dialog) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html:not(#_) #window :is(.app-body, .sidebar, #sidebar, .side-scroll, .side-top, .side-foot) { transition: none !important; }
+
+/* ===== Compact density for newer controls ===== */
+/* Split view menu */
+html:not(#_) #window .split-menu { width: 300px; padding: 5px; border-radius: 10px !important; }
+html:not(#_) #window .split-menu-head { padding: 6px 8px 6px; gap: 2px; }
+html:not(#_) #window .split-menu-head strong { font-size: 12px; }
+html:not(#_) #window .split-menu-head small { font-size: 11px; line-height: 1.4; }
+html:not(#_) #window .split-menu .split-row { min-height: 32px !important; padding: 4px 8px !important; gap: 8px; border-radius: 6px !important; font-size: 12px !important; }
+html:not(#_) #window .split-row-mark { width: 22px; height: 22px; border-radius: 6px; background: transparent; }
+html:not(#_) #window .split-row-mark .ic { width: 14px; height: 14px; }
+html:not(#_) #window .split-row-text strong { font-size: 12px; }
+html:not(#_) #window .split-row-text small { font-size: 10.5px; }
+html:not(#_) #window .split-search { height: 28px; margin: 2px 2px 4px; padding: 0 8px; border-radius: 6px; border-color: var(--pl-border); background: transparent; }
+html:not(#_) #window .split-search input { font-size: 12px !important; }
+html:not(#_) #window .split-menu .popmenu-caption { padding: 6px 8px 3px; font-size: 10px; }
+html:not(#_) #window .split-menu-hint { padding: 4px 8px; font-size: 10.5px; }
+/* Command palette */
+html:not(#_) .cmdk-inner { border-radius: 12px !important; }
+html:not(#_) .cmdk-item { padding: 6px 9px !important; font-size: 12px !important; }
+html:not(#_) .cmdk-item strong, html:not(#_) .cmdk-item b { font-weight: 500 !important; }
+/* Agent runs list: one dense row per run, like the chat list. */
+html:not(#_) #window :is(#run-list, #run-history-list) > .run-console > summary,
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary { min-height: 40px !important; padding: 7px 12px !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary-copy strong { font-size: 12.5px !important; font-weight: 500 !important; line-height: 1.3 !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary-copy small { font-size: 11px !important; color: var(--text-3) !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-state { height: 18px; padding: 0 7px !important; font-size: 10.5px !important; line-height: 18px !important; border-radius: 999px !important; }
+html:not(#_) #window #view-runs .runs-section .section-head p, html:not(#_) #window #view-runs .runs-section > header p { font-size: 11.5px; }
+/* While known runs load, hold their space so nothing below jumps. */
+#window #run-list.is-pending:empty { min-height: calc(var(--runs-pending-rows, 1) * 41px); border: 1px solid var(--pl-border); border-radius: 12px; }
+/* Chat text: compact like the rest of the app, still roomy. */
+#window .chat-msg.agent .message-prose,
+#window .chat-msg.agent .message-prose :is(p, li),
+#window .chat-msg.me .chat-bubble { font-size: calc(14px * var(--font-scale, 1)) !important; }
+/* Fixed run-row rhythm (8 + 16 + 2 + 15 + 8 + 1px rule = 50px) so the
+   loading placeholder matches the real list exactly. */
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary { min-height: 0 !important; height: 49px !important; padding: 0 12px !important; box-sizing: border-box !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary-copy { min-width: 0; gap: 2px !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary-copy :is(strong, small) { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary-copy strong { line-height: 16px !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-summary-copy small { line-height: 15px !important; }
+#window #run-list.is-pending:empty { min-height: calc(var(--runs-pending-rows, 1) * 50px); }
+/* "Show more" gets its own line: the clipped text fades out above it and the
+   button sits on a clear strip of bubble colour, aligned with the text. */
+html:not(#_) #window #view-chat .chat-msg.me .chat-bubble.is-collapsed { padding-bottom: 36px !important; }
+html:not(#_) #window #view-chat .chat-msg.me .chat-bubble.is-collapsed::after { height: 64px !important; background: linear-gradient(to bottom, transparent 0, var(--user-bubble-bg) 50%) !important; }
+html:not(#_) #window #view-chat .chat-msg.me .chat-bubble.is-collapsed .chat-message-disclosure { left: 15px !important; bottom: 9px !important; font-size: 12px; color: var(--text-2) !important; }
+html:not(#_) #window #view-chat .chat-bubble:not(.is-collapsed) .chat-message-disclosure { margin-top: 10px !important; color: var(--text-2) !important; }
+/* Provider marks keep their brand colour inside menus (the generic menu-icon
+   colour was greying them out). */
+html:root:not(#_) :is(.popmenu, .cmdk-inner) .provider-badge :is(.ic, .prov-ic, svg) { color: inherit !important; }
+html:not(#_) #window .split-row-text strong { line-height: 16px; }
+html:not(#_) #window .split-row-text small { line-height: 14px; }
+/* Last green leftovers in Silver: the chat list's custom scroll thumb, the
+   strong-contrast active chip and inline code chips. */
+html:not(#_) #window .chat-history-scroll-thumb { background: color-mix(in srgb, var(--text) 22%, transparent) !important; }
+html:not(#_) #window .chat-history-scrollbar:hover .chat-history-scroll-thumb { background: color-mix(in srgb, var(--text) 35%, transparent) !important; }
+html[data-theme="white"][data-contrast="strong"]:not(#_) #window :is(.seg-btn, .mini-chip):is(.active, [aria-pressed="true"]),
+html[data-theme="white"][data-contrast="strong"]:not(#_) #window .zoom-presets .mini-chip.active { background: #1f1e1c !important; color: #fff !important; box-shadow: none !important; }
+html[data-theme="white"]:not(#_) #window :is(.message-prose, .run-answer) :not(pre) > code { background: #efede7 !important; color: #2d2b27 !important; border-color: #e3e1da !important; }
+
+/* Context popover: open only while JS says so (hovered or pinned). The old
+   CSS :hover/:focus-within rules kept it up while the pointer crossed the
+   status bar, and kept it open after a click until focus moved elsewhere. */
+html:not(#_) #window .sb-usage:not(.hovered):not(.pinned) .usage-pop { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+
+/* ===== Round 5: Silver matches the dark themes =====
+   Silver's accent was green, so every active chip, link, icon, status and
+   focus mark turned green. The dark themes use a neutral accent; so does
+   Silver now. Status colours (Completed, Failed) keep their meaning. */
+html[data-theme="white"]:root, html[data-theme="white"]:root #window,
+html[data-theme="white"][data-contrast="strong"]:root, html[data-theme="white"][data-contrast="strong"]:root #window {
+  --accent: #1f1e1c; --accent-2: #000000; --accent-rgb: 31,30,28; --accent-soft: #3a3936; --accent-ink: #ffffff;
+  --silver-hover: #eeece6; --silver-selected: #e7e5de;
+}
+/* Strong contrast: all text clearly darker, not just borders. */
+html[data-theme="white"][data-contrast="strong"]:root, html[data-theme="white"][data-contrast="strong"]:root #window {
+  --text: #000000; --text-2: #24231f; --text-3: #3b3935;
+}
+html[data-theme="white"][data-contrast="strong"]:not(#_) #window :is(p, small, li, dd, td, time, label, .hint, .sub, .caption, .tool-desc, .row-label small, .side-caption, .chat-history-group-label, .run-summary-copy small, .cmdk-item small),
+html[data-theme="white"][data-contrast="strong"]:not(#_) :is(dialog, .popmenu, .usage-pop) :is(p, small, label, .hint) { color: var(--text-2) !important; }
+html[data-theme="white"][data-contrast="strong"]:not(#_) #window :is(h1, h2, h3, strong, b, .nav-item, .chat-history-item, .message-prose, .message-prose *) { color: var(--text) !important; }
+/* Left-over green in Silver. */
+html[data-theme="white"]:not(#_) #window :is(.tb-word-link, #tb-status, #tb-status-text, .win-btn, .guide-provider-status, .session-list-tab-btn, .session-list-tab-btn .ic) { color: var(--text-2) !important; border-color: var(--pl-border) !important; }
+html[data-theme="white"]:not(#_) #window #guide-chip { background: #efede7 !important; border-color: var(--pl-border) !important; color: var(--text-2) !important; }
+html[data-theme="white"]:not(#_) #window #guide-chip i { background: #16a34a !important; }
+html[data-theme="white"]:not(#_) #window .settings-layout :is(#settings-sidebar, .settings-nav, aside) { background: var(--pl-side) !important; border-color: var(--pl-border) !important; }
+html[data-theme="white"]:not(#_) #window #settings-sidebar .nav-item .ic { color: var(--text-3) !important; }
+html[data-theme="white"]:not(#_) #window #settings-sidebar .nav-item.active { background: #e7e5de !important; color: var(--text) !important; }
+
+/* One icon colour, no icon boxes: icons sit bare beside their text. */
+html:not(#_) #window :is(.icon-tile, .usage-pop-logo, .split-row-mark, .cap-ic, .tool-ic) { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html:not(#_) #window .icon-tile, html:not(#_) #window .icon-tile .ic { color: var(--text-2) !important; }
+html:not(#_) #window .voice-orb-core { box-shadow: none !important; }
+
+/* Model menu: the chosen model is a neutral fill, not green. */
+html:not(#_) #chat-model-menu button[aria-checked="true"]:not(.effort-chip),
+html:not(#_) #chat-model-menu [role="option"][aria-selected="true"] { background: var(--pl-pop-hover) !important; color: var(--text) !important; border-color: transparent !important; box-shadow: none !important; }
+html:not(#_) #chat-model-menu { background: var(--pl-pop) !important; border-color: var(--pl-pop-border) !important; box-shadow: var(--pl-pop-shadow) !important; }
+
+/* ===== No highlight rings anywhere =====
+   Focus and selection show as a fill or a slightly stronger border, never a
+   ring or glow, in every theme and contrast. */
+/* focus ring removed */
+/* focus ring removed */
+/* focus ring removed */
+/* focus ring removed */
+html:not(#_):not(#__) :is(.seg-btn, .mini-chip, .effort-chip):is(.active, [aria-pressed="true"], [aria-checked="true"]) { box-shadow: none !important; border-color: transparent !important; background: color-mix(in srgb, var(--text) 14%, transparent) !important; color: var(--text) !important; }
+html[data-theme="white"]:not(#_):not(#__) #window :is(.seg-btn, .mini-chip):is(.active, [aria-pressed="true"]) { background: #fff !important; box-shadow: 0 1px 2px rgba(31,30,28,.1) !important; }
+html[data-theme="white"][data-contrast="strong"]:not(#_):not(#__) #window :is(.seg-btn, .mini-chip):is(.active, [aria-pressed="true"]) { background: #1f1e1c !important; color: #fff !important; }
+html:not(#_) .effort-chip { border-color: var(--pl-border) !important; }
+
+/* ===== Expanded run: a distinct, recessed panel ===== */
+html:root, html:root #window { --pl-recess: rgba(0,0,0,.2); }
+html[data-theme="pitch-black"]:root, html[data-theme="pitch-black"]:root #window { --pl-recess: #080808; }
+html[data-theme="white"]:root, html[data-theme="white"]:root #window { --pl-recess: #f7f6f2; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-console[open] > .run-summary { background: var(--pl-card-hover) !important; border-bottom: 1px solid var(--pl-border) !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .run-console[open] > .console-body { background: var(--pl-recess) !important; padding: 14px 16px 14px 16px !important; display: grid; gap: 10px; justify-items: start; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body > :is(p, .run-answer, details) { justify-self: stretch; margin: 0 !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body .run-description { font-size: 12px; color: var(--text-3) !important; max-width: 72ch; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body .run-answer { padding: 10px 12px; border: 1px solid var(--pl-border); border-radius: 8px; background: var(--pl-card); font-size: 13px; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body .run-info > summary { font-size: 12px; color: var(--text-2); cursor: pointer; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body > .btn { display: inline-flex; margin: 0 6px 0 0 !important; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body:has(> .btn) { grid-template-columns: repeat(3, auto) 1fr; }
+html:not(#_) #window :is(#run-list, #run-history-list) .console-body > :not(.btn) { grid-column: 1 / -1; }
+html[data-theme="white"]:not(#_):not(#__) #window .settings-layout .nav-item :is(.ic, svg, use) { color: var(--text-3) !important; }
+html[data-theme="white"]:not(#_):not(#__) #window .settings-layout .nav-item.active :is(.ic, svg, use) { color: var(--text) !important; }
+
+/* ===== Density pass: chat list, chat header, composer, transcript ===== */
+html:not(#_) #window #chat-history-pane .pane-tools { padding: 6px 8px 2px !important; gap: 6px !important; }
+html:not(#_) #window #chat-history-pane .pane-tools .search { height: 26px !important; min-height: 26px !important; }
+html:not(#_) #window #chat-history-pane .pane-tools .search input { height: 24px !important; }
+html:not(#_) #window #chat-history-pane .pane-tools .pane-toggle-btn { width: 26px !important; height: 26px !important; }
+html:not(#_) #window #chat-history-pane .chat-history-actions { padding: 2px 8px 2px !important; }
+html:not(#_) #window #chat-history-pane .chat-history-actions .seg { height: 24px !important; padding: 2px !important; }
+html:not(#_) #window #chat-history-pane .chat-history-actions .seg-btn { height: 20px !important; }
+html:not(#_) #window #chat-history-pane .chat-history-list { padding: 4px 6px !important; }
+html:not(#_) #window #chat-history-pane .pane-foot { padding: 5px 12px !important; }
+html:not(#_) #window #view-chat .chat-bar-head { padding: 4px 12px !important; min-height: 32px !important; }
+html:not(#_) #window #chat-form { padding: 4px 14px 6px !important; gap: 4px !important; }
+html:not(#_) #window #chat-form .compose-card { padding: 6px 8px !important; }
+html:not(#_) #window #chat-form .compose-foot { min-height: 26px !important; }
+html:not(#_) #window #chat-form .compose-foot :is(.icon-btn, .btn, button) { height: 26px; min-height: 26px; }
+html:not(#_) #window #chat-form .compose-foot .compose-plus-wrap { height: 26px; width: 26px; }
+html:not(#_) #window #chat-form .compose-meta { min-height: 22px !important; }
+html:not(#_) #window #chat-form .compose-meta :is(.cselect-btn, .account-chip, button) { height: 22px !important; min-height: 22px !important; }
+html:not(#_) #window .chat-messages { padding: 10px 14px !important; }
+html:not(#_) #window .chat-msg + .chat-msg { margin-top: 0 !important; }
+html:not(#_) #window #chat-transcript .chat-inner { gap: 14px !important; }
+html:not(#_) #window #chat-transcript .chat-msg.agent .chat-meta { height: 20px !important; min-height: 20px !important; }
+
+/* ===== Density pass: page headers, Sessions, Agent runs, cards ===== */
+html:not(#_) #window .view .page-inner { padding: 12px 24px 20px !important; gap: 10px !important; }
+html:not(#_) #window .view .page-inner > :is(.page-head, .run-header, .bar-head.inline) { padding-bottom: 10px !important; margin-bottom: 0 !important; }
+html:not(#_) #window .view :is(.page-head, .bar-head, .run-header) h1 { font-size: 18px !important; }
+html:not(#_) #window #view-sessions .sessions-heading { padding: 8px 20px !important; }
+html:not(#_) #window #view-sessions .sessions-workspace { gap: 8px !important; padding-bottom: 12px !important; }
+html:not(#_) #window #view-sessions .sessions-toolbar { padding: 6px 10px !important; gap: 8px !important; }
+html:not(#_) #window #view-sessions .session-monitor-section { margin-bottom: 12px !important; }
+html:not(#_) #window #view-sessions .session-monitor-section > h3 { margin: 4px 2px 6px !important; }
+html:not(#_) #window #view-sessions .session-monitor-grid { gap: 4px !important; }
+html:not(#_) #window #view-sessions #session-list .sess-row { min-height: 38px !important; padding-block: 4px !important; }
+html:not(#_) #window #view-runs .launch-options { margin: 6px 0 14px !important; }
+html:not(#_) #window #view-runs .runs-section { margin-bottom: 6px !important; }
+html:not(#_) #window #view-runs .runs-section-head { margin-bottom: 8px !important; }
+html:not(#_) #window #view-runs #run-list { margin-top: 8px !important; }
+html:not(#_) #window #view-runs .scheduled-runs { padding-top: 14px !important; margin: 0 !important; }
+html:not(#_) #window .tool-grid .tool-card { padding: 10px 12px !important; }
+html:not(#_) #window #view-tools .sources-strip { padding: 8px 12px !important; }
+html:not(#_) #window #view-agents :is(.home-connectivity, .harness-paths) { padding: 14px 16px !important; }
+html:not(#_) #window .settings-overview .list-card { padding: 14px 16px !important; }
+html:not(#_) #window #view-sessions .sessions-workspace { padding-inline: 20px !important; }
+html:not(#_) #window #view-sessions .session-agents-toggle { padding: 0 12px 4px 44px !important; font-size: 11.5px !important; line-height: 16px !important; }
+
+/* ===== Splash uses the theme's own surface and text colours ===== */
+html:not(#_) .splash { background: var(--pl-app, #1f1f1e) !important; background-image: none !important; color: var(--text) !important; }
+html[data-theme="pitch-black"]:not(#_) .splash { background: #000 !important; }
+html[data-theme="white"]:not(#_) .splash { background: var(--pl-app, #faf9f6) !important; }
+html:not(#_) .splash .splash-word, html:not(#_) .splash .splash-word span { color: var(--text) !important; }
+html:not(#_) .splash :is(.splash-tag, .splash-status, .splash-foot) { color: var(--text-3) !important; }
+html:not(#_) .splash .splash-track { background: var(--pl-border, rgba(255,255,255,.08)) !important; }
+html:not(#_) .splash .splash-track i { background: linear-gradient(90deg, transparent, var(--text-2), transparent) !important; }
+html:not(#_) .splash .splash-logo img { filter: none !important; }
+
+/* ===== Title-bar brand is the workspace button; compact sidebar ===== */
+html:not(#_) #titlebar .tb-workspace { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 4px; margin-left: 2px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; min-width: 0; -webkit-app-region: no-drag; }
+html:not(#_) #titlebar .tb-workspace:hover, html:not(#_) #titlebar .tb-workspace[aria-expanded="true"] { background: var(--pl-card-hover, rgba(255,255,255,.06)); }
+html:not(#_) #titlebar .tb-workspace .tb-ws-sub { display: none; }
+html:not(#_) #titlebar .tb-workspace .tb-ws-chev { width: 10px; height: 10px; color: var(--text-3); transform: rotate(90deg); flex: none; }
+html:not(#_) #window #sidebar .side-scroll { padding: 6px 6px 8px !important; }
+html:not(#_) #window #sidebar .side-scroll > .side-caption { display: none !important; }
+html:not(#_) #window #sidebar .side-scroll > nav.nav ~ nav.nav { margin-top: 10px !important; padding-top: 10px !important; border-top: 1px solid var(--pl-border) !important; }
+html:not(#_) #window #sidebar .nav-item { height: 28px !important; min-height: 28px !important; }
+html:not(#_) #window #sidebar #recent-block { margin-top: 10px !important; padding-top: 6px !important; }
+html:not(#_) #window #sidebar .side-foot { padding: 4px 6px 6px !important; }
+html:not(#_) #window #sidebar .side-foot .profile-chip { min-height: 36px !important; padding: 4px 6px !important; }
+html:not(#_) #workspace-menu .popmenu-head .ws-avatar { display: none !important; }
+html:not(#_) #window #sidebar #recent-block { border-top: 1px solid var(--pl-border) !important; }
+html:not(#_) #window #sidebar #recent-block > .recent-caption { margin: 0 0 2px !important; padding: 6px 10px 4px !important; height: auto !important; }
+
+/* ===== Collapsed = hidden sidebar that peeks on hover from the left edge ===== */
+html:not(#_) #window.side-hidden > .app-body { grid-template-columns: minmax(0, 1fr) !important; }
+html:not(#_) #window.side-hidden.browser-open:has(#view-chat:not([hidden])) > .app-body {
+  grid-template-columns: minmax(440px, 1fr) clamp(280px, var(--browser-w, 440px), calc((100vw / var(--ui-zoom, 1)) - 440px)) !important;
+}
+html:not(#_) #window.side-hidden .sidebar-edge { display: block !important; position: absolute !important; left: 0; top: 0; bottom: 0; width: 8px; z-index: 110; background: transparent !important; cursor: default; }
+html:not(#_) #window.side-hidden .sidebar-edge .se-grip { display: none !important; }
+html:not(#_) #window.side-hidden .sidebar {
+  position: absolute !important; inset: 0 auto 0 0 !important; z-index: 120 !important;
+  width: var(--side-w, 232px) !important; max-width: 84vw !important;
+  background: var(--pl-side) !important; border-right: 1px solid var(--pl-border) !important;
+  transform: translateX(-101%) !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important;
+  box-shadow: none !important; transition: none !important;
+}
+html:not(#_) #window.side-hidden.side-hover-open .sidebar {
+  transform: none !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important;
+  box-shadow: var(--pl-pop-shadow, 0 12px 32px rgba(0,0,0,.35)) !important;
+}
+
+/* ===== Docked chat (split view): the main chat's header, composer, transcript and meter in a pane (chat-pane.js) ===== */
+html:not(#_) #window .dock-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+html:not(#_) #window .dock-chat-head { flex: none; }
+html:not(#_) #window .dock-chat-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 12px 8px !important; }
+html:not(#_) #window .dock-chat-transcript { display: flex; flex-direction: column; min-height: 100%; zoom: var(--page-zoom, 1); }
+html:not(#_) #window .dock-chat-transcript > .side-chat-note { margin: auto; }
+html:not(#_) #window .dock-chat-working:not([hidden]) { margin: 0 14px 6px !important; }
+html:not(#_) #window .dock-composer-slot { flex: none; padding: 0 10px 8px; }
+html:not(#_) #window .dock-composer-slot > .dock-compose { position: relative !important; width: 100% !important; max-width: none !important; margin: 0 !important; inset: auto !important; }
+/* The ring is the meter's button; its popover is the status bar's. */
+html:not(#_) #window .dock-usage { position: relative; display: inline-flex; align-items: center; height: auto; padding: 0; margin: 0; background: none; border: 0; }
+html:not(#_) #window .dock-usage > .context-indicator { font: inherit; background: none; border: 0; padding: 0 4px; cursor: pointer; color: inherit; }
+html:not(#_) #window .dock-chat-commands { display: flex; align-items: center; gap: 2px; }
+/* Model menu rows: a neutral fill for the chosen and hovered row, in every chat. */
+html:not(#_) #chat-model-menu button[data-pick]:is(:hover, :focus-visible, [aria-pressed="true"]):not(:disabled) { background: var(--pl-pop-hover) !important; color: var(--text) !important; box-shadow: none !important; outline: none !important; }
+/* Agent runs, while known runs load: the stats strip keeps its place unseen. */
+#window #run-stats.is-pending { visibility: hidden; }

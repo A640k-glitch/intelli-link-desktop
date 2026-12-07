@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Intelli-Link",
+  "version": "1.0.0",
+  "identifier": "com.intellilink.desktop",
+  "build": {
+    "frontendDist": "../src",
+    "beforeBuildCommand": "node tools/stage-node.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Intelli-Link",
+        "width": 1360,
+        "height": 880,
+        "minWidth": 560,
+        "minHeight": 460,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": false,
+        "dragDropEnabled": false,
+        "transparent": false,
+        "backgroundColor": "#000000",
+        "shadow": true,
+        "maximizable": true,
+        "minimizable": true,
+        "closable": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "frame-src": "blob: https: http://localhost:* http://127.0.0.1:*",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'none'",
+        "frame-ancestors": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "msi"
+    ],
+    "publisher": "Akinwole Abraham",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../.agents/skills/": "runtime/matt-skills/",
+      "target/bundled-node/": "runtime/node/",
+      "../node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/": "runtime/codex/"
+    },
+    "windows": {
+      "wix": {
+        "bannerPath": "installer/banner.bmp",
+        "dialogImagePath": "installer/dialog.bmp"
+      }
+    }
+  }
+}

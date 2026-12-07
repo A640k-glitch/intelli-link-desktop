@@ -1,0 +1,16 @@
+{
+  "name": "intelli-link-companion",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Loopback-only bridge between Intelli-Link and the local Codex app-server.",
+  "main": "companion.mjs",
+  "scripts": {
+    "start": "node companion.mjs",
+    "check": "node --check companion.mjs",
+    "voice:setup": "setup-voice.cmd"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
