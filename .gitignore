@@ -21,6 +21,7 @@ companion/.venv/
 /src/summary
 /checks/.tmp-*
 /checks/perf-results/
+/checks/layout-results/
 /tools/opencode-evidence
 /investigation.cany/
 /craft.json

@@ -10,12 +10,16 @@
     "build": "tauri build",
     "preview": "node tools/serve.mjs",
     "test": "node --test companion/ src/",
-    "perf:baseline": "node tools/perf-baseline.mjs"
+    "perf:baseline": "node tools/perf-baseline.mjs",
+    "layout:check": "node checks/layout-regression.mjs"
   },
   "devDependencies": {
     "@openai/codex": "0.171.0",
     "@tauri-apps/cli": "^2.0.0",
-    "playwright": "^1.65.1"
+    "jpeg-js": "^0.4.4",
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.65.1",
+    "pngjs": "^7.0.0"
   },
   "dependencies": {
     "dompurify": "^3.4.18",
