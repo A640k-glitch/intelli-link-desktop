@@ -107,18 +107,19 @@ async function readManifest(file) {
   }
 }
 
-const text_ = value => (typeof value === 'string' ? value : '');
+const asText = (value) => (typeof value === 'string' ? value : '');
 
 function plainManifest(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   return {
-    name: text_(parsed.name),
-    displayName: text_(parsed.displayName),
-    description: text_(parsed.description),
-    short_description: text_(parsed.short_description),
-    summary: text_(parsed.summary),
-    version: text_(parsed.version),
-    'disable-model-invocation': text_(parsed['disable-model-invocation']) || (parsed['disable-model-invocation'] === true ? 'true' : ''),
+    name: asText(parsed.name),
+    displayName: asText(parsed.displayName),
+    description: asText(parsed.description),
+    short_description: asText(parsed.short_description),
+    summary: asText(parsed.summary),
+    version: asText(parsed.version),
+    'disable-model-invocation':
+      asText(parsed['disable-model-invocation']) || (parsed['disable-model-invocation'] === true ? 'true' : ''),
     ...(typeof parsed.enabled === 'boolean' ? { enabled: parsed.enabled } : {}),
   };
 }
