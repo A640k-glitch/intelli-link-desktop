@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAccountRoutes } from './account-routes.mjs';
 
-function setup({ accounts = {}, busy = false, chat = null } = {}) {
+function setup({ accounts = {}, busy = false, chat = null, openCodeRunning = false, openCode = {} } = {}) {
   const log = [];
   const removed = new Set();
   const store = {
@@ -38,9 +38,14 @@ function setup({ accounts = {}, busy = false, chat = null } = {}) {
     codexSignOut: async () => log.push(['codexSignOut']),
     getChat: (id) => (chat && id === 't1' ? chat : null),
     setChatAccount: (_chat, id) => log.push(['chatAccount', id]),
+    claudeAuthStatus: async () => log.push(['claudeAuthStatus']),
+    refreshClaudeUsage: async () => log.push(['refreshUsage']),
+    openCodeAccounts: openCode,
+    opencodeServiceRunning: () => openCodeRunning,
+    currentClaudeUsage: (id) => ({ forAccount: id }),
   });
   const post = (path, body) => routes.handle('POST', path, JSON.stringify(body));
-  return { routes, post, log };
+  return { routes, post, log, store };
 }
 
 test('only POST account routes are handled', async () => {
@@ -111,4 +116,43 @@ test('an OpenAI key must look like one, waits for a running turn and is never ec
   assert.equal(JSON.stringify(result).includes(key), false);
   assert.equal(ok.log[0][0], 'add');
   assert.match(ok.log[0][3], /^[0-9a-f]{16}$/);
+});
+
+test('GET /accounts lists ours, adds the OpenCode ones while it runs, and reports the active Claude usage', async () => {
+  const claude = { id: 'c1', provider: 'claude', active: true };
+  const off = setup({ accounts: { c1: claude } });
+  off.store.list = async () => [claude];
+  off.store.palette = ['red'];
+  const offResult = await off.routes.handle('GET', '/accounts', '');
+  assert.deepEqual(offResult.data.accounts, [claude]);
+  assert.deepEqual(offResult.data.claudeLimits, { forAccount: 'c1' });
+  assert.equal(offResult.data.openCodeAvailable, false);
+
+  const on = setup({
+    openCodeRunning: true,
+    openCode: { list: async () => [{ id: 'opencode:local' }], limits: async () => ({ ok: 1 }) },
+  });
+  on.store.list = async () => [];
+  const onResult = await on.routes.handle('GET', '/accounts', '');
+  assert.deepEqual(onResult.data.accounts, [{ id: 'opencode:local' }]);
+  assert.deepEqual(onResult.data.openCodeLimits, { ok: 1 });
+  assert.equal(onResult.data.openCodeAvailable, true);
+});
+
+test('a failing OpenCode lookup shows no OpenCode accounts instead of failing the list', async () => {
+  const t = setup({
+    openCodeRunning: true,
+    openCode: {
+      list: async () => {
+        throw new Error('down');
+      },
+      limits: async () => {
+        throw new Error('down');
+      },
+    },
+  });
+  t.store.list = async () => [];
+  const result = await t.routes.handle('GET', '/accounts', '');
+  assert.deepEqual(result.data.accounts, []);
+  assert.equal(result.data.openCodeLimits, null);
 });

@@ -20,6 +20,7 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { createInstructionsRoutes } from './instructions-routes.mjs';
 import { createThreadRoutes } from './thread-routes.mjs';
 import { createLibraryRoutes } from './library-routes.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
@@ -4119,6 +4120,14 @@ const threadRoutes = createThreadRoutes(() => ({
   get stateStore() { return stateStore; },
 }));
 
+const instructionsRoutes = createInstructionsRoutes(() => ({
+  INSTRUCTIONS_FILE,
+  LIBRARY_DIR,
+  MAIN_BRAIN,
+  parseBody,
+  readAgentInstructions,
+}));
+
 const runsRoutes = createRunsRoutes(() => ({
   FULL_ACCESS_UNCONFIRMED,
   agentInstructionsFor,
@@ -4198,6 +4207,11 @@ const accountRoutes = createAccountRoutes({
   switchCodexAccount: id => switchCodexAccount(id),
   codexSignOut: async () => { await rpc('account/logout', {}, 20000).catch(() => null); accountCache = { at: 0, data: null }; },
   getChat: id => ownedChats.get(id),
+  claudeAuthStatus: () => claudeAuthStatus(),
+  refreshClaudeUsage: () => refreshClaudeUsage(),
+  openCodeAccounts,
+  opencodeServiceRunning: () => opencodeServiceRunning(),
+  currentClaudeUsage: accountId => currentClaudeUsage(claudeRateLimits, accountId),
   setChatAccount: (session, id) => { session.accountId = id; stateStore?.save(session, 'owned'); emitSelectedChat(session); },
 });
 
@@ -4262,20 +4276,6 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   const providerRoutesResult = await providerRoutes.handle(method, pathname, searchParams, bodyText);
   if (providerRoutesResult) return providerRoutesResult;
 
-  if (method === 'GET' && pathname === '/accounts') {
-    // OpenCode's own sign-ins and usage windows, when OpenCode is running; a slow or failing lookup shows none.
-    // Started first so it runs alongside the Claude lookups below.
-    const openCodePending = opencodeServiceRunning()
-      ? Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
-      : Promise.resolve([[], null]);
-    await claudeAuthStatus().catch(() => null);
-    // A slow usage lookup must not hold the account list; the next request shows it.
-    await Promise.race([refreshClaudeUsage(), new Promise(resolve => setTimeout(resolve, 800).unref())]);
-    const accounts = await accountStore.list();
-    const activeClaude = accounts.find(account => account.provider === 'claude' && account.active);
-    const [openCodeList, openCodeLimits] = await openCodePending;
-    return { status: 200, data: { accounts: [...accounts, ...openCodeList], palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id), openCodeLimits, openCodeAvailable: opencodeServiceRunning() } };
-  }
   const openCodeAccountResult = await openCodeAccountRoutes.handle(method, pathname, bodyText);
   if (openCodeAccountResult) return openCodeAccountResult;
   const accountResult = await accountRoutes.handle(method, pathname, bodyText);
@@ -4284,21 +4284,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   const claudeResult = await claudeRoutes.handle(method, pathname, searchParams, bodyText);
   if (claudeResult) return claudeResult;
 
-  if (pathname === '/agent-instructions' && method === 'GET') {
-    return { status: 200, data: { content: await readAgentInstructions(), defaults: MAIN_BRAIN } };
-  }
-
-  if (pathname === '/agent-instructions' && method === 'PUT') {
-    const input = parseBody(bodyText);
-    if (typeof input.content !== 'string' || Buffer.byteLength(input.content, 'utf8') > 50000) {
-      return { status: 400, data: { error: 'Instructions must be text under 50 KB.' } };
-    }
-    await mkdir(LIBRARY_DIR, { recursive: true });
-    const temp = INSTRUCTIONS_FILE + '.' + randomBytes(8).toString('hex') + '.tmp';
-    await writeFile(temp, input.content, 'utf8');
-    await rename(temp,INSTRUCTIONS_FILE);
-    return { status: 200, data: { saved: true } };
-  }
+  const instructionsRoutesResult = await instructionsRoutes.handle(method, pathname, bodyText);
+  if (instructionsRoutesResult) return instructionsRoutesResult;
 
   const workspaceRoutesResult = await workspaceRoutes.handle(method, pathname, bodyText);
   if (workspaceRoutesResult) return workspaceRoutesResult;

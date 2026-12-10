@@ -1,4 +1,4 @@
-// Routes that change accounts: /accounts/update, /remove, /activate and /openai-key. Kept apart from
+// Account routes: GET /accounts (the list) and /accounts/update, /remove, /activate and /openai-key. Kept apart from
 // handleRoute so they can be tested with a fake account store; everything they touch comes in through `deps`.
 // OpenCode accounts are handled before these (opencode-account-routes.mjs).
 
@@ -18,6 +18,11 @@ export function createAccountRoutes({
   codexSignOut,
   getChat,
   setChatAccount,
+  claudeAuthStatus,
+  refreshClaudeUsage,
+  openCodeAccounts,
+  opencodeServiceRunning,
+  currentClaudeUsage,
 }) {
   async function update(body) {
     const account = await accountStore.update(body.id, { label: body.label, color: body.color });
@@ -86,7 +91,32 @@ export function createAccountRoutes({
   };
 
   // Returns { status, data }, or null when the path is not one of these routes.
+  // The account list: ours, plus OpenCode's own sign-ins and usage windows while OpenCode is running (a slow or
+  // failing lookup shows none). Started first so it runs alongside the Claude lookups.
+  async function list() {
+    const openCodePending = opencodeServiceRunning()
+      ? Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
+      : Promise.resolve([[], null]);
+    await claudeAuthStatus().catch(() => null);
+    // A slow usage lookup must not hold the account list; the next request shows it.
+    await Promise.race([refreshClaudeUsage(), new Promise((resolve) => setTimeout(resolve, 800).unref())]);
+    const accounts = await accountStore.list();
+    const activeClaude = accounts.find((account) => account.provider === 'claude' && account.active);
+    const [openCodeList, openCodeLimits] = await openCodePending;
+    return {
+      status: 200,
+      data: {
+        accounts: [...accounts, ...openCodeList],
+        palette: accountStore.palette,
+        claudeLimits: currentClaudeUsage(activeClaude?.id),
+        openCodeLimits,
+        openCodeAvailable: opencodeServiceRunning(),
+      },
+    };
+  }
+
   async function handle(method, pathname, bodyText) {
+    if (method === 'GET' && pathname === '/accounts') return list();
     const route = method === 'POST' ? routes[pathname] : null;
     return route ? route(parseBody(bodyText)) : null;
   }
