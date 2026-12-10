@@ -30,7 +30,7 @@ async function startService() {
   const companionDir = fileURLToPath(new URL('../companion/', import.meta.url));
   const child = spawn(process.execPath,['companion.mjs'],{
     cwd: companionDir, stdio:'ignore', windowsHide:true,
-    env:{...process.env, INTELLI_LINK_PORT:String(companionPort), INTELLI_LINK_DEV_PAIRING:'1'},
+    env:{...process.env, INTELLI_LINK_PORT:String(companionPort), INTELLI_LINK_DEV_PAIRING:'1', INTELLI_LINK_PREVIEW_PORT:String(port)},
   });
   let failure;
   child.on('error', error => { failure = error; });

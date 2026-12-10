@@ -3716,7 +3716,12 @@ async function syncSkillsRoots(cwd = null) {
 /* ------------------------------------------------------------------ */
 
 const DEV_PAIRING = process.env.INTELLI_LINK_DEV_PAIRING === '1';
-const requestGate = createRequestGate({ token, port: PORT, devPairing: DEV_PAIRING });
+const requestGate = createRequestGate({
+  token,
+  port: PORT,
+  devPairing: DEV_PAIRING,
+  previewPort: Number(process.env.INTELLI_LINK_PREVIEW_PORT) || undefined,
+});
 
 // Request bodies are plain data. Keys that could reach Object.prototype when
 // merged with Object.assign or spread are dropped, and only objects are accepted.
