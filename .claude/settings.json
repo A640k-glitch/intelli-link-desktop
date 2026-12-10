@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node .claude/hooks/stop-check.mjs", "timeout": 180 }
+        ]
+      }
+    ]
+  }
+}

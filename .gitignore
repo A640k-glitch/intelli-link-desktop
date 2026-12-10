@@ -16,7 +16,11 @@ companion/.venv/
 /release/
 
 # Local agent and one-off check state
-.claude/
+# Claude Code: share settings, hooks and rules; keep personal state local
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
+!.claude/rules/
 /skills/
 /tools/voice-spike/.env
 /tools/voice-spike/token.json

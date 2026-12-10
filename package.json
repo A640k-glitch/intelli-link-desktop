@@ -11,10 +11,12 @@
     "preview": "node tools/serve.mjs",
     "voice:spike": "node tools/voice-spike/serve.mjs",
     "test": "node --test companion/ src/",
+    "lint": "biome check --changed --since=b57e52f --diagnostic-level=warn",
     "perf:baseline": "node tools/perf-baseline.mjs",
     "layout:check": "node checks/layout-regression.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@openai/codex": "0.171.0",
     "@tauri-apps/cli": "^2.0.0",
     "jpeg-js": "^0.4.4",
