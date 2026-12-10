@@ -4,6 +4,8 @@
 // them and polls for output while a command runs. Polls send the last version
 // seen and get only what changed, which mergeTerminalRead folds in.
 
+import { commandElapsed } from './elapsed.js';
+
 export const MAX_SHOWN_OUTPUT = 256 * 1024;
 // Output arrives through terminal.updated events; this is only a safety re-read.
 const SAFETY_READ_MS = 60_000;
@@ -45,7 +47,7 @@ export function folderLabel(cwd) {
   return parts.at(-1) || cwd;
 }
 
-const STATUS_TEXT = { done: '', failed: 'Failed', stopped: 'Stopped', running: 'Running' };
+const STATUS_TEXT = { done: '', failed: 'Failed', stopped: 'Stopped', running: '' };
 
 // host: the pane body. actions: the pane head's action row. deps.api is the
 // app's companion caller; deps.cwd() names the folder to start in.
@@ -113,7 +115,7 @@ export function createTerminalPane(host, actions, deps) {
       // Keep new commands compact, including while they run. The status spinner
       // stays in the header and the user can expand any command at any time.
       row.open = false;
-      row.innerHTML = `<summary class="term-line"><span class="term-entry-folder"></span><code class="term-command"></code><span class="term-state"></span></summary>
+      row.innerHTML = `<summary class="term-line"><span class="term-entry-folder"></span><code class="term-command"></code><span class="term-state"></span><span class="term-time"></span></summary>
         <div class="term-entry-body"><p class="term-cut" hidden>Earlier output was cut to keep the newest part.</p><pre class="term-output"></pre></div>`;
       map.set(entry.id, row);
       into.append(row);
@@ -124,6 +126,7 @@ export function createTerminalPane(host, actions, deps) {
     row.querySelector('.term-command').textContent = entry.command;
     const label = entry.status === 'failed' && Number.isInteger(entry.exitCode) ? `Exit code ${entry.exitCode}` : STATUS_TEXT[entry.status] || '';
     row.querySelector('.term-state').textContent = label;
+    row.querySelector('.term-time').textContent = commandElapsed(entry);
     row.querySelector('.term-cut').hidden = !entry.truncated;
     const pre = row.querySelector('.term-output');
     if (pre.textContent !== entry.output) pre.textContent = entry.output;
@@ -143,12 +146,21 @@ export function createTerminalPane(host, actions, deps) {
     group.querySelector('.term-agent-count').textContent = list.length ? String(list.length) : '';
   }
 
+  // A running command's time counts up once a second, so it is clear what is still going and what is done.
+  let clock = null;
+  function tickClock() {
+    for (const entry of entries) if (entry.status === 'running') rows.get(entry.id)?.querySelector('.term-time')?.replaceChildren(commandElapsed(entry));
+  }
+
   function render() {
     const stick = nearBottom();
     const ids = new Set(entries.map(entry => entry.id));
     for (const [id, row] of rows) if (!ids.has(id)) { row.remove(); rows.delete(id); }
     for (const entry of entries) drawEntry(entry);
     empty.hidden = entries.length > 0;
+    const anyRunning = entries.some(entry => entry.status === 'running');
+    if (anyRunning && !clock) clock = setInterval(tickClock, 1000);
+    else if (!anyRunning && clock) { clearInterval(clock); clock = null; }
     if (stick) scroller.scrollTop = scroller.scrollHeight;
   }
 
@@ -309,6 +321,7 @@ export function createTerminalPane(host, actions, deps) {
     dispose() {
       disposed = true;
       clearTimeout(timer);
+      if (clock) clearInterval(clock);
     },
   };
 }
