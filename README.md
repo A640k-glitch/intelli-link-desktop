@@ -1,94 +1,33 @@
 # Intelli-Link Desktop
 
-## GitHub checks and releases
+A Windows desktop workspace for running AI coding agents in one place. Chat with Claude, ChatGPT / Codex and OpenCode, watch background agent runs, manage tools and skills, schedule work and talk to your agents by voice. Everything runs locally and privately on your machine.
 
-Pushes and pull requests run the Windows checks in `.github/workflows/ci.yml`: dependency install, JavaScript tests and syntax, and strict Rust Clippy. This workflow does not create an installer.
+Built with a **Tauri** (Rust) shell, a vanilla JavaScript UI and a local Node **companion** service that talks to the agent runtimes.
 
-The release workflow in `.github/workflows/release.yml` starts only when someone runs it manually, supplies a new version tag, and confirms a new MSI build. It runs checks, builds an MSI, and creates a **draft** GitHub Release. Review, signing, and publication remain separate release decisions. The existing local 1.0.0 MSI is not regenerated or uploaded by setting up these workflows.
+## Run it
 
-Robust Windows desktop agent workspace. Built with **Tauri (Rust)** + your existing HTML/CSS/JS frontend. Small binary, low memory, WebView2-backed, fast startup.
-
-## What's included
-- **Splash screen** with your mascot logo (fades out on launch)
-- **Collapsible sidebar** — full labels expanded, icon-only rail when collapsed (Cursor-style)
-- **Capabilities / Tools & Skills panel** — shows active tools, plugins, and skills with status dots
-- **Robust connection** — auto-reconnect with exponential backoff, offline pills, reconnecting state
-- **Overview, Sessions, Chat, Feedback, Voice, Settings** views
-- **Windows `.msi` installer** output
-
-## File layout
-```
-intelli-link-desktop/
-├── src/
-│   ├── index.html        # App shell (splash + sidebar + panels)
-│   ├── style.css         # Dark theme — your exact colors + mascot
-│   ├── app.js            # Robust frontend logic (reconnect, polling, rendering)
-│   └── mascot.png        # <-- COPY YOUR LOGO HERE
-├── src-tauri/
-│   ├── Cargo.toml
-│   └── src/main.rs
-├── tauri.conf.json
-├── package.json
-└── README.md
-```
-
-## 1. Add your logo
-Copy your existing mascot into the frontend folder:
+Requires Node.js LTS, Rust and the Visual Studio C++ build tools.
 
 ```powershell
-copy "C:\Users\USER\Documents\Codex\2026-11-15\for-the-x20\work\factory-control\dist\mascot.png" src\mascot.png
-```
-
-## 2. Install prerequisites (Windows)
-
-```powershell
-# Node.js LTS
-winget install OpenJS.NodeJS.LTS
-
-# Rust
-winget install Rustlang.Rustup
-
-# C++ build tools (for Tauri native build)
-winget install Microsoft.VisualStudio.2022.BuildTools
-# In the installer, select: Desktop development with C++
-```
-
-Restart your terminal after installing Rust.
-
-## 3. Install & run
-
-```powershell
-cd intelli-link-desktop
 npm install
-npm run dev        # dev mode with hot reload
+npm run dev      # run the app in development
+npm test         # unit tests
+npm run lint     # Biome
 ```
 
-A window opens loading `src/index.html`. The app tries to connect to your companion at `http://127.0.0.1:4174`. Make sure your Python companion is running on 4174 first.
+`npm run build` produces the Windows `.msi` installer in `src-tauri/target/release/bundle/msi/`.
 
-## 4. Build the Windows installer
+## Layout
 
-```powershell
-npm run build
-```
+| Folder | What it holds |
+| --- | --- |
+| `src/` | The UI (static files served by Tauri) |
+| `companion/` | The local Node service: chat, accounts, runs, schedules, voice |
+| `src-tauri/` | The Rust shell, config and capabilities |
+| `checks/`, `tools/` | Regression checks and dev utilities |
+| `docs/` | Plans, progress log, audit, AI attribution |
 
-The `.msi` installer appears in:
+## Contributors
 
-```
-src-tauri/target/release/bundle/msi/
-```
-
-Distribute that `.msi` — no Node/Rust required on the target machine.
-
-## 5. Companion notes
-Your frontend talks to `http://127.0.0.1:4174` (the Python companion from your `factory-control` setup). The app shows:
-- **ONLINE** / **OFFLINE** pill in the header
-- **RECONNECTING…** with exponential backoff if the companion drops
-- Auto-reconnect toggle in Settings
-
-If your companion exposes a `/capabilities` endpoint, the Tools & Skills panel populates live. If not, it gracefully shows a placeholder set so the UI never breaks.
-
-## Colors & brand kept
-- Background: `#0b100f` (your dark)
-- Accent: `#c6f47c` / `#bce76b` (green)
-- Fonts: DM Sans + Manrope
-- Logo: `mascot.png` in sidebar + hero + splash + listening bubble
+- [A640k-glitch](https://github.com/A640k-glitch): owner and maintainer.
+- [Claude](https://claude.com/claude-code) (Anthropic): co-author of the refactoring, the OpenCode accounts and the recent UI work. Its commits carry a `Co-Authored-By: Claude` trailer; see [docs/AI-ATTRIBUTION.md](docs/AI-ATTRIBUTION.md).
