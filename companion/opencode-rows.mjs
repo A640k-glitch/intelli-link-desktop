@@ -7,6 +7,7 @@
 // just the newest rows (so the chat opens at once) and `completeRows` reads the older rest afterwards.
 
 export const PAGE_ROWS = 100;
+export const MAX_ROWS = 5000; // a session longer than this keeps only its newest rows
 export const REFRESH_ROWS = 30; // the newest rows are always read again: a running turn changes them
 export const FULL_REFRESH_MS = 5 * 60_000; // older rows are read again now and then, in case one changed
 const MAX_PAGES = 200;
@@ -22,7 +23,7 @@ function store(cache, sessionId, entry) {
 }
 
 // fetchPage({ limit, cursor }) -> { rows: newest first, next: cursor for older rows or null }
-async function readOlder(fetchPage, { cursor = '', limit, until }) {
+async function readOlder(fetchPage, { cursor = '', limit, until, maxRows = MAX_ROWS }) {
   const found = [];
   const seenIds = new Set();
   const seenCursors = new Set();
@@ -37,24 +38,31 @@ async function readOlder(fetchPage, { cursor = '', limit, until }) {
       found.push(row);
     }
     next = result.next || null;
-    if (!next || seenCursors.has(next)) return { found, next: null };
+    if (!next || seenCursors.has(next)) return { found, next: null, truncated: false };
+    if (found.length >= maxRows) return { found, next: null, truncated: true };
     seenCursors.add(next);
     if (until?.(found)) return { found, next };
   }
-  return { found, next };
+  return { found, next, truncated: false };
 }
 
-// Returns { rows: oldest first, complete }. complete is false when only the newest rows were read (stopAfter).
-export async function readRows(cache, sessionId, fetchPage, { stopAfter = 0, now = Date.now() } = {}) {
+// Returns { rows: oldest first, complete, truncated }. complete is false when only the newest rows were read (stopAfter).
+export async function readRows(
+  cache,
+  sessionId,
+  fetchPage,
+  { stopAfter = 0, now = Date.now(), maxRows = MAX_ROWS } = {},
+) {
   let entry = cache.get(sessionId);
   if (entry && now - entry.at > FULL_REFRESH_MS) entry = null;
   if (!entry) {
-    const { found, next } = await readOlder(fetchPage, {
+    const { found, next, truncated } = await readOlder(fetchPage, {
       limit: stopAfter ? Math.min(stopAfter, PAGE_ROWS) : PAGE_ROWS,
       until: stopAfter ? (rows) => rows.length >= stopAfter : null,
+      maxRows,
     });
-    const stored = store(cache, sessionId, { rows: found.reverse(), cursor: next, at: now });
-    return { rows: stored.rows, complete: !next };
+    const stored = store(cache, sessionId, { rows: found.reverse(), cursor: next, at: now, truncated });
+    return { rows: stored.rows, complete: !next, truncated };
   }
   const known = new Map(entry.rows.map((row, index) => [row.id, index]));
   let overlap = -1;
@@ -74,18 +82,22 @@ export async function readRows(cache, sessionId, fetchPage, { stopAfter = 0, now
       ? [...entry.rows.slice(0, known.get(found[overlap].id)), ...found.slice(0, overlap + 1).reverse()]
       : found.reverse();
   const cursor = overlap >= 0 ? entry.cursor : null;
-  const stored = store(cache, sessionId, { rows: joined, cursor, at: entry.at });
-  return { rows: stored.rows, complete: !cursor };
+  const stored = store(cache, sessionId, { rows: joined, cursor, at: entry.at, truncated: entry.truncated });
+  return { rows: stored.rows, complete: !cursor, truncated: Boolean(entry.truncated) };
 }
 
 // Reads the rows older than the cached ones when an earlier read stopped early.
 export async function completeRows(cache, sessionId, fetchPage) {
   const entry = cache.get(sessionId);
   if (!entry) return readRows(cache, sessionId, fetchPage);
-  if (!entry.cursor) return { rows: entry.rows, complete: true };
-  const { found } = await readOlder(fetchPage, { cursor: entry.cursor, limit: PAGE_ROWS });
+  if (!entry.cursor) return { rows: entry.rows, complete: true, truncated: Boolean(entry.truncated) };
+  const { found, truncated } = await readOlder(fetchPage, {
+    cursor: entry.cursor,
+    limit: PAGE_ROWS,
+    maxRows: Math.max(0, MAX_ROWS - entry.rows.length),
+  });
   const known = new Set(entry.rows.map((row) => row.id));
   const older = found.filter((row) => !known.has(row.id)).reverse();
-  const stored = store(cache, sessionId, { rows: [...older, ...entry.rows], cursor: null, at: entry.at });
-  return { rows: stored.rows, complete: true };
+  const stored = store(cache, sessionId, { rows: [...older, ...entry.rows], cursor: null, at: entry.at, truncated });
+  return { rows: stored.rows, complete: true, truncated };
 }

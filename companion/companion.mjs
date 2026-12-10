@@ -1889,10 +1889,11 @@ function completeOpenCodeHistory(session) {
 // quick: on a cold read stop after the newest rows so the chat opens at once; the rest follows in the background.
 async function syncOpenCodeSession(session, { quick = false } = {}) {
   if (!session?.sessionId) return session;
-  const { rows, complete } = await readOpenCodeRows(openCodeRowCache, session.sessionId, openCodePageFetcher(session.sessionId), {
+  const { rows, complete, truncated } = await readOpenCodeRows(openCodeRowCache, session.sessionId, openCodePageFetcher(session.sessionId), {
     stopAfter: quick ? 40 : 0,
   });
   if (!complete) completeOpenCodeHistory(session);
+  session.historyTruncated = Boolean(truncated);
 
   const entries = [];
   let input = 0;
@@ -5500,7 +5501,7 @@ function startHttp() {
     const origin = req.headers.origin;
     const requestUrl = new URL(req.url, `http://${HOST}`);
     const pathname = requestUrl.pathname;
-    const gate = requestGate.check({ pathname, host: req.headers.host, origin, token: req.headers['x-factory-token'] });
+    const gate = requestGate.check({ pathname, host: req.headers.host, origin, fetchSite: req.headers['sec-fetch-site'], token: req.headers['x-factory-token'] });
 
     if (gate.status === 403) {
       res.writeHead(403).end();

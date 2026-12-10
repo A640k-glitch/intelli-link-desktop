@@ -5715,7 +5715,8 @@ function renderChatHistoryPager(host, snapshot) {
   const end = Number(snapshot?.messageEnd);
   const count = Number(snapshot?.messageCount);
   let pager = host.querySelector('.chat-history-pager');
-  if (!Number.isInteger(start) || !Number.isInteger(end) || !Number.isInteger(count) || count <= end - start) {
+  const cut = Boolean(state.chat?.historyTruncated);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || !Number.isInteger(count) || (count <= end - start && !cut)) {
     pager?.remove();
     return;
   }
@@ -5742,7 +5743,7 @@ function renderChatHistoryPager(host, snapshot) {
   pager.dataset.start = String(start);
   pager.dataset.end = String(end);
   pager.dataset.count = String(count);
-  pager.querySelector('span').textContent = `Messages ${start + 1}–${end} of ${count}`;
+  pager.querySelector('span').textContent = `Messages ${start + 1}–${end} of ${count}${cut && start === 0 ? ' · older messages are not loaded' : ''}`;
   pager.querySelector('#chat-history-older').disabled = start === 0;
   pager.querySelector('#chat-history-newer').disabled = end >= count;
   if (host.firstChild !== pager) host.prepend(pager);
@@ -10639,6 +10640,7 @@ async function saveCapabilityEdit() {
       builtinDetails = updated;
     } else {
       const content = crlf ? field.value.replace(/\n/g, '\r\n') : field.value;
+      if (/(^|[\\/])config\.toml$/i.test(path) && !window.confirm('Save changes to the Codex config file?\n\nThis file controls how Codex runs: models, approvals, the sandbox and tools. A backup is kept beside it.')) return;
       await api('/capability',{method:'PUT',body:{path,content,original:source}});
       await loadCapabilities(true);
     }

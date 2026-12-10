@@ -36,13 +36,16 @@ export function createRequestGate({ token, port, devPairing = false, previewPort
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
-  function check({ pathname, host, origin, token: given }) {
+  function check({ pathname, host, origin, fetchSite, token: given }) {
     if (!hosts.has(String(host || '').toLowerCase())) return { allow: false, status: 403 };
     if (!originAllowed(origin)) return { allow: false, status: 403 };
     if (PUBLIC_PATHS.has(pathname)) return { allow: true };
     if (PAIRING_PATHS.has(pathname)) {
       if (!devPairing) return { allow: false, status: 404 };
-      return !origin || pairingOrigins.has(origin) ? { allow: true } : { allow: false, status: 403 };
+      // A page on the preview or the companion itself, or a browser reporting that the request is its own
+      // (Sec-Fetch-Site is set by the browser and cannot be written by a page). Programs send neither.
+      const own = !origin && (fetchSite === 'same-origin' || fetchSite === 'none');
+      return own || (origin && pairingOrigins.has(origin)) ? { allow: true } : { allow: false, status: 403 };
     }
     return hasToken(given) ? { allow: true } : { allow: false, status: 401 };
   }

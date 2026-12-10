@@ -120,6 +120,16 @@ test('forget drops a session so the next read starts over', async () => {
   assert.equal(s.calls[0].limit, 100);
 });
 
+test('a very long session is read up to a cap, newest rows kept, and flagged as cut', async () => {
+  const s = server(260);
+  const { rows, truncated } = await readRows(createRowCache(), 'a', s.fetchPage, { maxRows: 120 });
+  assert.equal(truncated, true);
+  assert.equal(rows.length >= 120 && rows.length < 260, true);
+  assert.equal(rows.at(-1).id, 'r260');
+  const whole = await readRows(createRowCache(), 'b', s.fetchPage);
+  assert.equal(whole.truncated, false);
+});
+
 test('only the most recently read sessions stay cached', async () => {
   const s = server(5);
   const cache = createRowCache();

@@ -41,13 +41,24 @@ test('health stays public', () => {
 test('the token is not handed out unless development pairing is on', () => {
   for (const pathname of ['/pair-token', '/token', '/pair']) {
     assert.deepEqual(gate().check(request({ pathname })), { allow: false, status: 404 });
-    assert.deepEqual(gate({ devPairing: true }).check(request({ pathname })), { allow: true });
+    assert.deepEqual(gate({ devPairing: true }).check(request({ pathname, fetchSite: 'same-origin' })), { allow: true });
+  }
+});
+
+test('development pairing with no Origin needs a browser that says the request is its own (A1)', () => {
+  const dev = gate({ devPairing: true });
+  for (const fetchSite of ['same-origin', 'none']) {
+    assert.deepEqual(dev.check(request({ pathname: '/pair-token', fetchSite })), { allow: true }, fetchSite);
+  }
+  // curl and other programs send no Sec-Fetch-Site; a cross-site or same-site page is not the companion's own.
+  for (const fetchSite of [undefined, '', 'cross-site', 'same-site']) {
+    assert.deepEqual(dev.check(request({ pathname: '/pair-token', fetchSite })), { allow: false, status: 403 }, String(fetchSite));
   }
 });
 
 test('development pairing hands the token only to the preview page and the companion itself (S3)', () => {
   const dev = gate({ devPairing: true });
-  for (const origin of [undefined, 'http://127.0.0.1:8899', 'http://localhost:8899', 'http://127.0.0.1:4174']) {
+  for (const origin of ['http://127.0.0.1:8899', 'http://localhost:8899', 'http://127.0.0.1:4174']) {
     assert.deepEqual(dev.check(request({ pathname: '/pair-token', origin })), { allow: true }, String(origin));
   }
   for (const origin of [
