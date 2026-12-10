@@ -65,7 +65,9 @@ function frontmatter(text) {
   const lines = match[1].split(/\r?\n/);
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
-    const pair = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    // No trailing `$`: `.` already stops at a line end, and with `$` a lone CR made the engine retry every split of
+    // `\s*` against `(.*)` (quadratic on long whitespace runs).
+    const pair = /^([A-Za-z0-9_-]+):\s*(.*)/.exec(line);
     if (!pair) continue;
     if (/^[>|][+-]?$/.test(pair[2].trim())) {
       const block = [];

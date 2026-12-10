@@ -167,3 +167,18 @@ test('companion.mjs finds workspace skill folders only through workspaceBases (g
   assert.match(fn, /workspaceBases\(/);
   assert.doesNotMatch(fn, /dirname\(/, 'the walk up parent folders belongs in workspaceBases');
 });
+
+test('frontmatter stays fast on a long whitespace line with a lone carriage return (S6)', () => {
+  const hostile = `---\ndescription:${' '.repeat(100_000)}a\rb\n---\nbody`;
+  const started = performance.now();
+  frontmatter(hostile);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 250, `took ${Math.round(elapsed)} ms; the key regex is backtracking again`);
+});
+
+test('frontmatter still keeps trailing text on ordinary lines and keys with empty values', () => {
+  const meta = frontmatter('---\nname:   spaced out   \nempty:\ndescription: one: two\n---');
+  assert.equal(meta.name, 'spaced out');
+  assert.equal(meta.empty, '');
+  assert.equal(meta.description, 'one: two');
+});
