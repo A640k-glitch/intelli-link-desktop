@@ -20,3 +20,17 @@ html:not(#_):not(#__):not(#___):not(#____) #window .term-entry-folder,
 html:not(#_):not(#__):not(#___):not(#____) #window .term-prompt,
 html:not(#_):not(#__):not(#___):not(#____) #window .term-state { color: var(--il-quiet); }
 #window #chat-team-status :is(.team-group-head, .team-title small, .team-state, .team-label, .team-note, .team-meta, .team-act small) { color: var(--il-quiet); }
+
+/* Text fields: the Main Brain editor sat flat on the sheet with no edge. It is now a sunken field with a ring and
+   a fill a few percent off the sheet, in every theme (the ring is the same at rest and focused). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-settings textarea#agent-instructions {
+  background: color-mix(in srgb, var(--v2-text) 9%, var(--v2-sheet)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--v2-text) 24%, transparent) !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  color: var(--v2-text) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-settings textarea#agent-instructions::placeholder {
+  color: var(--il-quiet);
+}

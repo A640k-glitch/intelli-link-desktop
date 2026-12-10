@@ -19,7 +19,7 @@
 
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
-import { MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
 import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
 import { runAdmission } from './run-admission.mjs';
 import { createUsageGate } from './usage-gate.mjs';
@@ -72,6 +72,14 @@ async function readAgentInstructions() {
     throw error;
   });
   return resolveAgentInstructions(content);
+}
+// What an agent receives: the Main Brain plus the skills the user installed. Only the user's own skill folders
+// are listed (no folders from the project being worked on): this text is a high-authority instruction, and a
+// cloned repository must not be able to write into it. Project skills are still found by the agent itself.
+async function agentInstructionsFor() {
+  const brain = await readAgentInstructions();
+  const skills = (await scanCapabilities(false, null).catch(() => [])).filter(item => item.type === 'skill');
+  return composeAgentInstructions(brain, skills);
 }
 const ANTHROPIC_KEY_FILE = join(LIBRARY_DIR, 'anthropic.key');
 const CLAUDE_TOKEN_FILE = join(LIBRARY_DIR, 'claude.token');
@@ -2708,7 +2716,7 @@ async function sendChat(message, fromVoice = false, cwd = null, model = null, at
         ? model
         : availableModelIds[0];
       if (selectedModel) opts.model = selectedModel;
-      const instructions = await readAgentInstructions();
+      const instructions = await agentInstructionsFor();
       if (instructions.trim()) opts.developerInstructions = instructions;
       opts.approvalPolicy = permissions.approvalPolicy;
       opts.approvalsReviewer = permissions.approvalsReviewer;
@@ -4645,7 +4653,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
       }
     }
     input.permissionMode = codexPermissionMode(await readLibraryConfig());
-    const instructions = await readAgentInstructions();
+    const instructions = await agentInstructionsFor();
     const run = await launchRun(input,rpc,instructions);
     persistRuns();
     return {status:200,data:run};
