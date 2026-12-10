@@ -50,6 +50,7 @@ import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeCo
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
 import { reasoningOf, trimReasoning } from './chat-snapshot.mjs';
 import { isLibrarySecret } from './path-guard.mjs';
+import { unsafeExtraRoot } from './root-guard.mjs';
 import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases, mcpServerFields } from './skill-library.mjs';
 
 const VERSION = '2.0.0';
@@ -1632,7 +1633,7 @@ async function listOpenCodeMessages(sessionId) {
   const seenCursors = new Set();
   let cursor = '';
   for (let page = 0; page < 200; page += 1) {
-    const params = new URLSearchParams({ limit: '400' });
+    const params = new URLSearchParams({ limit: '100' });
     if (cursor) params.set('cursor', cursor);
     else params.set('order', 'asc');
     const result = await opencodeFetch(
@@ -3557,6 +3558,8 @@ async function writeLibraryConfig(patch) {
   return next;
 }
 
+const EXTRA_ROOT_LIMITS = { home: homedir(), codexHome: CODEX_HOME, libraryDir: LIBRARY_DIR, toolsDir: DEFAULT_SOURCES.tools };
+
 async function readSources() {
   const config = await readLibraryConfig();
   return { extra: config.extra };
@@ -3577,7 +3580,7 @@ async function activeRoots(cwd = null) {
   const roots = {};
   for (const key of Object.keys(DEFAULT_SOURCES)) {
     roots[key] = [DEFAULT_SOURCES[key]];
-    if (extra[key] && resolve(extra[key]) !== resolve(DEFAULT_SOURCES[key])) roots[key].push(resolve(extra[key]));
+    if (extra[key] && resolve(extra[key]) !== resolve(DEFAULT_SOURCES[key]) && !unsafeExtraRoot(extra[key], EXTRA_ROOT_LIMITS)) roots[key].push(resolve(extra[key]));
   }
   for (const root of await workspaceSkillRoots(cwd)) {
     if (!roots.skills.some(existing => resolve(existing) === resolve(root))) roots.skills.push(root);
@@ -3929,6 +3932,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
       if (path && (!isAbsolute(path) || !(await safeDir(path)))) {
         return { status: 400, data: { error: `Choose an existing absolute ${type} folder.` } };
       }
+      const refusal = path && unsafeExtraRoot(path, EXTRA_ROOT_LIMITS);
+      if (refusal) return { status: 400, data: { error: refusal } };
     }
     const clean = await writeSources(extra);
     capabilityCache = { at: 0, key: '', items: null };
