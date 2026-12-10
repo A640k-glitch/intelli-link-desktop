@@ -199,6 +199,9 @@ test('the built-in OpenCode account can be renamed and recoloured, but not remov
 test('a signed-in OpenCode Console account replaces the built-in one', async () => {
   const { accounts } = setup({ credentials: [credential('cred_1', { integrationID: 'opencode', label: 'Me' })] });
   const list = await accounts.list();
-  assert.equal(list.some((account) => account.id === 'opencode:local'), false);
+  assert.equal(
+    list.some((account) => account.id === 'opencode:local'),
+    false,
+  );
   assert.equal(list.find((account) => account.own)?.label, 'Me');
 });
