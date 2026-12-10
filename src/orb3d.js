@@ -36,10 +36,12 @@ function neighbours(points, limit) {
 const colourCache = new Map();
 function themeColour(name, fallback) {
   const now = performance.now();
+  const root = document.documentElement;
+  const look = `${root.dataset.theme}|${root.dataset.contrast}|${root.dataset.finish}`; // a theme change drops the cache
   const hit = colourCache.get(name);
-  if (hit && now - hit.at < 500) return hit.value;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-  colourCache.set(name, { value, at: now });
+  if (hit && hit.look === look && now - hit.at < 500) return hit.value;
+  const value = getComputedStyle(root).getPropertyValue(name).trim() || fallback;
+  colourCache.set(name, { value, at: now, look });
   return value;
 }
 

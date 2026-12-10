@@ -4,9 +4,9 @@
    purpose: it measures its own rows (long-message folding) and follows the newest message. */
 #window #session-list .session-monitor-group {
   content-visibility: auto;
-  contain-intrinsic-size: auto 44px;
+  contain-intrinsic-size: auto 42px;
 }
 #window #chat-history-list .chat-history-item {
   content-visibility: auto;
-  contain-intrinsic-size: auto 32px;
+  contain-intrinsic-size: auto 34px;
 }

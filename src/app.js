@@ -10650,7 +10650,7 @@ async function saveCapabilityEdit() {
       builtinDetails = updated;
     } else {
       const content = crlf ? field.value.replace(/\n/g, '\r\n') : field.value;
-      if (/(^|[\\/])config\.toml$/i.test(path) && !window.confirm('Save changes to the Codex config file?\n\nThis file controls how Codex runs: models, approvals, the sandbox and tools. A backup is kept beside it.')) return;
+      if (/[\\/]\.codex[\\/]config\.toml$/i.test(path) && !window.confirm('Save changes to the Codex config file?\n\nThis file controls how Codex runs: models, approvals, the sandbox and tools. A backup is kept beside it.')) return;
       await api('/capability',{method:'PUT',body:{path,content,original:source}});
       await loadCapabilities(true);
     }
@@ -11601,7 +11601,7 @@ window.addEventListener('resize', () => {
   function reportBrowserError(error) {
     const message = errorMessage(error, 'The page could not be opened.');
     if (statusText) statusText.textContent = message;
-    toast(message, 'error');
+    toast(message, 'err');
   }
 
   // A native page sits above every DOM layer, so it hides while a dialog or
