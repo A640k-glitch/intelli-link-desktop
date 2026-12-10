@@ -20,6 +20,8 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { createProductFeedbackRoutes } from './product-feedback-routes.mjs';
+import { createProviderRoutes } from './provider-routes.mjs';
 import { createCodexRoutes } from './codex-routes.mjs';
 import { createScheduleRoutes } from './schedule-routes.mjs';
 import { attachOpenCodeBrain, claudeInstructionArgs, writeInstructionsFile } from './brain-delivery.mjs';
@@ -3988,6 +3990,29 @@ const codexRoutes = createCodexRoutes(() => ({
   get codexExit() { return codexExit; },
 }));
 
+const providerRoutes = createProviderRoutes(() => ({
+  ensureOpenCodeService,
+  opencodeServiceRunning,
+  parseBody,
+  providerSummary,
+  saveAnthropicKey,
+  startOpenCodeEvents,
+  usageGate,
+  usageSummary,
+}));
+
+const productFeedbackRoutes = createProductFeedbackRoutes(() => ({
+  LOG_FILE,
+  VERSION,
+  attachmentError,
+  osRelease,
+  osVersion,
+  parseBody,
+  productFeedbackForm,
+  readFile,
+  sendProductFeedback,
+}));
+
 const runsRoutes = createRunsRoutes(() => ({
   FULL_ACCESS_UNCONFIRMED,
   agentInstructionsFor,
@@ -4318,36 +4343,9 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   const codexRoutesResult = await codexRoutes.handle(method, pathname, searchParams, bodyText);
   if (codexRoutesResult) return codexRoutesResult;
 
-  if (method === 'POST' && pathname === '/set-key') {
-    const body = parseBody(bodyText);
-    if (body?.provider === 'anthropic' && typeof body?.key === 'string') {
-      await saveAnthropicKey(body.key);
-      return { status: 200, data: { ok: true, message: 'Anthropic API key saved' } };
-    }
-    return { status: 400, data: { error: 'Unknown provider or missing key' } };
-  }
+  const providerRoutesResult = await providerRoutes.handle(method, pathname, searchParams, bodyText);
+  if (providerRoutesResult) return providerRoutesResult;
 
-  if (method === 'GET' && pathname === '/providers') {
-    return { status: 200, data: { ...(await providerSummary(searchParams.get('refresh') === 'true')), usageBlocks: usageGate.list() } };
-  }
-
-  if (method === 'GET' && pathname === '/opencode/status') {
-    return { status: 200, data: { running: opencodeServiceRunning() } };
-  }
-
-  if (method === 'POST' && pathname === '/opencode/start') {
-    try {
-      const result = await ensureOpenCodeService();
-      if (result.ok) void startOpenCodeEvents();
-      return { status: result.ok ? 200 : 500, data: result };
-    } catch (error) {
-      return { status: 500, data: { error: String(error.message || error) } };
-    }
-  }
-
-  if (method === 'GET' && pathname === '/usage/summary') {
-    return { status: 200, data: await usageSummary() };
-  }
   if (method === 'GET' && pathname === '/accounts') {
     // OpenCode's own sign-ins and usage windows, when OpenCode is running; a slow or failing lookup shows none.
     // Started first so it runs alongside the Claude lookups below.
@@ -4866,26 +4864,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   }
 
   // Product feedback to the Intelli-Link team (Figma v2 "Feedback").
-  if (method === 'GET' && pathname === '/product-feedback') {
-    return { status: 200, data: { configured: Boolean(productFeedbackForm()) } };
-  }
-
-  if (method === 'POST' && pathname === '/product-feedback') {
-    const input = parseBody(bodyText);
-    const files = Array.isArray(input?.attachments) ? input.attachments : [];
-    const fileError = await attachmentError(files);
-    if (fileError) return { status: 400, data: { error: fileError } };
-    return sendProductFeedback({ ...input, attachments: files }, {
-      endpoint: productFeedbackForm(),
-      fetch,
-      readAttachment: path => readFile(path),
-      diagnostics: async () => ({
-        version: VERSION,
-        os: `${osVersion()} (${osRelease()})`,
-        log: await readFile(LOG_FILE, 'utf8').catch(() => ''),
-      }),
-    });
-  }
+  const productFeedbackRoutesResult = await productFeedbackRoutes.handle(method, pathname, bodyText);
+  if (productFeedbackRoutesResult) return productFeedbackRoutesResult;
 
   if (method === 'POST' && pathname === '/feedback') {
     const input = parseBody(bodyText);
