@@ -31,7 +31,10 @@ export function createTerminalHint({ count, save, isDocked, show }) {
 
 const rowStatus = (message) => {
   if (STARTED.test(message.status || '')) return 'running';
-  if (/fail|error|declin|denied/i.test(message.status || '') || (Number.isInteger(message.exitCode) && message.exitCode !== 0))
+  if (
+    /fail|error|declin|denied/i.test(message.status || '') ||
+    (Number.isInteger(message.exitCode) && message.exitCode !== 0)
+  )
     return 'failed';
   return 'done';
 };

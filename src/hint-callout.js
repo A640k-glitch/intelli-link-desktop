@@ -12,7 +12,15 @@ export function hideCallout() {
   current = null;
 }
 
-export function showCallout({ rect, viewportWidth, text, actionLabel, onAction, host = document.body, lifetimeMs = 12000 }) {
+export function showCallout({
+  rect,
+  viewportWidth,
+  text,
+  actionLabel,
+  onAction,
+  host = document.body,
+  lifetimeMs = 12000,
+}) {
   hideCallout();
   const element = document.createElement('div');
   element.className = 'hint-callout';
