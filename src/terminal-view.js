@@ -147,7 +147,7 @@ export function createTerminalPane(host, actions, deps) {
     const stick = nearBottom();
     const ids = new Set(entries.map(entry => entry.id));
     for (const [id, row] of rows) if (!ids.has(id)) { row.remove(); rows.delete(id); }
-    entries.forEach(drawEntry);
+    for (const entry of entries) drawEntry(entry);
     empty.hidden = entries.length > 0;
     if (stick) scroller.scrollTop = scroller.scrollHeight;
   }
