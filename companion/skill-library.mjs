@@ -3,11 +3,32 @@
 
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 function inside(child, parent) {
   const rel = relative(resolve(parent), resolve(child));
   return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+// Folders whose `.agents/skills`-style subfolders count as workspace skills: each start folder plus a few
+// parents (the desktop process can start inside src-tauri). A filesystem root is never included, because any
+// local account can create `C:\.agents\skills` and plant skills the agent would then trust.
+const isFilesystemRoot = (path) => dirname(path) === path;
+
+function workspaceBases(starts, levels = 4) {
+  const bases = new Set();
+  for (const start of starts) {
+    if (!start || !isAbsolute(start)) continue;
+    let dir = resolve(start);
+    if (isFilesystemRoot(dir)) continue;
+    bases.add(dir);
+    for (let depth = 0; depth < levels; depth++) {
+      dir = dirname(dir);
+      if (isFilesystemRoot(dir)) break;
+      bases.add(dir);
+    }
+  }
+  return [...bases];
 }
 
 function capabilitySlug(value) {
@@ -215,4 +236,14 @@ async function scanToolManifests(root, sourceLabel) {
   return items;
 }
 
-export { capabilitySlug, firstParagraph, frontmatter, inside, safeDir, scanPlugins, scanSkills, scanToolManifests };
+export {
+  capabilitySlug,
+  firstParagraph,
+  frontmatter,
+  inside,
+  safeDir,
+  scanPlugins,
+  scanSkills,
+  scanToolManifests,
+  workspaceBases,
+};

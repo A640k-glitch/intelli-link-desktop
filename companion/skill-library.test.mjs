@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, parse, resolve } from 'node:path';
 import test from 'node:test';
 import {
   capabilitySlug,
@@ -12,6 +12,7 @@ import {
   scanPlugins,
   scanSkills,
   scanToolManifests,
+  workspaceBases,
 } from './skill-library.mjs';
 
 async function withTempDir(run) {
@@ -119,4 +120,26 @@ test('tool manifests accept json, markdown and yaml files only and ignore hidden
     assert.equal(items.find((item) => item.name === 'Two').format, 'md');
     assert.equal(items.find((item) => item.name === 'three').description, 'key: value');
   });
+});
+
+test('workspace bases walk up a few levels but never include a filesystem root', () => {
+  const root = parse(process.cwd()).root;
+  const project = join(root, 'Users', 'someone', 'Downloads', 'repo');
+  const bases = workspaceBases([project, undefined, '', 'relative/path']);
+  assert.ok(bases.includes(project));
+  assert.ok(bases.includes(join(root, 'Users', 'someone', 'Downloads')));
+  assert.ok(bases.includes(join(root, 'Users', 'someone')));
+  assert.ok(bases.includes(join(root, 'Users')));
+  assert.equal(bases.includes(root), false, 'a drive root must not be scanned for skills');
+  assert.equal(bases.length, 4);
+});
+
+test('a start folder that is itself a filesystem root is ignored, and walking is limited to four levels', () => {
+  const root = parse(process.cwd()).root;
+  assert.deepEqual(workspaceBases([root]), []);
+  const deep = join(root, 'a', 'b', 'c', 'd', 'e', 'f', 'g');
+  const bases = workspaceBases([deep]);
+  assert.equal(bases.length, 5);
+  assert.equal(bases.includes(join(root, 'a', 'b', 'c')), true);
+  assert.equal(bases.includes(join(root, 'a', 'b')), false);
 });

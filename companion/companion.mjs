@@ -48,7 +48,7 @@ import { readFile, writeFile, mkdir, mkdtemp, readdir, stat, open, rename, realp
 import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
-import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests } from './skill-library.mjs';
+import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases } from './skill-library.mjs';
 
 const VERSION = '2.0.0';
 const IPC = process.argv.includes('--ipc') || process.env.INTELLI_LINK_IPC === '1';
@@ -3506,21 +3506,7 @@ const DEFAULT_SOURCES = {
 const WORKSPACE_SKILL_FOLDERS = ['.agents/skills', '.opencode/skills', '.claude/skills'];
 
 async function workspaceSkillRoots(cwd = null) {
-  const bases = new Set();
-  for (const candidate of [cwd, chat?.cwd, process.env.INTELLI_LINK_WORKSPACE, process.cwd(), resolve(ROOT, '..')]) {
-    if (candidate && isAbsolute(candidate)) bases.add(resolve(candidate));
-  }
-  // The desktop process can start inside src-tauri, so walk up a few levels to
-  // find a project that keeps its skills in `.agents/skills`.
-  for (const base of [...bases]) {
-    let dir = base;
-    for (let depth = 0; depth < 4; depth++) {
-      const parent = dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-      bases.add(dir);
-    }
-  }
+  const bases = workspaceBases([cwd, chat?.cwd, process.env.INTELLI_LINK_WORKSPACE, process.cwd(), resolve(ROOT, '..')]);
   const roots = [];
   for (const base of bases) {
     for (const folder of WORKSPACE_SKILL_FOLDERS) {
