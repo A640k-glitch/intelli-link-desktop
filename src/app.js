@@ -5,7 +5,7 @@ import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activi
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
-import { syncChatUserMessageDisclosure } from './chat-message-disclosure.js';
+import { syncChatUserMessageDisclosure, syncChatUserMessageDisclosures } from './chat-message-disclosure.js';
 import { effortChoices, modelMenuMarkup } from './model-menu.js';
 import { fitUiScale } from './ui-scale.js';
 import { marked } from './vendor/marked.esm.js';
@@ -787,6 +787,9 @@ function toDate(value) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
 function timeAgo(value) {
   const d = toDate(value);
   if (!d) return '—';
@@ -798,12 +801,12 @@ function timeAgo(value) {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return shortDate.format(d);
 }
 
 function clock(value) {
   const d = toDate(value);
-  return d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+  return d ? clockTime.format(d) : '—';
 }
 
 function messageTimestamp(message) {
@@ -920,7 +923,22 @@ function errorMessage(error, fallback = 'This action could not be completed. Try
   return readableError(error.message) || fallback;
 }
 
-async function api(path, options = {}) {
+// Two callers asking for the same GET at the same moment (boot asks for /threads and /capabilities twice) share
+// one request; each gets its own copy of the result so neither can change the other's.
+const inflightGets = new Map();
+function api(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET' || options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
+  const key = `${state.base}|${state.token || ''}|${path}`;
+  let pending = inflightGets.get(key);
+  if (!pending) {
+    pending = apiRequest(path, options).finally(() => inflightGets.delete(key));
+    inflightGets.set(key, pending);
+  }
+  return pending.then(data => (data && typeof data === 'object' ? structuredClone(data) : data));
+}
+
+async function apiRequest(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const payload = options.body !== undefined && options.body !== null
     ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body))
@@ -1113,6 +1131,7 @@ function normalizeMessages(payload) {
       outputType,
       text,
       reasoning: typeof item?.reasoning === 'string' ? item.reasoning : '',
+      reasoningTotal: Number.isSafeInteger(item?.reasoningTotal) ? item.reasoningTotal : 0,
       at: item?.timestamp || item?.at || item?.time || null,
       attachments: Array.isArray(item?.attachments) ? item.attachments : [],
       skills: Array.isArray(item?.skills) ? item.skills : [],
@@ -5920,11 +5939,39 @@ const terminalHint = createTerminalHint({
   },
 });
 
+// A Thought process draws only when opened. Old long ones arrive as a preview (reasoningTotal says how long the
+// full text is); opening one shows the preview at once and swaps in the full text when it has loaded.
+const thinkingText = new WeakMap();
+function fillThinking(thinking) {
+  const meta = thinkingText.get(thinking);
+  if (!meta) return;
+  const body = thinking.querySelector('.chat-thinking-body');
+  if (body.textContent !== meta.shown) body.textContent = meta.shown;
+  if (meta.total <= meta.shown.length || meta.loading) return;
+  meta.loading = true;
+  api(`/chat/reasoning?threadId=${encodeURIComponent(meta.threadId)}&id=${encodeURIComponent(meta.id)}`)
+    .then(result => {
+      if (thinkingText.get(thinking) !== meta || typeof result?.reasoning !== 'string' || result.reasoning.length < meta.shown.length) return;
+      meta.shown = result.reasoning;
+      meta.total = 0;
+      if (thinking.open) fillThinking(thinking);
+    })
+    .catch(() => {})
+    .finally(() => { meta.loading = false; });
+}
+
 function renderTranscriptRows(host, scroller, { threadId, messages, working, busy }) {
   const perfParts = window.__perfTrace ? { provider: 0, create: 0, insert: 0, when: 0, selection: 0, userText: 0, markdown: 0, disclosure: 0, thinking: 0, timestamp: 0, other: 0 } : null;
   const wasFollowing = scroller && scroller.dataset.userScrolledUp !== 'true'
     && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 40;
   const data = { threadId };
+  const disclosureQueue = [];
+  if (!host.dataset.thinkingWired) {
+    host.dataset.thinkingWired = '1';
+    host.addEventListener('toggle', event => {
+      if (event.target.classList?.contains('chat-thinking') && event.target.open) fillThinking(event.target);
+    }, true);
+  }
   let inner = host.querySelector('.chat-inner');
   if (!inner) {
     inner = document.createElement('div');
@@ -6077,18 +6124,19 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
         changed = true;
       }
       if (user && bubbleChanged) {
-        const disclosureStarted = perfParts ? performance.now() : 0;
-        syncChatUserMessageDisclosure(row, bubble);
-        if (perfParts) perfParts.disclosure += performance.now() - disclosureStarted;
+        disclosureQueue.push([row, bubble]);
       }
       const thinkingStarted = perfParts ? performance.now() : 0;
       const thinking = row.querySelector('.chat-thinking');
       if (thinking) {
         const reasoning = message.reasoning || '';
         thinking.hidden = !reasoning;
-        if (reasoning && thinking.dataset.reasoning !== reasoning) {
-          thinking.dataset.reasoning = reasoning;
-          thinking.querySelector('.chat-thinking-body').textContent = reasoning;
+        if (reasoning && thinkingText.get(thinking)?.incoming !== reasoning) {
+          thinkingText.set(thinking, { incoming: reasoning, shown: reasoning, total: message.reasoningTotal || 0, threadId, id: message.id });
+          // A closed Thought process keeps its text in memory and is drawn when opened: reasoning is most of
+          // a long chat's bytes and nobody reads it until they open it.
+          if (thinking.open) fillThinking(thinking);
+          else thinking.querySelector('.chat-thinking-body').replaceChildren();
           if (!thinking.dataset.seen) {
             thinking.dataset.seen = '1';
             thinking.open = false;
@@ -6108,6 +6156,9 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
     }
     if (perfParts) perfParts.other += performance.now() - rowStarted;
   });
+  const disclosureStarted = perfParts ? performance.now() : 0;
+  syncChatUserMessageDisclosures(disclosureQueue);
+  if (perfParts) perfParts.disclosure += performance.now() - disclosureStarted;
   if (perfParts) window.__perfTrace.push({ name: 'transcriptParts', ...perfParts });
   watchRecordedImages(inner);
   host.querySelector('.chat-followups')?.remove();
