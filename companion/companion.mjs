@@ -31,6 +31,7 @@ import { readableError } from './error-text.mjs';
 import { readSecret, writeSecret } from './secret-file.mjs';
 import { createAccountStore } from './accounts.mjs';
 import { openCodeUsage } from './opencode-usage.mjs';
+import { createAccountRoutes } from './account-routes.mjs';
 import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
 import { createOpenCodeAccounts } from './opencode-accounts.mjs';
 import { createScheduleService } from './schedule-service.mjs';
@@ -3958,6 +3959,20 @@ const scheduleRoutes = createScheduleRoutes({
   codexModels: () => codexModels(),
   parseBody: text => parseBody(text),
 });
+const accountRoutes = createAccountRoutes({
+  accountStore,
+  parseBody: text => parseBody(text),
+  claudeLogout: () => claudePath ? runProcess(claudePath, ['auth', 'logout'], { timeout: 12000, env: claudeEnv(null, null, true) }) : null,
+  forgetSecret: id => accountSecrets.delete(id),
+  resetClaudeStatus: () => { claudeStatusCache = { at: 0, data: null }; },
+  clearClaudeUsage: () => clearClaudeUsage(),
+  codexBusy: () => codexBusy(),
+  switchCodexAccount: id => switchCodexAccount(id),
+  codexSignOut: async () => { await rpc('account/logout', {}, 20000).catch(() => null); accountCache = { at: 0, data: null }; },
+  getChat: id => ownedChats.get(id),
+  setChatAccount: (session, id) => { session.accountId = id; stateStore?.save(session, 'owned'); emitSelectedChat(session); },
+});
+
 async function handleRoute(method, pathname, searchParams, bodyText, fresh = false) {
   if (!fresh && method === 'GET' && pathname === '/threads') {
     const result = await cachedRoute('threads', 3000, () => handleRoute(method, pathname, searchParams, bodyText, true));
@@ -4416,50 +4431,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   }
   const openCodeAccountResult = await openCodeAccountRoutes.handle(method, pathname, bodyText);
   if (openCodeAccountResult) return openCodeAccountResult;
-  if (method === 'POST' && pathname === '/accounts/update') {
-    const body = parseBody(bodyText);
-    const account = await accountStore.update(body.id, { label: body.label, color: body.color });
-    claudeStatusCache = { at: 0, data: null };
-    return { status: 200, data: account };
-  }
-  if (method === 'POST' && pathname === '/accounts/remove') {
-    const body = parseBody(bodyText);
-    const account = await accountStore.get(body.id);
-    if (account?.provider === 'codex' && account.active && codexBusy()) return { status: 409, data: { error: 'A ChatGPT / Codex turn is running. Remove this account when it finishes.' } };
-    if (account?.kind === 'cli' && claudePath) await runProcess(claudePath, ['auth', 'logout'], { timeout: 12000, env: claudeEnv(null, null, true) });
-    await accountStore.remove(body.id);
-    accountSecrets.delete(body.id);
-    claudeStatusCache = { at: 0, data: null };
-    if (account?.provider === 'claude') clearClaudeUsage();
-    if (account?.provider === 'codex' && account.active) {
-      const next = await accountStore.active('codex');
-      if (next) await switchCodexAccount(next.id);
-      else { await rpc('account/logout', {}, 20000).catch(() => null); accountCache = { at: 0, data: null }; }
-    }
-    return { status: 200, data: { removed: true } };
-  }
-  if (method === 'POST' && pathname === '/accounts/activate') {
-    const body = parseBody(bodyText);
-    const account = await accountStore.get(body.id);
-    if (!account) return { status: 404, data: { error: 'This account no longer exists.' } };
-    const session = body.threadId ? ownedChats.get(body.threadId) : null;
-    if (session?.state === 'working') return { status: 409, data: { error: 'Switch accounts when this chat finishes its turn.' } };
-    if (account.provider === 'codex') await switchCodexAccount(account.id);
-    else { await accountStore.setActive('claude', account.id); clearClaudeUsage(); }
-    // The chat keeps its thread or session: the next turn runs as this account.
-    if (session) { session.accountId = account.id; stateStore?.save(session, 'owned'); emitSelectedChat(session); }
-    claudeStatusCache = { at: 0, data: null };
-    return { status: 200, data: await accountStore.get(account.id) };
-  }
-  if (method === 'POST' && pathname === '/accounts/openai-key') {
-    const body = parseBody(bodyText);
-    const key = String(body.key || '').trim();
-    if (!/^sk-[A-Za-z0-9_-]{20,}$/.test(key)) return { status: 400, data: { error: 'Paste an OpenAI API key that starts with sk-.' } };
-    if (codexBusy()) return { status: 409, data: { error: 'A ChatGPT / Codex turn is running. Add the key when it finishes.' } };
-    const fingerprint = createHash('sha256').update(key).digest('hex').slice(0, 16);
-    const account = await accountStore.add({ provider: 'codex', kind: 'api_key', secret: JSON.stringify({ OPENAI_API_KEY: key }), fingerprint, label: body.label || null });
-    return { status: 200, data: await switchCodexAccount(account.id) };
-  }
+  const accountResult = await accountRoutes.handle(method, pathname, bodyText);
+  if (accountResult) return accountResult;
 
   if (method === 'GET' && pathname === '/claude/status') {
     return { status: 200, data: await claudeAuthStatus(searchParams.get('refresh') === 'true') };
