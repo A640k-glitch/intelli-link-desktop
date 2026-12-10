@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forkedMessageText } from './chat-fork.mjs';
 
+const MODEL_SEARCH_CHARS = 3_000_000;
 const transcriptCache = new Map();
 const metaCache = new Map();
 
@@ -26,7 +27,10 @@ function withoutHarnessText(text) {
     return [command[1].startsWith('/') ? command[1] : `/${command[1]}`, args].filter(Boolean).join(' ');
   }
   const clean = text
-    .replace(/<(system-reminder|task-notification|local-command-stdout|local-command-stderr|local-command-caveat)>[\s\S]*?<\/\1>/g, '')
+    .replace(
+      /<(system-reminder|task-notification|local-command-stdout|local-command-stderr|local-command-caveat)>[\s\S]*?<\/\1>/g,
+      '',
+    )
     .trim();
   return forkedMessageText(clean);
 }
@@ -34,9 +38,15 @@ function withoutHarnessText(text) {
 function messageText(entry) {
   if (entry?.isMeta || entry?.isCompactSummary || entry?.isSidechain) return '';
   const content = entry?.message?.content;
-  const text = typeof content === 'string' ? content
-    : Array.isArray(content) ? content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('')
-    : '';
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content
+            .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+            .map((part) => part.text)
+            .join('')
+        : '';
   return entry?.type === 'user' || entry?.message?.role === 'user' ? withoutHarnessText(text) : text.trim();
 }
 
@@ -50,10 +60,20 @@ async function readSessionMeta(path, fallbackId, modifiedMs = 0) {
   let title = '';
   let createdAt = null;
   let model = null;
+  let read = 0;
   try {
     for await (const line of lines) {
+      read += line.length;
+      // The model is a label. Once the title is known, do not read megabytes more just to find it.
+      if (title && read > MODEL_SEARCH_CHARS) break;
+      // Big attachment and tool lines (100 KB and more) are not user or assistant turns: skip parsing them.
+      if (line.length > 50_000 && !/"type":"(?:user|assistant)"/.test(line.slice(0, 2000))) continue;
       let entry;
-      try { entry = JSON.parse(line); } catch { continue; }
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
       sessionId ||= typeof entry.sessionId === 'string' ? entry.sessionId : null;
       if (entry.type === 'assistant' && typeof entry.message?.model === 'string') model ||= entry.message.model;
       if (entry.type !== 'user' || entry.isSidechain || title) continue;
@@ -86,7 +106,11 @@ async function sessionFiles(home) {
     if (!directory.isDirectory()) continue;
     const folder = join(root, directory.name);
     let entries;
-    try { entries = await readdir(folder, { withFileTypes: true }); } catch { continue; }
+    try {
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch {
+      continue;
+    }
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
       const path = join(folder, entry.name);
@@ -134,7 +158,7 @@ export async function findClaudeTranscript({ home, sessionId } = {}) {
     transcriptCache.delete(key);
   }
   const files = await sessionFiles(home);
-  const match = files.find(file => file.sessionId === sessionId);
+  const match = files.find((file) => file.sessionId === sessionId);
   if (!match) return null;
   transcriptCache.set(key, { path: match.path, at: Date.now() });
   return match.path;
@@ -148,11 +172,20 @@ const KEEP_TRANSCRIPTS = 8; // most recently read transcripts stay parsed
 
 function transcriptMessage(line) {
   let entry;
-  try { entry = JSON.parse(line); } catch { return null; }
+  try {
+    entry = JSON.parse(line);
+  } catch {
+    return null;
+  }
   if (entry.isSidechain || (entry.type !== 'user' && entry.type !== 'assistant')) return null;
   const text = messageText(entry);
   if (!text) return null;
-  return { id: typeof entry.uuid === 'string' ? entry.uuid : undefined, role: entry.type, text, at: entry.timestamp || null };
+  return {
+    id: typeof entry.uuid === 'string' ? entry.uuid : undefined,
+    role: entry.type,
+    text,
+    at: entry.timestamp || null,
+  };
 }
 
 export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {}) {
@@ -180,9 +213,14 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
         if (cached.messages.length > KEEP_MESSAGES) cached.messages = cached.messages.slice(-KEEP_MESSAGES);
         cached = { offset: cached.offset + end + 1, messages: cached.messages };
       }
-      const rest = buffer.subarray(end + 1).toString('utf8').trim();
+      const rest = buffer
+        .subarray(end + 1)
+        .toString('utf8')
+        .trim();
       if (rest) tail = transcriptMessage(rest);
-    } finally { await handle.close(); }
+    } finally {
+      await handle.close();
+    }
   }
   parsedTranscripts.delete(path);
   parsedTranscripts.set(path, cached);
@@ -206,7 +244,11 @@ export async function claudeUsageEntries({ home, days = 31 } = {}) {
       for await (const line of lines) {
         if (!line.includes('"usage"')) continue;
         let entry;
-        try { entry = JSON.parse(line); } catch { continue; }
+        try {
+          entry = JSON.parse(line);
+        } catch {
+          continue;
+        }
         const usage = entry?.message?.usage;
         if (entry?.type !== 'assistant' || !usage) continue;
         // Streaming writes one line per content block with the same message id.
