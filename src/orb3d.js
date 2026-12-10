@@ -32,9 +32,15 @@ function neighbours(points, limit) {
   return links;
 }
 
+// Theme colours are read at most twice a second: a style lookup on every frame of every orb costs more than the drawing.
+const colourCache = new Map();
 function themeColour(name, fallback) {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
+  const now = performance.now();
+  const hit = colourCache.get(name);
+  if (hit && now - hit.at < 500) return hit.value;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  colourCache.set(name, { value, at: now });
+  return value;
 }
 
 function rgba(colour, alpha) {
@@ -63,9 +69,12 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
   let target = energy;
   let last = performance.now();
 
+  // The canvas size is read when it changes (ResizeObserver), not on every frame: reading it forces a layout.
+  let box = { width: 0, height: 0 };
   function size() {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const { width, height } = canvas.getBoundingClientRect();
+    box = { width, height };
     canvas.width = Math.max(1, Math.round(width * ratio));
     canvas.height = Math.max(1, Math.round(height * ratio));
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -76,7 +85,7 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
     last = now;
     energy += (target - energy) * 0.06;
     angle += elapsed * 0.00022 * speed * (1 + energy * 2.2);
-    const { width, height } = canvas.getBoundingClientRect();
+    const { width, height } = box;
     const radius = Math.min(width, height) * 0.34 * (1 + energy * 0.04 * Math.sin(now / 260));
     const cx = width / 2;
     const cy = height / 2;
