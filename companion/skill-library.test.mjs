@@ -201,3 +201,55 @@ test('mcpServerFields stays fast on a config with a huge run of blank lines (S11
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 250, `took ${Math.round(elapsed)} ms; the field regexes are backtracking again`);
 });
+
+test('a manifest with non-string fields is listed with safe text, not passed through', async () => {
+  await withTempDir(async dir => {
+    await mkdir(join(dir, 'odd'));
+    await writeFile(
+      join(dir, 'odd', 'SKILL.json'),
+      JSON.stringify({ name: { x: 1 }, description: ['a'], short_description: 7, 'disable-model-invocation': {} }),
+    );
+    const [item] = await scanSkills(dir, 'test');
+    assert.equal(item.name, 'odd');
+    assert.equal(typeof item.description, 'string');
+    assert.equal(item.modelInvocable, true);
+  });
+});
+
+test('a plugin manifest that is not an object is ignored, and wrong-typed fields fall back', async () => {
+  await withTempDir(async dir => {
+    await mkdir(join(dir, 'arr'));
+    await writeFile(join(dir, 'arr', 'plugin.json'), '[1,2,3]');
+    await mkdir(join(dir, 'bad'));
+    await writeFile(join(dir, 'bad', 'plugin.json'), JSON.stringify({ name: 5, version: {}, enabled: 'no', description: null }));
+    const items = await scanPlugins(dir, 'test');
+    assert.deepEqual(items.map(item => item.name).sort(), ['arr', 'bad']);
+    const bad = items.find(item => item.name === 'bad');
+    assert.equal(bad.version, '');
+    assert.equal(typeof bad.description, 'string');
+  });
+});
+
+test('a tool manifest that is a bare string or number does not break the scan', async () => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, 'a.json'), '"just a string"');
+    await writeFile(join(dir, 'b.json'), '42');
+    const items = await scanToolManifests(dir, 'test');
+    assert.deepEqual(items.map(item => item.name).sort(), ['a', 'b']);
+  });
+});
+
+test('a manifest over the size limit is listed but never read', async () => {
+  await withTempDir(async dir => {
+    await mkdir(join(dir, 'huge'));
+    const body = JSON.stringify({ name: 'big-name', description: 'x'.repeat(300 * 1024) });
+    await writeFile(join(dir, 'huge', 'SKILL.json'), body);
+    await writeFile(join(dir, 'huge.json'), body);
+    const [skill] = await scanSkills(dir, 'test');
+    assert.equal(skill.name, 'huge');
+    assert.equal(skill.description.length < 1000, true);
+    const [tool] = await scanToolManifests(dir, 'test');
+    assert.equal(tool.name, 'huge');
+    assert.equal(tool.description.length < 1000, true);
+  });
+});

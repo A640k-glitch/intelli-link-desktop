@@ -94,6 +94,43 @@ function firstParagraph(text) {
   return first.replace(/\s+/g, ' ').slice(0, 240);
 }
 
+const MAX_MANIFEST_BYTES = 256 * 1024;
+
+// Manifests are untrusted files: read one only when it is small, and keep from its JSON only the plain values the
+// list shows (strings, and a boolean for "enabled"). Anything else falls back to the folder or file name.
+async function readManifest(file) {
+  try {
+    if ((await stat(file)).size > MAX_MANIFEST_BYTES) return '';
+    return await readFile(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+const text_ = value => (typeof value === 'string' ? value : '');
+
+function plainManifest(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  return {
+    name: text_(parsed.name),
+    displayName: text_(parsed.displayName),
+    description: text_(parsed.description),
+    short_description: text_(parsed.short_description),
+    summary: text_(parsed.summary),
+    version: text_(parsed.version),
+    'disable-model-invocation': text_(parsed['disable-model-invocation']) || (parsed['disable-model-invocation'] === true ? 'true' : ''),
+    ...(typeof parsed.enabled === 'boolean' ? { enabled: parsed.enabled } : {}),
+  };
+}
+
+function parseManifest(text) {
+  try {
+    return plainManifest(JSON.parse(text));
+  } catch {
+    return {};
+  }
+}
+
 async function scanSkills(root, sourceLabel) {
   const items = [];
   if (!(await safeDir(root))) return items;
@@ -116,16 +153,9 @@ async function scanSkills(root, sourceLabel) {
       }
     }
     if (!file) continue;
-    let text = '';
-    try {
-      text = await readFile(file, 'utf8');
-    } catch {}
+    const text = await readManifest(file);
     let meta = frontmatter(text);
-    if (file.endsWith('.json')) {
-      try {
-        meta = { ...meta, ...JSON.parse(text) };
-      } catch {}
-    }
+    if (file.endsWith('.json')) meta = { ...meta, ...parseManifest(text) };
     let updatedAt = null;
     try {
       updatedAt = (await stat(file)).mtime.toISOString();
@@ -174,10 +204,7 @@ async function scanPlugins(root, sourceLabel) {
     const dir = join(root, entry.name);
     const manifest = await findManifest(dir);
     if (!manifest) continue;
-    let meta = {};
-    try {
-      meta = JSON.parse(await readFile(manifest, 'utf8'));
-    } catch {}
+    const meta = parseManifest(await readManifest(manifest));
     let updatedAt = null;
     try {
       updatedAt = (await stat(manifest)).mtime.toISOString();
@@ -215,18 +242,8 @@ async function scanToolManifests(root, sourceLabel) {
     const file = join(root, entry.name);
     const format = extname(entry.name).toLowerCase();
     if (!['.json', '.md', '.toml', '.yaml', '.yml'].includes(format)) continue;
-    let text = '';
-    try {
-      text = await readFile(file, 'utf8');
-    } catch {}
-    let meta = {};
-    if (format === '.json') {
-      try {
-        meta = JSON.parse(text);
-      } catch {}
-    } else {
-      meta = frontmatter(text);
-    }
+    const text = await readManifest(file);
+    const meta = format === '.json' ? parseManifest(text) : frontmatter(text);
     let updatedAt = null;
     try {
       updatedAt = (await stat(file)).mtime.toISOString();
