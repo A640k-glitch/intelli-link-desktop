@@ -1,0 +1,27 @@
+/* With the sidebar hidden, Settings is no longer reachable from it: show the bare icon next to the brand,
+   with no container, border or hover box. Hidden while the sidebar is open. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #titlebar .tb-settings-icon {
+  display: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.side-hidden #titlebar .tb-settings-icon {
+  display: inline-grid !important;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  margin: 0 0 0 2px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-2);
+  cursor: pointer;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.side-hidden #titlebar .tb-settings-icon:hover {
+  color: var(--text);
+  background: transparent !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.side-hidden #titlebar .tb-settings-icon .ic {
+  width: 16px;
+  height: 16px;
+}

@@ -1,0 +1,18 @@
+/* Hiding or showing the sidebar glides: the content column slides between 0 and the sidebar's width while the
+   sidebar fades and drifts. An older rule (transition: none !important on .app-body) cancelled the column's
+   slide, so the page jumped. app.js drops the column after SIDEBAR_MS (see setSidebar). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window > .app-body {
+  transition: grid-template-columns .28s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #sidebar {
+  transition: opacity .2s ease-out, transform .28s cubic-bezier(.22, 1, .36, 1) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window:is(.side-closing, .side-opening) #sidebar {
+  transform: translateX(-16px) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window > .app-body,
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #sidebar {
+    transition: none !important;
+  }
+}
