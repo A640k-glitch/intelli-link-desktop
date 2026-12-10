@@ -438,6 +438,7 @@ export function wirePaneDock(deps) {
     refreshTitles() { for (const pane of panes.values()) pane.chat?.render(); },
     terminalUpdated(ids) { panes.get('terminal')?.built?.updated?.(ids); },
     syncTerminalChat() { panes.get('terminal')?.built?.syncChat?.(); },
+    syncAgentCommands() { panes.get('terminal')?.built?.syncAgentCommands?.(); },
     dockedChatIds: () => layout.panes.filter(pane => pane.kind.startsWith('chat:')).map(pane => pane.kind.slice(5)),
     // Close every pane; the chosen orientation stays for next time.
     reset() { setLayout(setOrientation(emptyLayout(), orientationOf(layout))); },

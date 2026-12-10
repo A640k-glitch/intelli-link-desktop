@@ -1,0 +1,26 @@
+/* One-time hint with an arrow to the control it explains. Neutral surface, no accent, no focus ring. */
+.hint-callout {
+  position: fixed; z-index: 80; box-sizing: border-box; max-width: min(320px, calc(100vw - 16px));
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 8px;
+  padding: 10px 8px 10px 12px; border-radius: 12px;
+  background: var(--v2-sheet); color: var(--v2-text); box-shadow: var(--v2-shadow-pop);
+  font-size: 12.5px; line-height: 1.4;
+}
+.hint-callout::before {
+  content: ""; position: absolute; top: -5px; right: var(--arrow-right, 16px); width: 10px; height: 10px;
+  transform: rotate(45deg); background: var(--v2-sheet); box-shadow: -1px -1px 0 var(--v2-hairline);
+}
+.hint-callout-text { color: var(--v2-text-2); }
+.hint-callout button { border: 0; background: transparent; color: var(--v2-text); font: inherit; cursor: pointer; border-radius: 8px; outline: none; }
+.hint-callout-action { padding: 4px 8px; background: var(--v2-subtle); font-weight: 600; }
+.hint-callout-action:hover { background: var(--v2-selected); }
+.hint-callout-close { width: 22px; height: 22px; padding: 0; color: var(--v2-text-3); font-size: 16px; line-height: 1; }
+.hint-callout-close:hover { background: var(--v2-hover); }
+
+/* Agent-run commands inside the Terminal pane: a quiet collapsed group above the shell log. */
+.term-agent { margin-bottom: 10px; }
+.term-agent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; cursor: pointer; list-style: none; color: var(--v2-text-2); font-size: 12px; }
+.term-agent-head::-webkit-details-marker { display: none; }
+.term-agent-head:hover { background: var(--v2-hover); }
+.term-agent-count { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--v2-subtle); font-size: 11px; font-weight: 600; text-align: center; }
+.term-agent-log { display: grid; gap: 8px; padding-top: 6px; }

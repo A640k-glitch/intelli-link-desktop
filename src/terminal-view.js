@@ -50,7 +50,7 @@ const STATUS_TEXT = { done: '', failed: 'Failed', stopped: 'Stopped', running: '
 // host: the pane body. actions: the pane head's action row. deps.api is the
 // app's companion caller; deps.cwd() names the folder to start in.
 export function createTerminalPane(host, actions, deps) {
-  const { api, cwd: startFolder, chatId, esc, icon, onTitle, toast } = deps;
+  const { api, cwd: startFolder, chatId, esc, icon, onTitle, toast, agentCommands } = deps;
   let terminal = null;
   let version = 0;
   let entries = [];
@@ -63,9 +63,10 @@ export function createTerminalPane(host, actions, deps) {
   const history = [];
   let historyIndex = 0;
   const rows = new Map();
+  const agentRows = new Map();
 
   host.classList.add('terminal-pane');
-  host.innerHTML = `<div class="term-scroll" tabindex="-1"><div class="term-log" role="log" aria-live="polite"></div>
+  host.innerHTML = `<div class="term-scroll" tabindex="-1"><details class="term-agent" hidden><summary class="term-agent-head"><span>Run by agents in this chat</span><b class="term-agent-count"></b></summary><div class="term-agent-log"></div></details><div class="term-log" role="log" aria-live="polite"></div>
       <p class="term-empty">Commands run in this folder with ${esc(navigator.platform?.startsWith('Win') ? 'PowerShell' : 'the shell')}. <kbd>Ctrl C</kbd> stops a command, <kbd>Ctrl L</kbd> clears.</p></div>
     <form class="term-input" autocomplete="off">
       <span class="term-prompt"></span>
@@ -104,8 +105,8 @@ export function createTerminalPane(host, actions, deps) {
 
   function nearBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40; }
 
-  function drawEntry(entry) {
-    let row = rows.get(entry.id);
+  function drawEntry(entry, map = rows, into = log) {
+    let row = map.get(entry.id);
     if (!row) {
       row = document.createElement('details');
       row.className = 'term-entry';
@@ -114,8 +115,8 @@ export function createTerminalPane(host, actions, deps) {
       row.open = false;
       row.innerHTML = `<summary class="term-line"><span class="term-entry-folder"></span><code class="term-command"></code><span class="term-state"></span></summary>
         <div class="term-entry-body"><p class="term-cut" hidden>Earlier output was cut to keep the newest part.</p><pre class="term-output"></pre></div>`;
-      rows.set(entry.id, row);
-      log.append(row);
+      map.set(entry.id, row);
+      into.append(row);
     }
     row.dataset.state = entry.status;
     row.querySelector('.term-entry-folder').textContent = `${folderLabel(entry.cwd)} ›`;
@@ -127,6 +128,19 @@ export function createTerminalPane(host, actions, deps) {
     const pre = row.querySelector('.term-output');
     if (pre.textContent !== entry.output) pre.textContent = entry.output;
     pre.hidden = !entry.output;
+  }
+
+  // Commands the agents ran in this chat, read-only and collapsed, so the pane
+  // lists everything that ran here, not only what was typed into it.
+  function syncAgentCommands() {
+    const list = agentCommands?.() || [];
+    const group = host.querySelector('.term-agent');
+    const into = group.querySelector('.term-agent-log');
+    const ids = new Set(list.map(entry => entry.id));
+    for (const [id, row] of agentRows) if (!ids.has(id)) { row.remove(); agentRows.delete(id); }
+    for (const entry of list) drawEntry(entry, agentRows, into);
+    group.hidden = !list.length;
+    group.querySelector('.term-agent-count').textContent = list.length ? String(list.length) : '';
   }
 
   function render() {
@@ -188,6 +202,9 @@ export function createTerminalPane(host, actions, deps) {
     rows.clear();
     log.replaceChildren();
     empty.hidden = false;
+    agentRows.clear();
+    host.querySelector('.term-agent-log').replaceChildren();
+    syncAgentCommands();
     setRunning(false);
     prompt.textContent = `${folderLabel(startFolder?.() || '')} ›`;
     open().then(poll).catch(error => toast?.(error?.message || 'Could not restore this chat’s terminal.', 'err'));
@@ -277,6 +294,7 @@ export function createTerminalPane(host, actions, deps) {
   stopButton.addEventListener('click', stop);
   clearButton.addEventListener('click', clear);
 
+  syncAgentCommands();
   open().then(poll).catch(error => toast?.(error?.message || 'The terminal could not start. Is the local service running?', 'err'));
 
   return {
@@ -285,6 +303,7 @@ export function createTerminalPane(host, actions, deps) {
     // The companion came back: a terminal from before it restarted is gone.
     reconnect() { if (terminal) poll(); else open().then(poll).catch(() => {}); },
     syncChat,
+    syncAgentCommands,
     // The companion announced a change to these terminals.
     updated(ids) { if (terminal && ids?.includes(terminal.id)) poll(); },
     dispose() {

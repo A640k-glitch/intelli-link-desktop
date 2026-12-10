@@ -1,5 +1,7 @@
 import { wireRuns } from './agent-runs.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
+import { showCallout } from './hint-callout.js';
+import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
 import { syncChatUserMessageDisclosure } from './chat-message-disclosure.js';
@@ -4793,6 +4795,7 @@ function wireSplitView() {
     // The Terminal pane starts in the open chat's folder.
     createTerminal: (body, actions, hooks) => createTerminalPane(body, actions, {
       api, esc, icon, toast, ...hooks,
+      agentCommands: () => agentCommandRows(state.chat?.messages),
       cwd: () => state.chat?.cwd || state.chatCwd || state.runtime?.folder || '',
       chatId: () => state.chat?.threadId || `draft:${state.chatCwd || state.runtime?.folder || ''}`,
     }),
@@ -5739,6 +5742,7 @@ function renderChat() {
   }
   const data = state.chat;
   paneDock?.syncTerminalChat?.();
+  paneDock?.syncAgentCommands?.();
   const messages = chatMessages();
   // The composer names the model this chat records; refresh it whenever the
   // chat, its provider or its model changes, not only when providers reload.
@@ -5872,6 +5876,24 @@ function renderChat() {
 // theirs here, so both look and behave the same. Rows are kept and updated in
 // place, so scroll position, open tool rows and text selection survive.
 // busy: a message is being sent from this chat's composer.
+// The first two times an agent starts a command, point at the Terminal pane.
+const terminalHint = createTerminalHint({
+  count: () => Number(store.get('il-terminal-hint', '0')) || 0,
+  save: shown => store.set('il-terminal-hint', shown),
+  isDocked: () => Boolean(paneDock?.isDocked('terminal')),
+  show: () => {
+    const button = $('#tb-split-btn');
+    if (!button) return;
+    showCallout({
+      rect: getZoomedRect(button),
+      viewportWidth: getZoomedViewport().width,
+      text: 'Commands your agents run are listed in the Terminal pane, per chat. Open it from Split view.',
+      actionLabel: 'Open Terminal',
+      onAction: () => paneDock?.open('terminal'),
+    });
+  },
+});
+
 function renderTranscriptRows(host, scroller, { threadId, messages, working, busy }) {
   const perfParts = window.__perfTrace ? { provider: 0, create: 0, insert: 0, when: 0, selection: 0, userText: 0, markdown: 0, disclosure: 0, thinking: 0, timestamp: 0, other: 0 } : null;
   const wasFollowing = scroller && scroller.dataset.userScrolledUp !== 'true'
@@ -5951,6 +5973,7 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
     const when = messageTimestamp(message);
     if (perfParts) perfParts.when += performance.now() - whenStarted;
     if (tool) {
+      if (working) terminalHint.note(message);
       const duration = processDuration(message);
       const activeOperation = working && /^(started|running|in.?progress|background process started)$/i.test(message.status || '');
       const summary = row.querySelector('summary');
