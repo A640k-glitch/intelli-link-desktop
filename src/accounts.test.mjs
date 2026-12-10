@@ -1,5 +1,5 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { accountLimits, limitResetLabel } from './accounts.js';
 
 const now = new Date(2026, 11, 6, 14, 0);
@@ -26,7 +26,13 @@ test('a Claude window whose reset has passed is no longer reported as limited', 
     seven_day: { status: 'allowed_warning', usedPercent: 82, resetsAt: new Date(2026, 11, 9, 9, 0).toISOString() },
   };
   const rows = accountLimits({ provider: 'claude', id: 'a' }, { claudeLimits, now });
-  assert.deepEqual(rows.map(row => [row.label, row.status, row.used]), [['5-hour', 'allowed', null], ['Weekly', 'allowed_warning', 82]]);
+  assert.deepEqual(
+    rows.map((row) => [row.label, row.status, row.used]),
+    [
+      ['5-hour', 'allowed', null],
+      ['Weekly', 'allowed_warning', 82],
+    ],
+  );
 });
 
 test('OpenCode usage windows show on the active account for that provider only', () => {
@@ -39,7 +45,13 @@ test('OpenCode usage windows show on the active account for that provider only',
   };
   const account = { provider: 'opencode', integrationID: 'opencode', active: true };
   const rows = accountLimits(account, { openCodeLimits, now });
-  assert.deepEqual(rows.map(row => [row.label, row.used, row.status]), [['Rolling', 40, 'allowed'], ['Weekly', null, 'allowed']]);
+  assert.deepEqual(
+    rows.map((row) => [row.label, row.used, row.status]),
+    [
+      ['Rolling', 40, 'allowed'],
+      ['Weekly', null, 'allowed'],
+    ],
+  );
   assert.deepEqual(accountLimits({ ...account, active: false }, { openCodeLimits, now }), []);
   assert.deepEqual(accountLimits({ ...account, integrationID: 'openai' }, { openCodeLimits, now }), []);
 });

@@ -125,7 +125,7 @@ test('ensureActive switches only when the account is not already in use', async 
 
 test('connecting a key validates input and never repeats the key in an error', async () => {
   const key = 'sk-very-secret-key-123';
-  const { accounts, calls } = setup({ fail: (m, p) => (p.includes('/connect/key') ? `bad key ${key}` : null) });
+  const { accounts, calls } = setup({ fail: (_m, p) => (p.includes('/connect/key') ? `bad key ${key}` : null) });
   await assert.rejects(accounts.connectKey({ integrationID: '../x', key }), /valid provider/);
   await assert.rejects(accounts.connectKey({ integrationID: 'groq', key: 'short' }), /Paste the API key/);
   assert.equal(calls.length, 0);
