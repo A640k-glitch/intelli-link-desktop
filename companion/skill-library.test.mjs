@@ -257,8 +257,8 @@ test('a manifest over the size limit is listed but never read', async () => {
   });
 });
 
-test('a manifest that is a link is not followed', async t => {
-  await withTempDir(async dir => {
+test('a manifest that is a link is not followed', async (t) => {
+  await withTempDir(async (dir) => {
     await writeFile(join(dir, 'real.md'), 'secret text');
     await mkdir(join(dir, 'linked'));
     try {
