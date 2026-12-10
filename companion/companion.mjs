@@ -20,6 +20,7 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { createScheduleRoutes } from './schedule-routes.mjs';
 import { attachOpenCodeBrain, claudeInstructionArgs, writeInstructionsFile } from './brain-delivery.mjs';
 import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
 import { runAdmission } from './run-admission.mjs';
@@ -3938,6 +3939,14 @@ const capabilityRoutes = createCapabilityRoutes({
   onChanged: () => { capabilityCache = { at: 0, key: '', items: null }; },
 });
 
+const scheduleRoutes = createScheduleRoutes({
+  store: () => stateStore,
+  service: () => scheduleService,
+  codexReady: () => Boolean(child && codexInitialized),
+  codexOffline: () => codexExit,
+  codexModels: () => codexModels(),
+  parseBody: text => parseBody(text),
+});
 async function handleRoute(method, pathname, searchParams, bodyText, fresh = false) {
   if (!fresh && method === 'GET' && pathname === '/threads') {
     const result = await cachedRoute('threads', 3000, () => handleRoute(method, pathname, searchParams, bodyText, true));
@@ -4555,107 +4564,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   if (method === 'POST' && pathname === '/teams') {
     return {status:200,data:await startTeamChat(parseBody(bodyText))};
   }
-  if (pathname === '/schedules' && method === 'GET') {
-    const schedules = stateStore.listSchedules({ includeArchived: true }).map(schedule => ({
-      ...schedule,
-      lastOutcome: stateStore.getScheduleHistory(schedule.id, { limit: 1 })[0] || null,
-      active: stateStore.hasActiveScheduleOccurrence(schedule.id),
-    }));
-    return { status: 200, data: { schedules, paused: stateStore.schedulesPaused(), uptimeOnly: true, available: scheduleService.isAvailable(), policyVerified: scheduleService.isPolicyVerified() } };
-  }
-  if (pathname === '/schedules' && method === 'POST') {
-    const input = parseBody(bodyText);
-    if (!scheduleService.isPolicyVerified()) return { status: 503, data: { error: 'Scheduled runs are unavailable until the installed Codex read-only sandbox passes disposable-repository verification.' } };
-    if (!child || !codexInitialized) return { status: 503, data: { error: codexExit || 'ChatGPT / Codex is offline.' } };
-    if (typeof input.cwd !== 'string' || !isAbsolute(input.cwd)) return { status: 400, data: { error: 'Choose a project folder first.' } };
-    let cwd;
-    try {
-      cwd = await realpath(input.cwd);
-      if (!(await stat(cwd)).isDirectory()) throw new Error('Choose an existing folder.');
-      await access(cwd, constants.R_OK);
-    } catch (error) { return { status: 400, data: { error: `The read-only project folder is unavailable: ${error.message}` } }; }
-    const models = await codexModels();
-    const model = models.find(entry => entry.id === input.model);
-    if (!model || (input.effort && !model.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === input.effort))) {
-      return { status: 400, data: { error: 'Choose an available Codex model and supported reasoning effort.' } };
-    }
-    return { status: 200, data: scheduleService.createSchedule({ ...input, cwd, provider: 'codex', enabled: false }) };
-  }
-  if (pathname === '/schedules/update' && method === 'POST') {
-    const input = parseBody(bodyText);
-    if (typeof input.id !== 'string' || !input.patch || typeof input.patch !== 'object') return { status: 400, data: { error: 'Choose a schedule and enter its updated details.' } };
-    if (input.patch.model || input.patch.effort || input.patch.provider) {
-      if (input.patch.provider && input.patch.provider !== 'codex') return { status: 400, data: { error: 'Scheduled runs currently support Codex only.' } };
-      const existing = stateStore.getSchedule(input.id);
-      const modelId = input.patch.model || existing?.model;
-      const effort = Object.hasOwn(input.patch, 'effort') ? input.patch.effort : existing?.effort;
-      const models = await codexModels();
-      const model = models.find(entry => entry.id === modelId);
-      if (!model || (effort && !model.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === effort))) {
-        return { status: 400, data: { error: 'Choose an available Codex model and supported reasoning effort.' } };
-      }
-    }
-    if (input.patch.cwd) {
-      try {
-        const cwd = await realpath(input.patch.cwd);
-        if (!(await stat(cwd)).isDirectory()) throw new Error('Choose an existing folder.');
-        await access(cwd, constants.R_OK);
-        input.patch.cwd = cwd;
-      } catch (error) { return { status: 400, data: { error: `The read-only project folder is unavailable: ${error.message}` } }; }
-    }
-    return { status: 200, data: scheduleService.updateSchedule(input.id, input.patch) };
-  }
-  if (pathname === '/schedules/archive' && method === 'POST') {
-    const input = parseBody(bodyText);
-    return { status: 200, data: scheduleService.archiveSchedule(input.id) };
-  }
-  if (pathname === '/schedules/toggle' && method === 'POST') {
-    const input = parseBody(bodyText);
-    if (typeof input.enabled !== 'boolean') return { status: 400, data: { error: 'Choose whether this schedule should run.' } };
-    if (input.enabled && input.confirmed !== true) return { status: 400, data: { error: 'Review the schedule details and explicitly confirm before enabling it.' } };
-    if (input.enabled && (!child || !codexInitialized)) return { status: 503, data: { error: codexExit || 'ChatGPT / Codex is offline.' } };
-    if (input.enabled && !scheduleService.isAvailable()) return { status: 503, data: { error: 'Scheduled runs are unavailable because Windows sleep detection is not active.' } };
-    if (input.enabled) {
-      const schedule = stateStore.getSchedule(input.id);
-      const models = await codexModels();
-      const model = models.find(entry => entry.id === schedule?.model);
-      if (!model || (schedule.effort && !model.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === schedule.effort))) {
-        return { status: 400, data: { error: 'The saved Codex model or reasoning level is no longer available.' } };
-      }
-    }
-    return { status: 200, data: scheduleService.toggleSchedule(input.id, input.enabled) };
-  }
-  if (pathname === '/schedules/pause-all' && method === 'POST') {
-    const input = parseBody(bodyText);
-    if (typeof input.paused !== 'boolean') return { status: 400, data: { error: 'Choose whether to pause all scheduled runs.' } };
-    return { status: 200, data: { paused: await scheduleService.pauseAll(input.paused) } };
-  }
-  if (pathname === '/schedules/run' && method === 'POST') {
-    if (!scheduleService.isAvailable()) return { status: 503, data: { error: 'Scheduled runs are unavailable because Windows sleep detection is not active.' } };
-    const input = parseBody(bodyText);
-    return { status: 200, data: await scheduleService.runNow(input.id, input.requestId) };
-  }
-  if (pathname === '/schedules/history' && method === 'GET') {
-    const id = searchParams.get('id');
-    if (!id || !stateStore.getSchedule(id)) return { status: 404, data: { error: 'Schedule history is unavailable.' } };
-    const limitValue = Number(searchParams.get('limit'));
-    const limit = Number.isInteger(limitValue) && limitValue >= 1 && limitValue <= 100 ? limitValue : 50;
-    let cursor = null;
-    const rawCursor = searchParams.get('cursor');
-    if (rawCursor) {
-      try {
-        const value = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'));
-        if (typeof value.claimedAt === 'string' && typeof value.id === 'string') cursor = value;
-      } catch { return { status: 400, data: { error: 'History cursor is invalid. Refresh the list and try again.' } }; }
-    }
-    const page = stateStore.getScheduleHistory(id, { cursor, limit: limit + 1 });
-    const history = page.slice(0, limit);
-    const last = history.at(-1);
-    const nextCursor = page.length > limit && last
-      ? Buffer.from(JSON.stringify({ claimedAt: last.claimedAt, id: last.id }), 'utf8').toString('base64url')
-      : null;
-    return { status: 200, data: { history, nextCursor } };
-  }
+  const scheduleResult = await scheduleRoutes.handle(method, pathname, searchParams, bodyText);
+  if (scheduleResult) return scheduleResult;
   if (method === 'GET' && pathname === '/runs') {
     const runs = [...listRuns(), ...[...providerRuns.values()].map(providerRunSnapshot)]
       .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
