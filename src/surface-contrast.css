@@ -1,0 +1,22 @@
+/* Contrast across the four themes: the cards added for the Terminal pane, subagents, questions and the hint
+   blended into the page (surface steps of 1.05-1.1:1 and a 6% hairline), and the small grey text on them dipped
+   under 4.5:1 in the light theme. A ring in the text colour at 15% separates them in every theme (no accent
+   colour, no stripe), and the small text mixes in a little of the main text colour. */
+#window {
+  --il-ring: 0 0 0 1px color-mix(in srgb, var(--v2-text) 15%, transparent);
+  --il-quiet: color-mix(in srgb, var(--v2-text-3) 70%, var(--v2-text));
+}
+html:not(#_):not(#__):not(#___):not(#____) #window .term-entry,
+html:not(#_):not(#__):not(#___):not(#____) #window .term-input,
+html:not(#_):not(#__):not(#___):not(#____) #window .term-agent-head,
+#window #chat-team-status .chat-team-panel,
+#window #chat-team-status .team-agent[open],
+#window #approval-dialog .approval-option,
+#window #approval-dialog:not(.is-floating) { box-shadow: var(--il-ring); }
+#window #approval-dialog.is-floating { box-shadow: var(--il-ring), var(--v2-shadow-pop); }
+.hint-callout { box-shadow: var(--il-ring), var(--v2-shadow-pop); }
+html:not(#_):not(#__):not(#___):not(#____) #window .term-line .term-time,
+html:not(#_):not(#__):not(#___):not(#____) #window .term-entry-folder,
+html:not(#_):not(#__):not(#___):not(#____) #window .term-prompt,
+html:not(#_):not(#__):not(#___):not(#____) #window .term-state { color: var(--il-quiet); }
+#window #chat-team-status :is(.team-group-head, .team-title small, .team-state, .team-label, .team-note, .team-meta, .team-act small) { color: var(--il-quiet); }

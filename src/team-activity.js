@@ -68,15 +68,14 @@ export function teamMembersMarkup(members, { esc, open = new Set(), activityFor 
         .map(({ member, index, status }) => {
           const key = `${member.name || 'member'}|${index}`;
           const color = /^#[0-9a-f]{6}$/i.test(member.color || '') ? member.color : '#7f8b90';
-          const model = member.actualModel || member.model || 'Lead chooses';
-          const effort = member.actualEffort || member.effort || 'Lead chooses';
+          const meta = [member.actualModel || member.model, member.actualEffort || member.effort].filter(Boolean).join(' · ') || 'Model and effort chosen by the lead';
           const thread = member.agentThreadId ? esc(member.agentThreadId) : '';
           const report = String(member.report || '').trim();
           return `<details class="team-agent" data-member-key="${esc(key)}"${open.has(key) ? ' open' : ''}${thread ? ` data-agent-thread="${thread}"` : ''} style="--agent-color:${color}">
   <summary><span class="team-dot" aria-hidden="true"></span><span class="team-title"><strong>${esc(member.name || `Teammate ${index + 1}`)}</strong><small>${esc(firstLine(report || member.task || 'Working on the team goal'))}</small></span><span class="team-state">${esc(status.label)}</span></summary>
   <div class="team-body">
     <p class="team-label">Assignment</p><p>${esc(member.task || 'No assignment was recorded.')}</p>
-    <p class="team-meta">${esc(model)} · ${esc(effort)}</p>
+    <p class="team-meta">${esc(meta)}</p>
     ${report ? `<p class="team-label">Report</p><p>${esc(report)}</p>` : ''}
     ${thread ? `<div class="team-activity" data-activity-for="${thread}">${activityFor(member)}</div>` : '<p class="team-note">This subagent has no separate work log yet.</p>'}
   </div>
