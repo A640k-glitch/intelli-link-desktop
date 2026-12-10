@@ -2,6 +2,7 @@ import { wireRuns } from './agent-runs.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
 import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
+import { openOpenCodeConnect } from './opencode-connect.js';
 import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
@@ -6971,6 +6972,14 @@ function wireAccountAdding() {
         return;
       }
       if (kind === 'openai-key') openKeyForm(button);
+      if (kind === 'opencode' || kind === 'opencode-provider') {
+        openOpenCodeConnect(button, {
+          preset: kind === 'opencode' ? { integrationID: 'opencode', method: 'oauth:device' } : null,
+          api, toast, errorMessage,
+          openExternal: url => (isTauri ? invoke('open_external', { url }).catch(error => toast(errorMessage(error), 'err')) : window.open(url, '_blank', 'noopener')),
+          onConnected: () => { accountsController?.refresh(); queueProviderRefresh(true); },
+        });
+      }
     });
   }
 }
@@ -9222,7 +9231,7 @@ function wire() {
   const runsController = wireRuns({api,invoke,isTauri,state,navigate,allModels,upgradeSelects,
     providerMark: provider => providerLogoMarkup(provider),
     openThread: threadId => openChatInMain?.(threadId)});
-  accountsController = wireAccounts({ api, state, toast, errorMessage, onChange: () => { queueProviderRefresh(true); renderChatModelSelect(); } });
+  accountsController = wireAccounts({ api, state, toast, errorMessage, onOpenCodeSignIn: () => $('[data-account-add="opencode"]')?.click(), onChange: () => { queueProviderRefresh(true); renderChatModelSelect(); } });
   wireAccountAdding();
   wireDocs();
   refreshRuns = runsController.refresh;

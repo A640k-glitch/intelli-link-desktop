@@ -66,6 +66,20 @@ test('credentials become accounts with names, kinds and distinct colours', async
   assert.deepEqual(colours(), { cred_a: '#111111', cred_b: '#222222' });
 });
 
+test('OpenCode own sign-ins are told apart from the providers it runs models with', async () => {
+  const { accounts } = setup({
+    credentials: [credential('cred_a'), credential('cred_b', { integrationID: 'opencode', label: 'Me' })],
+    integrations: [integration('openai', 'OpenAI'), integration('opencode', 'OpenCode Console')],
+  });
+  assert.deepEqual(
+    (await accounts.list()).map((a) => [a.integrationName, a.own]),
+    [
+      ['OpenAI', false],
+      ['OpenCode Console', true],
+    ],
+  );
+});
+
 test('a saved colour is kept and one for a removed credential is dropped', async () => {
   const { accounts, colours } = setup({ credentials: [credential('cred_a')] });
   await accounts.update('opencode:cred_a', { color: '#333333' });

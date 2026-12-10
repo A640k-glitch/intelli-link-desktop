@@ -30,6 +30,7 @@ import { createTerminals } from './terminal.mjs';
 import { readableError } from './error-text.mjs';
 import { readSecret, writeSecret } from './secret-file.mjs';
 import { createAccountStore } from './accounts.mjs';
+import { openCodeUsage } from './opencode-usage.mjs';
 import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
 import { createOpenCodeAccounts } from './opencode-accounts.mjs';
 import { createScheduleService } from './schedule-service.mjs';
@@ -1949,10 +1950,7 @@ async function syncOpenCodeSession(session, { quick = false } = {}) {
   session.historyTruncated = Boolean(truncated);
 
   const entries = [];
-  let input = 0;
-  let output = 0;
-  let reasoningTokens = 0;
-  let cacheRead = 0;
+  const replyTokenRows = [];
 
   for (const row of rows) {
     const info = openCodeMessageInfo(row);
@@ -2039,27 +2037,16 @@ async function syncOpenCodeSession(session, { quick = false } = {}) {
       });
     }
 
-    input += info.tokens?.input || row.tokens?.input || 0;
-    output += info.tokens?.output || row.tokens?.output || 0;
-    reasoningTokens += info.tokens?.reasoning || row.tokens?.reasoning || 0;
-    cacheRead += info.tokens?.cache?.read || row.tokens?.cache?.read || 0;
+    replyTokenRows.push(info.tokens || row.tokens);
   }
 
   // The inbox owns messages that have not been delivered yet. Keeping a local
   // copy of a delivered message makes it survive forever after the server
   // records the real one, which is what produced phantom "queued" counts.
   session.messages = entries;
-  if (complete && (input || output || reasoningTokens || cacheRead)) {
-    const contextWindow = session.contextWindow || (session.model && session.model.includes('openai') ? 628000 : 1048576);
-    session.usage = {
-      input_tokens: input,
-      output_tokens: output,
-      reasoning_output_tokens: reasoningTokens,
-      cached_input_tokens: cacheRead,
-      context_window: contextWindow,
-      model_context_window: contextWindow,
-    };
-  }
+  // The context meter follows the latest reply, so it also updates from a quick, partial read.
+  const contextWindow = session.contextWindow || (session.model && session.model.includes('openai') ? 628000 : 1048576);
+  session.usage = openCodeUsage(replyTokenRows, contextWindow, { complete, previous: session.usage });
   const latestTime = openCodeMessageTime(rows.at(-1));
   const latestMessageTime = Number(latestTime.created || latestTime.updated || 0);
   if (latestMessageTime > 0) session.updatedAt = new Date(latestMessageTime).toISOString();
@@ -4422,7 +4409,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     const [openCodeList, openCodeLimits] = opencodeServiceRunning()
       ? await Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
       : [[], null];
-    return { status: 200, data: { accounts: [...accounts, ...openCodeList], palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id), openCodeLimits } };
+    return { status: 200, data: { accounts: [...accounts, ...openCodeList], palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id), openCodeLimits, openCodeAvailable: opencodeServiceRunning() } };
   }
   const openCodeAccountResult = await openCodeAccountRoutes.handle(method, pathname, bodyText);
   if (openCodeAccountResult) return openCodeAccountResult;

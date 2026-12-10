@@ -9,6 +9,9 @@ const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 const INTEGRATION_TTL_MS = 60_000;
 const KINDS = { key: 'api_key', oauth: 'oauth', external: 'external' };
+// OpenCode's own accounts: the Console sign-in (opencode.ai) and an OpenCode Go key. Every other credential
+// belongs to another provider (OpenAI, Groq...) that OpenCode runs models with.
+const OWN_INTEGRATIONS = new Set(['opencode', 'opencode-go']);
 
 export const isOpenCodeAccountId = (id) => typeof id === 'string' && id.startsWith(ID_PREFIX);
 const credentialId = (accountId) => {
@@ -99,6 +102,7 @@ export function createOpenCodeAccounts({ request, colourStore, palette }) {
       kind: KINDS[credential.value?.type] || 'external',
       integrationID: credential.integrationID,
       integrationName: names.get(credential.integrationID) || credential.integrationID,
+      own: OWN_INTEGRATIONS.has(credential.integrationID),
       label: String(credential.label || names.get(credential.integrationID) || credential.integrationID).slice(0, 60),
       color: next[credential.id],
       active: credential.active === true,

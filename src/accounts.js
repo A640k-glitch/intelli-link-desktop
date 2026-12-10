@@ -2,8 +2,8 @@
 // chip in the chat composer. Switching an account in a chat keeps the chat's
 // thread or session; the next turn simply runs as the chosen account.
 
-const PROVIDER_NAMES = { claude: 'Claude', codex: 'ChatGPT / Codex' };
-const KIND_NAMES = { subscription: 'Subscription token', api_key: 'API key', chatgpt: 'ChatGPT sign-in', cli: 'Claude Code sign-in' };
+const PROVIDER_NAMES = { claude: 'Claude', codex: 'ChatGPT / Codex', opencode: 'OpenCode' };
+const KIND_NAMES = { subscription: 'Subscription token', api_key: 'API key', chatgpt: 'ChatGPT sign-in', cli: 'Claude Code sign-in', oauth: 'Sign-in', external: 'External credentials' };
 
 function element(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -18,7 +18,7 @@ function limitLabel(minutes) {
 }
 
 // Five-hour and weekly windows for an account, newest data first.
-export function accountLimits(account, { codexLimits, claudeLimits, now = new Date() }) {
+export function accountLimits(account, { codexLimits, claudeLimits, openCodeLimits, now = new Date() }) {
   const rows = [];
   if (account.provider === 'codex' && account.active) {
     const limits = codexLimits?.rateLimits || codexLimits;
@@ -38,6 +38,14 @@ export function accountLimits(account, { codexLimits, claudeLimits, now = new Da
       // has passed, the old status and percentage no longer hold.
       if (resetsAt && resetsAt <= now) rows.push({ label, used: null, status: 'allowed', resetsAt: null });
       else rows.push({ label, used: item.usedPercent, status: item.status, resetsAt });
+    }
+  }
+  // OpenCode reports usage for its subscription workspace, shown on the account signed in to that provider.
+  if (account.provider === 'opencode' && account.active && openCodeLimits?.integrationID === account.integrationID) {
+    for (const item of openCodeLimits.rows || []) {
+      const resetsAt = item.resetsAt ? new Date(item.resetsAt) : null;
+      if (resetsAt && resetsAt <= now) rows.push({ label: item.label, used: null, status: 'allowed', resetsAt: null });
+      else rows.push({ label: item.label, used: item.usedPercent, status: item.limited ? 'limited' : 'allowed', resetsAt });
     }
   }
   return rows;
@@ -66,10 +74,12 @@ function limitBars(rows) {
   }));
 }
 
-export function wireAccounts({ api, state, toast, errorMessage, confirmAction = message => window.confirm(message), onChange = () => {} }) {
+export function wireAccounts({ api, state, toast, errorMessage, confirmAction = message => window.confirm(message), onChange = () => {}, onOpenCodeSignIn = () => {} }) {
   let accounts = [];
   let palette = [];
   let claudeLimits = null;
+  let openCodeLimits = null;
+  let openCodeAvailable = false;
   let loading = null;
 
   async function refresh() {
@@ -78,6 +88,8 @@ export function wireAccounts({ api, state, toast, errorMessage, confirmAction = 
       accounts = data.accounts || [];
       palette = data.palette || [];
       claudeLimits = data.claudeLimits || null;
+      openCodeLimits = data.openCodeLimits || null;
+      openCodeAvailable = data.openCodeAvailable === true;
       render();
       return accounts;
     }).catch(() => accounts).finally(() => { loading = null; });
@@ -85,7 +97,7 @@ export function wireAccounts({ api, state, toast, errorMessage, confirmAction = 
   }
 
   function limitsSource() {
-    return { codexLimits: state.rateLimits, claudeLimits };
+    return { codexLimits: state.rateLimits, claudeLimits, openCodeLimits };
   }
 
   async function activate(account, threadId = null) {
@@ -122,14 +134,14 @@ export function wireAccounts({ api, state, toast, errorMessage, confirmAction = 
     use.onclick = () => activate(account);
     const remove = element('button', { type: 'button', className: 'btn tiny quiet', textContent: 'Remove' });
     remove.onclick = async () => {
-      if (!confirmAction(`Remove ${account.label}? Its saved sign-in is deleted from this PC.`)) return;
+      if (!confirmAction(account.provider === 'opencode' ? `Remove ${account.label}? OpenCode forgets this sign-in.` : `Remove ${account.label}? Its saved sign-in is deleted from this PC.`)) return;
       try { await api('/accounts/remove', { method: 'POST', body: { id: account.id } }); toast('Account removed', 'info'); await refresh(); onChange(account); }
       catch (error) { toast(errorMessage(error), 'err'); }
     };
     const row = element('div', { className: `account-row${account.active ? ' is-active' : ''}` },
       element('i', { className: 'account-dot' }),
       element('div', { className: 'account-main' }, name,
-        element('small', { textContent: [PROVIDER_NAMES[account.provider], KIND_NAMES[account.kind]].filter(Boolean).join(' · ') }),
+        element('small', { textContent: accountSubtitle(account) }),
         limitBars(accountLimits(account, limitsSource()))),
       swatches,
       element('div', { className: 'account-actions' }, use, remove));
@@ -137,20 +149,48 @@ export function wireAccounts({ api, state, toast, errorMessage, confirmAction = 
     return row;
   }
 
+  // OpenCode's own sign-in is its Console account; a credential for OpenAI, Groq and the like is that provider's
+  // sign-in that OpenCode runs models with, so it is named for the provider and listed apart.
+  function accountSubtitle(account) {
+    if (account.provider !== 'opencode') return [PROVIDER_NAMES[account.provider], KIND_NAMES[account.kind]].filter(Boolean).join(' · ');
+    return account.own
+      ? ['OpenCode', account.integrationName, KIND_NAMES[account.kind]].filter(Boolean).join(' · ')
+      : [account.integrationName, KIND_NAMES[account.kind], 'used by OpenCode'].filter(Boolean).join(' · ');
+  }
+
+  function openCodeGroup(list) {
+    const own = list.filter(account => account.own);
+    const others = list.filter(account => !account.own);
+    if (!own.length && !others.length && !openCodeAvailable) return null;
+    const signIn = element('button', { type: 'button', className: 'btn tiny', textContent: 'Sign in' });
+    signIn.onclick = onOpenCodeSignIn;
+    const placeholder = element('div', { className: 'account-row' },
+      element('i', { className: 'account-dot' }),
+      element('div', { className: 'account-main' }, element('strong', { className: 'account-name-static', textContent: 'OpenCode Console' }),
+        element('small', { textContent: 'Not signed in · your OpenCode Go allowance and usage show here' })),
+      element('div', { className: 'account-actions' }, signIn));
+    return element('div', { className: 'account-group' },
+      element('h3', { textContent: PROVIDER_NAMES.opencode }),
+      ...(own.length ? own.map(accountRow) : [placeholder]),
+      ...(others.length ? [element('h4', { className: 'account-subgroup', textContent: 'Providers OpenCode uses' }), ...others.map(accountRow)] : []));
+  }
+
   function renderList() {
     const host = document.getElementById('accounts-list');
     if (!host) return;
     if (!state.connected) { host.replaceChildren(element('p', { className: 'hint', textContent: 'Accounts appear when the local service connects.' })); return; }
-    if (!accounts.length) { host.replaceChildren(element('p', { className: 'hint', textContent: 'No accounts yet. Add one below.' })); return; }
+    const openCode = openCodeGroup(accounts.filter(account => account.provider === 'opencode'));
+    if (!accounts.length && !openCode) { host.replaceChildren(element('p', { className: 'hint', textContent: 'No accounts yet. Add one below.' })); return; }
     const groups = ['codex', 'claude'].map(provider => [provider, accounts.filter(account => account.provider === provider)]).filter(([, list]) => list.length);
     host.replaceChildren(...groups.map(([provider, list]) => element('div', { className: 'account-group' },
-      element('h3', { textContent: PROVIDER_NAMES[provider] }), ...list.map(accountRow))));
+      element('h3', { textContent: PROVIDER_NAMES[provider] }), ...list.map(accountRow))), ...(openCode ? [openCode] : []));
   }
 
   // The composer chip names the account a chat runs as: the main chat's, or a
   // docked chat's when renderChipFor is given its own chip, menu and chat.
   function chatProvider(chat) {
-    const provider = chat?.provider || (String(state.selectedModel || '').startsWith('claude') ? 'claude' : 'codex');
+    const model = String(state.selectedModel || '');
+    const provider = chat?.provider || (model.startsWith('claude') ? 'claude' : model.startsWith('opencode/') ? 'opencode' : 'codex');
     return PROVIDER_NAMES[provider] ? provider : null;
   }
 
