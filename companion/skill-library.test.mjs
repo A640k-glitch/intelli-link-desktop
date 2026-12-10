@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 import test from 'node:test';
@@ -254,5 +254,21 @@ test('a manifest over the size limit is listed but never read', async () => {
     const [tool] = await scanToolManifests(dir, 'test');
     assert.equal(tool.name, 'huge');
     assert.equal(tool.description.length < 1000, true);
+  });
+});
+
+test('a manifest that is a link is not followed', async t => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, 'real.md'), 'secret text');
+    await mkdir(join(dir, 'linked'));
+    try {
+      await symlink(join(dir, 'real.md'), join(dir, 'linked', 'SKILL.md'), 'file');
+    } catch {
+      t.skip('this account may not create file links');
+      return;
+    }
+    const [item] = await scanSkills(dir, 'test');
+    assert.equal(item.name, 'linked');
+    assert.equal(item.description.includes('secret'), false);
   });
 });

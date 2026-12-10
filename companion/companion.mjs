@@ -3609,21 +3609,25 @@ async function createCapability(input) {
 
 // Library files only. Symlinks and junctions are resolved first, so a link
 // inside a library folder cannot expose a file elsewhere on the PC.
+// The resolved path of a file the library may read or write, or null. Callers use this path, not the one they
+// were given, so a link changed after the check cannot point the read or write somewhere else.
 async function allowedPath(path) {
-  if (typeof path !== 'string' || !path || path.length > 1024 || !isAbsolute(path) || path.includes('\0')) return false;
+  if (typeof path !== 'string' || !path || path.length > 1024 || !isAbsolute(path) || path.includes('\0')) return null;
   const real = await realpath(path).catch(() => null);
-  if (!real) return false;
-  if (real === await realpath(CONFIG_FILE).catch(() => resolve(CONFIG_FILE))) return true;
-  if (await isLibrarySecret(real, LIBRARY_DIR, DEFAULT_SOURCES.tools)) return false;
+  if (!real) return null;
+  if (real === await realpath(CONFIG_FILE).catch(() => resolve(CONFIG_FILE))) return real;
+  if (await isLibrarySecret(real, LIBRARY_DIR, DEFAULT_SOURCES.tools)) return null;
   const roots = await activeRoots();
   for (const list of Object.values(roots)) {
     for (const root of list) {
       const realRoot = await realpath(root).catch(() => null);
-      if (realRoot && inside(real, realRoot)) return true;
+      if (realRoot && inside(real, realRoot)) return real;
     }
   }
-  return false;
+  return null;
 }
+
+const LINKED_FILE = { status: 403, data: { error: 'That file has other hard links, so it can not be opened here.' } };
 
 
 function parseMcpServers(text) {
@@ -3945,11 +3949,13 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
 
   if (method === 'GET' && pathname === '/capability') {
     const path = searchParams.get('path');
-    if (!(await allowedPath(path))) return { status: 403, data: { error: 'That file is outside the allowed library folders.' } };
-    const info = await stat(path);
+    const real = await allowedPath(path);
+    if (!real) return { status: 403, data: { error: 'That file is outside the allowed library folders.' } };
+    const info = await stat(real);
     if (!info.isFile()) return { status: 400, data: { error: 'Not a file' } };
+    if (info.nlink > 1) return LINKED_FILE;
     if (info.size > MAX_EDIT) return { status: 413, data: { error: 'File is larger than 512 KB.' } };
-    const content = await readFile(path, 'utf8');
+    const content = await readFile(real, 'utf8');
     return {
       status: 200,
       data: {
@@ -3970,18 +3976,20 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
 
   if (method === 'PUT' && pathname === '/capability') {
     const input = parseBody(bodyText);
-    if (!(await allowedPath(input.path))) return { status: 403, data: { error: 'That file is outside the allowed library folders.' } };
+    const real = await allowedPath(input.path);
+    if (!real) return { status: 403, data: { error: 'That file is outside the allowed library folders.' } };
     if (typeof input.content !== 'string') return { status: 400, data: { error: 'Content must be text' } };
     if (Buffer.byteLength(input.content, 'utf8') > MAX_EDIT) return { status: 413, data: { error: 'File is larger than 512 KB.' } };
-    const info = await stat(input.path);
+    const info = await stat(real);
     if (!info.isFile()) return { status: 400, data: { error: 'Not a file' } };
+    if (info.nlink > 1) return LINKED_FILE;
     if (resolve(input.path) === resolve(CONFIG_FILE)) {
       try { await writeFile(`${CONFIG_FILE}.intelli-link.bak`, await readFile(CONFIG_FILE)); } catch {}
     }
-    if (typeof input.original === 'string' && await readFile(input.path,'utf8') !== input.original) return {status:409,data:{error:'This file changed on disk. Reopen it before saving.'}};
-    const temp = `${input.path}.${randomBytes(8).toString('hex')}.tmp`;
+    if (typeof input.original === 'string' && await readFile(real,'utf8') !== input.original) return {status:409,data:{error:'This file changed on disk. Reopen it before saving.'}};
+    const temp = `${real}.${randomBytes(8).toString('hex')}.tmp`;
     await writeFile(temp, input.content, 'utf8');
-    await rename(temp, input.path);
+    await rename(temp, real);
     capabilityCache = { at: 0, key: '', items: null };
     return {
       status: 200,
@@ -3989,7 +3997,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
         saved: true,
         path: input.path,
         bytes: Buffer.byteLength(input.content, 'utf8'),
-        updatedAt: (await stat(input.path)).mtime.toISOString(),
+        updatedAt: (await stat(real)).mtime.toISOString(),
         backup: resolve(input.path) === resolve(CONFIG_FILE) ? `${CONFIG_FILE}.intelli-link.bak` : null,
       },
     };

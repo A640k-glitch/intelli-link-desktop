@@ -2,7 +2,7 @@
 // Moved out of companion.mjs; only whitespace formatting differs.
 
 import { existsSync } from 'node:fs';
-import { open, readdir, stat } from 'node:fs/promises';
+import { lstat, open, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 function inside(child, parent) {
@@ -101,6 +101,8 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 async function readManifest(file) {
   let handle;
   try {
+    // A manifest that is itself a link could point at any file; it is not followed.
+    if ((await lstat(file)).isSymbolicLink()) return '';
     handle = await open(file, 'r');
     // Read from the open file and never more than one byte past the limit, so a file that grows after the size
     // check is still cut short.

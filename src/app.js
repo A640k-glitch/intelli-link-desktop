@@ -6,6 +6,7 @@ import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
 import { isInPageLink } from './answer-links.js';
+import { createSharedGets } from './shared-get.js';
 import { syncChatUserMessageDisclosure, syncChatUserMessageDisclosures } from './chat-message-disclosure.js';
 import { effortChoices, modelMenuMarkup } from './model-menu.js';
 import { fitUiScale } from './ui-scale.js';
@@ -924,24 +925,11 @@ function errorMessage(error, fallback = 'This action could not be completed. Try
   return readableError(error.message) || fallback;
 }
 
-// Boot asks for /threads and /capabilities twice at once; callers of these two share one request. Only these:
-// any other GET can follow a write and must not join a read that started before it. A shared result is copied
-// per caller so neither can change the other's; a request nobody joined is handed over as it is.
-const SHARED_GETS = new Set(['/threads', '/capabilities']);
-const inflightGets = new Map();
+const sharedGets = createSharedGets(['/threads', '/capabilities'], path => apiRequest(path));
 function api(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET' || !SHARED_GETS.has(path) || options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
-  const key = `${state.base}|${state.token || ''}|${path}`;
-  let entry = inflightGets.get(key);
-  if (entry) entry.joined = true;
-  else {
-    entry = { joined: false };
-    entry.promise = apiRequest(path, options).finally(() => inflightGets.delete(key));
-    inflightGets.set(key, entry);
-  }
-  const shared = entry;
-  return shared.promise.then(data => (shared.joined && data && typeof data === 'object' ? structuredClone(data) : data));
+  if (method !== 'GET' || options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
+  return sharedGets.get(`${state.base}|${state.token || ''}`, path);
 }
 
 async function apiRequest(path, options = {}) {

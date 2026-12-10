@@ -514,24 +514,8 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     }
     entry.run = run;
     const { row, body } = entry;
-    const assignment = run.title.match(/Your assignment:\s*([^\n]+)/i);
-    const reviewer = /^Review this shared goal:/i.test(run.title);
-    const goal = run.title.replace(/^(?:Shared goal|Review this shared goal):\s*/i, '')
-      .split(/\s*Your assignment:|\s*Prepare review criteria/i)[0].trim().replace(/\.{2,}$/, '.');
-    const instruction = assignment?.[1].trim();
-    const replyTest = /^Verify team routing with a one-sentence reply from each participant\./i.test(goal);
-    const testWord = replyTest && instruction?.match(/^Reply with route (alpha|beta)\.?$/i)?.[1];
-    let title = instruction || (reviewer ? goal : run.title);
-    let description = assignment ? `Team goal: ${goal} This worker’s task: ${instruction}`
-      : reviewer ? `This reviewer was asked to check the workers’ reports against the team goal: ${goal}`
-      : '';
-    if (testWord) {
-      title = `Check the worker’s reply (“${testWord}”)`;
-      description = `This was a test of how the team exchanges messages. Each worker was given a different phrase so the reviewer could tell the replies apart. This worker was asked to send one sentence containing “Route ${testWord}.” The task called for no file changes.`;
-    } else if (replyTest && reviewer) {
-      title = 'Check that each worker sent the requested reply';
-      description = 'The reviewer was asked to compare each worker’s reply with its assigned phrase and check that each report contained one sentence. The team was asked to leave project files unchanged.';
-    }
+    const title = run.title;
+    const description = '';
     const provider = run.provider || 'codex';
     const providerName = PROVIDER_NAMES[provider] || PROVIDER_NAMES.codex;
     const group = runGroup(run);
@@ -554,8 +538,8 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     const folder = String(run.cwd || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean).at(-1)?.replace(/-agent-[0-9a-f]{8}$/i, '') || '';
     const role = row.querySelector('.run-summary-copy small');
     // Provider (logo) and folder live in the opened details; the row keeps only a team role.
-    role.textContent = assignment ? 'Worker' : reviewer ? 'Reviewer' : '';
-    role.hidden = !role.textContent;
+    role.textContent = '';
+    role.hidden = true;
     const task = body.querySelector('.run-task');
     task.textContent = run.title;
     task.hidden = title === run.title;
@@ -570,7 +554,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     status.classList.toggle('is-working', working);
     status.dataset.group = group;
     const meta = body.querySelector('.run-meta');
-    const access = run.policyVersion ? 'Scheduled policy' : run.role === 'Reviewer' ? 'Read-only' : {full:'Full access (no sandbox)',auto:'Approve for me',ask:'Ask for approval'}[run.permissionMode];
+    const access = run.policyVersion ? 'Scheduled policy' : {full:'Full access (no sandbox)',auto:'Approve for me',ask:'Ask for approval'}[run.permissionMode];
     const fields = [
       ['Agent', [providerName, run.model].filter(Boolean).join(' · ')],
       ['Folder', folder || run.cwd, run.cwd],
