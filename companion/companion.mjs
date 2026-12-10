@@ -20,6 +20,7 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { attachOpenCodeBrain, claudeInstructionArgs, writeInstructionsFile } from './brain-delivery.mjs';
 import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
 import { runAdmission } from './run-admission.mjs';
 import { createUsageGate } from './usage-gate.mjs';
@@ -80,6 +81,31 @@ async function agentInstructionsFor() {
   const brain = await readAgentInstructions();
   const skills = (await scanCapabilities(false, null, { workspace: false }).catch(() => [])).filter(item => item.type === 'skill');
   return composeAgentInstructions(brain, skills);
+}
+
+// The same text for Claude Code (an appended system prompt file) and OpenCode (a session instruction entry).
+// A failure here never stops a chat: the agent then runs without the Main Brain and the log says so.
+const BRAIN_DIR = join(LIBRARY_DIR, 'brain');
+async function brainFileForClaude() {
+  try {
+    const text = await agentInstructionsFor();
+    return text.trim() ? await writeInstructionsFile(BRAIN_DIR, text) : null;
+  } catch (error) {
+    log(`Main Brain not delivered to Claude: ${error.message}`);
+    return null;
+  }
+}
+const openCodeBrainDelivered = new Map();
+async function brainForOpenCode(sessionId) {
+  try {
+    const text = await agentInstructionsFor();
+    await attachOpenCodeBrain(
+      (key, value) => opencodeFetch(`/api/experimental/session/${encodeURIComponent(sessionId)}/instructions/entries/${key}`, { method: 'PUT', body: JSON.stringify({ value }) }),
+      sessionId, text, openCodeBrainDelivered,
+    );
+  } catch (error) {
+    log(`Main Brain not delivered to OpenCode: ${error.message}`);
+  }
 }
 const ANTHROPIC_KEY_FILE = join(LIBRARY_DIR, 'anthropic.key');
 const CLAUDE_TOKEN_FILE = join(LIBRARY_DIR, 'claude.token');
@@ -1192,7 +1218,7 @@ async function startClaudeSetupToken() {
   return { started: true, mode: 'console-window', needsPaste: true };
 }
 
-function claudeSpawn(model, cwd, permissionMode, oauthToken, apiKey, sessionId, { effort = null, extraDirs = [], cliLogin = false } = {}) {
+function claudeSpawn(model, cwd, permissionMode, oauthToken, apiKey, sessionId, { effort = null, extraDirs = [], cliLogin = false, instructionsFile = null } = {}) {
   if (sessionId && !/^[0-9a-f-]{36}$/i.test(String(sessionId))) throw new Error('This Claude session id is not valid.');
   const args = [
     '-p',
@@ -1206,6 +1232,7 @@ function claudeSpawn(model, cwd, permissionMode, oauthToken, apiKey, sessionId, 
   if (modelArg) args.push('--model', modelArg);
   if (sessionId) args.push('--resume', sessionId);
   if (CLAUDE_EFFORTS.includes(effort)) args.push('--effort', effort);
+  args.push(...claudeInstructionArgs(instructionsFile));
   // Attachments live outside the project; let Claude read just those folders.
   for (const dir of [...new Set(extraDirs)]) args.push('--add-dir', dir);
 
@@ -1267,6 +1294,7 @@ async function sendClaudeDirectApi(apiKey, message, model, session, assistantIte
     last.content = [...await claudeAttachmentBlocks(attachments), ...(text ? [{ type: 'text', text }] : [])];
   }
 
+  const system = await agentInstructionsFor().catch(() => '');
   const contextWindow = claudeContextWindow(antModel);
   const compactAt = Math.max(50_000, Math.floor(contextWindow * 0.8));
   const contextManagement = pause => ({ edits: [{
@@ -1289,6 +1317,7 @@ async function sendClaudeDirectApi(apiKey, message, model, session, assistantIte
           model: antModel,
           max_tokens: 8192,
           messages: inputMessages,
+          ...(system.trim() ? { system } : {}),
           context_management: contextManagement(pauseAfterCompaction),
         }),
       });
@@ -1410,9 +1439,11 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   }
   const permissionMode = await readClaudePermissionMode();
   let proc;
+  const instructionsFile = await brainFileForClaude();
   try {
     proc = claudeSpawn(session.model, session.cwd, permissionMode, oauthToken, apiKey, session.sessionId, {
       cliLogin: Boolean(credentials.cliLogin),
+      instructionsFile,
       effort,
       extraDirs: attachments.map(path => dirname(path)),
     });
@@ -2778,6 +2809,7 @@ function teamPrompt(team) {
     ...rosterInstructions,
     'The subagents must communicate with you, the lead: each should send an early status, report findings as they arrive, and send a completion summary with changed files or artifacts, checks performed, and any blockers. Keep the parent chat updated as work progresses, reconcile every assignment, and return a final report attributed by the requested display names.',
     'For any web search, report the exact query and useful sources. For every MCP call, report the server, tool, and what it did. For browser work, reuse the already-open browser session if one exists; do not open duplicate Chrome sessions or repeatedly ask the user to authorize the same browser access. If the existing browser session is unavailable, say so and use source or HTTP checks where possible.',
+    'Subagents follow the same working instructions you were given (the Main Brain). Start every subagent prompt by restating them: smallest change, test first, run the project checks before reporting done, no secrets, no push or destructive command without the user, and no two agents editing the same file.',
     `Shared goal: ${team.goal}`,
     `Project folder: ${team.cwd}`,
     team.workerMode === 'manual' ? 'User assignments:' : 'You will create the assignments from the shared goal.',
@@ -3118,6 +3150,7 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
     session.sessionId = result?.data?.id;
     if (!session.sessionId) throw Error('Could not create an OpenCode session.');
     openCodeSessions.set(session.sessionId, session);
+    await brainForOpenCode(session.sessionId);
   } else if (target?.raw?.modelID) {
     // A variant applies to the next provider turn, so switch it before
     // prompting. The session keeps its history.
@@ -3129,6 +3162,7 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
     }).catch(() => null);
   }
 
+  if (session.workType === 'agent' || session.workType === 'team') await brainForOpenCode(session.sessionId);
   const endpoint = '/api/session/' + encodeURIComponent(session.sessionId);
   session.state = 'working';
   session.error = null;
@@ -5636,7 +5670,7 @@ scheduleService = createScheduleService({
     return launchRun({
       task: definition.task, cwd: definition.cwd, model: definition.model, effort: definition.effort,
       unattendedPolicyVersion: 'codex-workspace-write-v1', origin: `schedule:${definition.id}`,
-    }, rpc, '');
+    }, rpc, await agentInstructionsFor().catch(() => ''));
   },
   getRun: id => listRuns().find(run => run.id === id) || null,
 });
