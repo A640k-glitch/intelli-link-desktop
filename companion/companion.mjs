@@ -48,7 +48,7 @@ import { readFile, writeFile, mkdir, mkdtemp, readdir, stat, open, rename, realp
 import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
-import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases } from './skill-library.mjs';
+import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases, mcpServerFields } from './skill-library.mjs';
 
 const VERSION = '2.0.0';
 const IPC = process.argv.includes('--ipc') || process.env.INTELLI_LINK_IPC === '1';
@@ -3638,9 +3638,7 @@ function parseMcpServers(text) {
   }
   return servers.map(server => {
     const body = server.lines.join('\n');
-    const command = /^\s*command\s*=\s*["'](.+?)["']/m.exec(body)?.[1] || '';
-    const url = /^\s*url\s*=\s*["'](.+?)["']/m.exec(body)?.[1] || '';
-    const enabled = !/^\s*enabled\s*=\s*false/m.test(body);
+    const { command, url, enabled } = mcpServerFields(body);
     return {
       id: `mcp:${server.name}`,
       name: server.name,

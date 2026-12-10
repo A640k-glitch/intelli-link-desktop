@@ -8,6 +8,7 @@ import {
   firstParagraph,
   frontmatter,
   inside,
+  mcpServerFields,
   safeDir,
   scanPlugins,
   scanSkills,
@@ -181,4 +182,22 @@ test('frontmatter still keeps trailing text on ordinary lines and keys with empt
   assert.equal(meta.name, 'spaced out');
   assert.equal(meta.empty, '');
   assert.equal(meta.description, 'one: two');
+});
+
+test('mcpServerFields reads command, url and enabled from a server section', () => {
+  assert.deepEqual(mcpServerFields('command = "npx"\nargs = []'), { command: 'npx', url: '', enabled: true });
+  assert.deepEqual(mcpServerFields("  url = 'https://x.test/mcp'\n  enabled = false"), {
+    command: '',
+    url: 'https://x.test/mcp',
+    enabled: false,
+  });
+  assert.equal(mcpServerFields('').enabled, true);
+});
+
+test('mcpServerFields stays fast on a config with a huge run of blank lines (S11)', () => {
+  const hostile = `command = "a"${'\n'.repeat(60_000)}x`;
+  const started = performance.now();
+  mcpServerFields(hostile);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 250, `took ${Math.round(elapsed)} ms; the field regexes are backtracking again`);
 });

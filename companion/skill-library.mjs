@@ -259,3 +259,13 @@ export {
   scanToolManifests,
   workspaceBases,
 };
+
+// The fields the capability list shows for one `[mcp_servers.*]` section of config.toml. Spaces and tabs only
+// before each key: `\s` also matches newlines, which made a long run of blank lines quadratic.
+export function mcpServerFields(body) {
+  return {
+    command: /^[ \t]*command[ \t]*=[ \t]*["'](.+?)["']/m.exec(body)?.[1] || '',
+    url: /^[ \t]*url[ \t]*=[ \t]*["'](.+?)["']/m.exec(body)?.[1] || '',
+    enabled: !/^[ \t]*enabled[ \t]*=[ \t]*false/m.test(body),
+  };
+}
