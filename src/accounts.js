@@ -301,7 +301,9 @@ export function wireAccounts({
         'div',
         { className: 'account-main' },
         element('strong', { className: 'account-name-static', textContent: 'OpenCode Console' }),
-        element('small', { textContent: 'Not signed in · your OpenCode Go allowance and usage show here' }),
+        element('small', {
+          textContent: 'Optional. Free models work without it; sign in for OpenCode Go or Zen and their usage.',
+        }),
       ),
       element('div', { className: 'account-actions' }, signIn),
     );
@@ -312,7 +314,7 @@ export function wireAccounts({
       ...(own.length ? own.map(accountRow) : [placeholder]),
       ...(others.length
         ? [
-            element('h4', { className: 'account-subgroup', textContent: 'Providers OpenCode uses' }),
+            element('h4', { className: 'account-subgroup', textContent: 'Other sign-ins saved in OpenCode' }),
             ...others.map(accountRow),
           ]
         : []),

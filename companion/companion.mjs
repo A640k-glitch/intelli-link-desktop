@@ -2399,7 +2399,8 @@ async function modelsForProvider(provider) {
 }
 
 async function providerSummary(force = false) {
-  let account = await codexAccount(force);
+  // The forced read just below is the fresh one; reading it forced here too only repeated the same call.
+  let account = await codexAccount(false);
   let models = await codexModels(false);
   const identityOf = value => String(value?.account?.accountId || value?.account?.account_id || value?.account?.id || value?.account?.email || '').trim().toLowerCase();
   if (force) {
@@ -4400,15 +4401,17 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { status: 200, data: await usageSummary() };
   }
   if (method === 'GET' && pathname === '/accounts') {
+    // OpenCode's own sign-ins and usage windows, when OpenCode is running; a slow or failing lookup shows none.
+    // Started first so it runs alongside the Claude lookups below.
+    const openCodePending = opencodeServiceRunning()
+      ? Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
+      : Promise.resolve([[], null]);
     await claudeAuthStatus().catch(() => null);
     // A slow usage lookup must not hold the account list; the next request shows it.
-    await Promise.race([refreshClaudeUsage(), new Promise(resolve => setTimeout(resolve, 2500).unref())]);
+    await Promise.race([refreshClaudeUsage(), new Promise(resolve => setTimeout(resolve, 800).unref())]);
     const accounts = await accountStore.list();
     const activeClaude = accounts.find(account => account.provider === 'claude' && account.active);
-    // OpenCode's own sign-ins and usage windows, when OpenCode is running; a slow or failing lookup shows none.
-    const [openCodeList, openCodeLimits] = opencodeServiceRunning()
-      ? await Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
-      : [[], null];
+    const [openCodeList, openCodeLimits] = await openCodePending;
     return { status: 200, data: { accounts: [...accounts, ...openCodeList], palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id), openCodeLimits, openCodeAvailable: opencodeServiceRunning() } };
   }
   const openCodeAccountResult = await openCodeAccountRoutes.handle(method, pathname, bodyText);
