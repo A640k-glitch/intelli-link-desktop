@@ -13,7 +13,8 @@
     "test": "node --test companion/ src/",
     "lint": "biome check --changed --since=b57e52f --diagnostic-level=warn",
     "perf:baseline": "node tools/perf-baseline.mjs",
-    "layout:check": "node checks/layout-regression.mjs"
+    "layout:check": "node checks/layout-regression.mjs",
+    "sanitize:check": "node checks/run-answer-sanitize.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

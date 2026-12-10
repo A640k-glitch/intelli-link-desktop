@@ -1,5 +1,6 @@
 import { marked } from './vendor/marked.esm.js';
 import DOMPurify from './vendor/purify.es.js';
+import { RUN_ANSWER_SANITIZE } from './markdown-safe.js';
 import { splitMemoryCitations } from './message-text.js';
 import { isLiveRun } from './work-state.js';
 import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups } from './runs-board.js';
@@ -619,7 +620,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     const answer = body.querySelector('.run-answer');
     const content = run.error || run.answer || '';
     if (answer.dataset.source !== content) {
-      answer.innerHTML = DOMPurify.sanitize(marked.parse(splitMemoryCitations(content).body));
+      answer.innerHTML = DOMPurify.sanitize(marked.parse(splitMemoryCitations(content).body), RUN_ANSWER_SANITIZE);
       answer.dataset.source = content;
     }
     answer.hidden = !content;

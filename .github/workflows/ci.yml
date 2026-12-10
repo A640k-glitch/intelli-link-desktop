@@ -35,6 +35,8 @@ jobs:
               throw "Syntax check failed: $($file.FullName)"
             }
           }
+      - name: Check run-answer sanitizer in a browser
+        run: npm run sanitize:check
       - name: Check layout screenshots
         shell: pwsh
         run: |
