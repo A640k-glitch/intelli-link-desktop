@@ -39,3 +39,19 @@ None were fixed in this pass (nothing critical). Suggested order: S1, S4, S2, S3
 CSS: `style.css` 465 KB, `v2.css` 440 KB, `design.css` 129 KB, loaded in that order with 4,600+ `!important`. `v2.css` overrides the others, so parts of `style.css` are likely dead, but proof needs rendered checks against the layout gate (blocked until it is re-baselined).
 
 Assets: `src/mascot.png` (1.1 MB) is referenced by no source file. `vendor/three` is 2.1 MB; usage not checked.
+
+## Slice 1 result (companion split)
+
+Three pure moves out of `companion/companion.mjs` (6,215 to 5,750 lines): `claude-models.mjs`, `codex-activity.mjs`, `skill-library.mjs`, with 38 new tests, plus removal of three unused functions. Independent review confirmed behavior is unchanged; the layout gate fails the same 1601 states before and after. Tests 297/297. Quirk kept as is: `vite --host` is not matched by `persistentCommandPattern`.
+
+## Further security findings (from the review of `skill-library.mjs`; all pre-existing, none fixed)
+
+| ID | Severity | Where | Issue | Smallest fix |
+| --- | --- | --- | --- | --- |
+| S5 | Medium on shared PCs | `companion.mjs` `workspaceSkillRoots` | Skill discovery walks up to four parent folders including drive roots, so another local account can plant `C:\.agents\skills\x\SKILL.md` that the agent then sees and trusts (same pattern as Git CVE-2022-24765). | Stop the walk before a filesystem root; better, stop at the folder holding `.git`. |
+| S6 | Low-Medium (availability) | `skill-library.mjs` `frontmatter` regex `^([A-Za-z0-9_-]+):\s*(.*)$` | Quadratic backtracking on a line with long spaces and a lone CR; runs synchronously on every 60 s capability poll. Reasoned, not run. | Drop the trailing `$`. |
+| S7 | Low | `skill-library.mjs` scanners | Manifest JSON fields are not type-checked; one bad `SKILL.json` can break the scan or the UI render. | Accept plain objects and string fields only. |
+| S8 | Low | `skill-library.mjs` scanners | Manifests are read with no size limit before `stat`. | `stat` first; skip above ~256 KB. |
+| S9 | Low | `companion.mjs` `allowedPath` | Secrets-folder block compares unresolved paths against resolved ones, so a junction or 8.3 name can defeat it. | `realpath` `LIBRARY_DIR` and the tools folder before comparing. |
+
+Suggested fix order across all findings: S1, S5, S4, S6, S2, S3, S7-S9.
