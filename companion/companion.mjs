@@ -20,6 +20,7 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { createControlRoutes } from './control-routes.mjs';
 import { createChatRoutes } from './chat-routes.mjs';
 import { createProductFeedbackRoutes } from './product-feedback-routes.mjs';
@@ -4079,6 +4080,12 @@ const controlRoutes = createControlRoutes(() => ({
   get child() { return child; },
 }));
 
+const workspaceRoutes = createWorkspaceRoutes(() => ({
+  CODEX_HOME,
+  parseBody,
+  startTeamChat,
+}));
+
 const runsRoutes = createRunsRoutes(() => ({
   FULL_ACCESS_UNCONFIRMED,
   agentInstructionsFor,
@@ -4413,42 +4420,12 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { status: 200, data: { saved: true } };
   }
 
-  if (method === 'POST' && pathname === '/pick-folder') {
-    const input = parseBody(bodyText);
-    const title = typeof input.title === 'string' ? input.title.replace(/['\r\n]/g, '').slice(0, 100) : 'Select project folder';
-    const encodedTitle = Buffer.from(title, 'utf16le').toString('base64');
-    const psCmd = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $title=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + encodedTitle + "')); Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = $title; $f.ShowNewFolderButton = $true; if($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK){ [Console]::WriteLine($f.SelectedPath) }";
-    const selected = await new Promise(resolvePromise => {
-      execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', psCmd], { windowsHide: false, timeout: 120000 }, (err, stdout, stderr) => {
-        if (err) resolvePromise({ error: 'Could not open the Windows folder picker: ' + String(stderr || err.message).trim() });
-        else resolvePromise({ ok: true, path: stdout?.trim() || null });
-      });
-    });
-    if (selected.error) return { status: 500, data: { error: selected.error } };
-    return { status: 200, data: selected };
-  }
+  const workspaceRoutesResult = await workspaceRoutes.handle(method, pathname, bodyText);
+  if (workspaceRoutesResult) return workspaceRoutesResult;
 
   if (pathname === '/terminal' || pathname.startsWith('/terminal/')) {
     const result = await terminalRoute(method, pathname, searchParams, bodyText);
     if (result) return result;
-  }
-  if (method === 'POST' && pathname === '/folder/verify') {
-    const input = parseBody(bodyText);
-    if (typeof input.path !== 'string' || !isAbsolute(input.path)) return { status: 400, data: { error: 'Choose a folder in the project picker first.' } };
-    let verifiedPath;
-    try {
-      verifiedPath = await realpath(input.path);
-      const info = await stat(verifiedPath);
-      if (!info.isDirectory()) throw new Error('The selected path is not a folder.');
-      await access(verifiedPath, constants.R_OK | constants.W_OK);
-    } catch (error) {
-      return { status: 400, data: { error: 'The selected folder is unavailable or cannot be used: ' + error.message } };
-    }
-    return { status: 200, data: { path: verifiedPath, verified: true } };
-  }
-
-  if (method === 'POST' && pathname === '/teams') {
-    return {status:200,data:await startTeamChat(parseBody(bodyText))};
   }
   const scheduleResult = await scheduleRoutes.handle(method, pathname, searchParams, bodyText);
   if (scheduleResult) return scheduleResult;
@@ -4462,15 +4439,6 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   if (liveResult) return liveResult;
   if (method === 'GET' && pathname === '/voice') {
     return { status: 200, data: { listening, error: voiceError, wakeCount, conversationActive, transcript, capture: Boolean(voiceCapture), engine: whisperAvailable() ? 'whisper' : 'windows' } };
-  }
-
-  if (method === 'GET' && pathname === '/activity') {
-    let records = [];
-    try {
-      records = (await readFile(join(CODEX_HOME, 'intelli-link', 'activity.jsonl'), 'utf8'))
-        .trim().split('\n').filter(Boolean).slice(-50).map(line => JSON.parse(line));
-    } catch {}
-    return { status: 200, data: { records } };
   }
 
   const dictationResult = chatDictation.handle(method, pathname);
