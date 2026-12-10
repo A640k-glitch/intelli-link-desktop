@@ -1335,7 +1335,7 @@ function setSidebar(collapsed, save = true) {
       sidebarTransitionTimer = setTimeout(() => {
         shell.classList.add('side-hidden');
         shell.classList.remove('side-closing');
-      }, 300); // a little longer than the .28s slide in sidebar-motion.css
+      }, 170); // a little longer than the .15s slide in sidebar-motion.css
     } else if (!hide && shell.classList.contains('side-hidden')) {
       // Start from a 0px column, then let it slide open to its width.
       shell.classList.add('side-opening');
