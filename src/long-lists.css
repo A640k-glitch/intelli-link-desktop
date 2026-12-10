@@ -1,0 +1,12 @@
+/* Long lists: the Sessions page and the chat history list draw hundreds of rows (313 and 317 on a real account).
+   content-visibility: auto lets the browser skip layout and paint for the rows that are off screen; a row keeps
+   the height it had when it was last drawn, so the scroll bar stays steady. The chat transcript is left out on
+   purpose: it measures its own rows (long-message folding) and follows the newest message. */
+#window #session-list .session-monitor-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+#window #chat-history-list .chat-history-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
+}

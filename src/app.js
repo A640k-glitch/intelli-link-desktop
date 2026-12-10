@@ -6772,7 +6772,8 @@ async function saveAgentInstructions() {
     else localStorage.setItem('il-preview-instructions',content);
     instructionDirty = field.value !== content;
     setText('#agent-instructions-status',instructionDirty ? 'Unsaved changes' : online ? 'Saved to your agent library' : 'Draft saved in this browser');
-  } catch(error) { setText('#agent-instructions-status',errorMessage(error)); }
+    toast(online ? 'Instructions saved to your agent library' : 'Instructions draft saved in this browser');
+  } catch(error) { setText('#agent-instructions-status',errorMessage(error)); toast(errorMessage(error), 'err'); }
   finally { button.disabled = false; }
 }
 
@@ -8636,6 +8637,7 @@ function toggleSpoken(enabled) {
   renderVoice();
   if (enabled) speak('Spoken updates are on.', true);
   else { try { speechSynthesis.cancel(); } catch { } }
+  toast(enabled ? 'Spoken updates on' : 'Spoken updates off');
 }
 
 function useTranscript() {
@@ -9872,6 +9874,7 @@ function wire() {
     state.voiceName = event.target.value;
     store.set('il-voice', state.voiceName);
     renderVoice();
+    toast(`Voice set to ${state.voiceName || 'the default voice'}`);
   });
 
   $('#set-base-save')?.addEventListener('click', saveBase);
@@ -9890,9 +9893,12 @@ function wire() {
     applyProfile();
     renderHome();
   });
+  let nameShown = state.name;
   nameInput?.addEventListener('blur', () => {
     nameInput.value = state.name;
     autoSize(nameInput, 4, 28);
+    if (state.name !== nameShown) toast('Name saved');
+    nameShown = state.name;
   });
 
   const roleInput = $('#profile-role-input');
@@ -9903,9 +9909,12 @@ function wire() {
     autoSize(roleInput, 6, 40);
     applyProfile();
   });
+  let roleShown = state.role;
   roleInput?.addEventListener('blur', () => {
     roleInput.value = state.role;
     autoSize(roleInput, 6, 40);
+    if (state.role !== roleShown) toast('Workspace description saved');
+    roleShown = state.role;
   });
 
   $('#profile-start')?.addEventListener('change', event => {
@@ -10250,6 +10259,7 @@ function wire() {
     instructionDirty = true;
     instructionVersion++;
     setText('#agent-instructions-status', 'Default restored in the editor. Save to apply it.');
+    toast('Default restored in the editor. Save to apply it.', 'info');
   });
 
   // Codex settings + sign-in dialog
@@ -11250,8 +11260,10 @@ function initAppearanceSettings() {
     }
   };
   $$('[data-density-val]').forEach(button => button.addEventListener('click', () => {
+    const changed = currentDensity() !== button.dataset.densityVal;
     applyDensity(button.dataset.densityVal);
     updateDensityUI(currentDensity());
+    if (changed) toast(`${currentDensity() === 'compact' ? 'Compact' : 'Comfortable'} spacing on`);
   }));
   updateDensityUI(currentDensity());
 
@@ -11261,6 +11273,7 @@ function initAppearanceSettings() {
   motionToggle?.addEventListener('click', () => {
     applyReduceMotion(!document.documentElement.hasAttribute('data-reduce-motion'));
     updateMotionUI();
+    toast(document.documentElement.hasAttribute('data-reduce-motion') ? 'Reduced motion on' : 'Reduced motion off');
   });
   updateMotionUI();
 
