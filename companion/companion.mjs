@@ -31,6 +31,7 @@ import { readableError } from './error-text.mjs';
 import { readSecret, writeSecret } from './secret-file.mjs';
 import { createAccountStore } from './accounts.mjs';
 import { openCodeUsage } from './opencode-usage.mjs';
+import { createClaudeRoutes } from './claude-routes.mjs';
 import { createAccountRoutes } from './account-routes.mjs';
 import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
 import { createOpenCodeAccounts } from './opencode-accounts.mjs';
@@ -3959,6 +3960,18 @@ const scheduleRoutes = createScheduleRoutes({
   codexModels: () => codexModels(),
   parseBody: text => parseBody(text),
 });
+const claudeRoutes = createClaudeRoutes({
+  parseBody: text => parseBody(text),
+  authStatus: refresh => claudeAuthStatus(refresh),
+  startLogin: mode => startClaudeLogin(mode),
+  startSetupToken: () => startClaudeSetupToken(),
+  saveToken: (token, label) => saveClaudeToken(token, label),
+  saveKey: (key, label) => saveAnthropicKey(key, label),
+  clearAuth: () => clearClaudeAuth(),
+  writeConfig: change => writeLibraryConfig(change),
+  resetStatus: () => { claudeStatusCache = { at: 0, data: null }; },
+});
+
 const accountRoutes = createAccountRoutes({
   accountStore,
   parseBody: text => parseBody(text),
@@ -4434,32 +4447,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   const accountResult = await accountRoutes.handle(method, pathname, bodyText);
   if (accountResult) return accountResult;
 
-  if (method === 'GET' && pathname === '/claude/status') {
-    return { status: 200, data: await claudeAuthStatus(searchParams.get('refresh') === 'true') };
-  }
-
-  if (method === 'POST' && pathname === '/claude/login') {
-    const body = parseBody(bodyText);
-    return { status: 200, data: await startClaudeLogin(body.mode === 'console' ? 'console' : 'claudeai') };
-  }
-
-  if (method === 'POST' && pathname === '/claude/setup-token') {
-    return { status: 200, data: await startClaudeSetupToken() };
-  }
-
-  if (method === 'POST' && pathname === '/claude/token') {
-    const body = parseBody(bodyText);
-    return { status: 200, data: await saveClaudeToken(body.token, body.label) };
-  }
-
-  if (method === 'POST' && pathname === '/claude/key') {
-    const body = parseBody(bodyText);
-    return { status: 200, data: await saveAnthropicKey(body.key, body.label) };
-  }
-
-  if (method === 'POST' && pathname === '/claude/logout') {
-    return { status: 200, data: await clearClaudeAuth() };
-  }
+  const claudeResult = await claudeRoutes.handle(method, pathname, searchParams, bodyText);
+  if (claudeResult) return claudeResult;
 
   if (method === 'GET' && pathname === '/codex/config') {
     return { status: 200, data: { permissionMode: codexPermissionMode(await readLibraryConfig()) } };
@@ -4471,17 +4460,6 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
       return { status: 400, data: { error: 'Choose Ask for approval, Approve for me, or Full access.' } };
     }
     await writeLibraryConfig({ codexPermissionMode: mode });
-    return { status: 200, data: { saved: true, permissionMode: mode } };
-  }
-
-  if (method === 'POST' && pathname === '/claude/config') {
-    const body = parseBody(bodyText);
-    const mode = String(body.permissionMode || '');
-    if (!['acceptEdits', 'auto', 'bypassPermissions', 'manual', 'dontAsk', 'plan'].includes(mode)) {
-      return { status: 400, data: { error: 'Unknown Claude permission mode.' } };
-    }
-    await writeLibraryConfig({ claudePermissionMode: mode });
-    claudeStatusCache = { at: 0, data: null };
     return { status: 200, data: { saved: true, permissionMode: mode } };
   }
 
