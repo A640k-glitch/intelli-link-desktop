@@ -48,6 +48,7 @@ import { readFile, writeFile, mkdir, mkdtemp, readdir, stat, open, rename, realp
 import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
+import { reasoningOf, trimReasoning } from './chat-snapshot.mjs';
 import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases, mcpServerFields } from './skill-library.mjs';
 
 const VERSION = '2.0.0';
@@ -711,13 +712,15 @@ function publicChat(session, limit = 160, before = null) {
     messageEnd,
     hasEarlierMessages: messageStart > 0,
     hasLaterMessages: messageEnd < messages.length,
-    messages: messages.slice(messageStart, messageEnd).map(message => ({
-      ...message,
-      ...(/user|human/i.test(message.role || '') && typeof message.text === 'string' ? { text: forkedMessageText(message.text) } : {}),
-      attachments: Array.isArray(message.attachments)
-        ? message.attachments.map(({ localPath, ...attachment }) => attachment)
-        : message.attachments,
-    })),
+    messages: trimReasoning(
+      messages.slice(messageStart, messageEnd).map(message => ({
+        ...message,
+        ...(/user|human/i.test(message.role || '') && typeof message.text === 'string' ? { text: forkedMessageText(message.text) } : {}),
+        attachments: Array.isArray(message.attachments)
+          ? message.attachments.map(({ localPath, ...attachment }) => attachment)
+          : message.attachments,
+      })),
+    ),
   };
 }
 
@@ -1628,7 +1631,7 @@ async function listOpenCodeMessages(sessionId) {
   const seenCursors = new Set();
   let cursor = '';
   for (let page = 0; page < 200; page += 1) {
-    const params = new URLSearchParams({ limit: '100' });
+    const params = new URLSearchParams({ limit: '400' });
     if (cursor) params.set('cursor', cursor);
     else params.set('order', 'asc');
     const result = await opencodeFetch(
@@ -3844,11 +3847,11 @@ async function loadChatThread(input) {
     await syncOpenCodeInbox(selected).catch(() => {});
   }
   if (!selected) {
-    const history = await recentConversation(input.threadId).catch(() => ({ messages: [], usage: null }));
-    let resumed = null;
-    if (child) {
-      resumed = await rpc('thread/resume', { threadId: input.threadId }).catch(() => null);
-    }
+    // Reading the saved history and resuming the thread in the Codex app server are independent: do both at once.
+    const [history, resumed] = await Promise.all([
+      recentConversation(input.threadId).catch(() => ({ messages: [], usage: null })),
+      child ? rpc('thread/resume', { threadId: input.threadId }).catch(() => null) : null,
+    ]);
     selected = {
       ...cached,
       provider: 'codex',
@@ -4746,6 +4749,16 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     if (loaded.error) return loaded.error;
     stateStore?.save(loaded.selected, 'owned');
     return { status: 200, data: publicChat(loaded.selected, messageLimit) };
+  }
+
+  // The full text of one message's reasoning, for a Thought process the user opens (snapshots send a preview).
+  if (method === 'GET' && pathname === '/chat/reasoning') {
+    const threadId = searchParams.get('threadId') || '';
+    const messageId = searchParams.get('id') || '';
+    const validThread = /^[0-9a-f-]{36}$/i.test(threadId) || /^ses_[a-zA-Z0-9_-]+$/.test(threadId);
+    if (!validThread || !messageId || messageId.length > 200) return { status: 400, data: { error: 'Invalid message.' } };
+    const session = ownedChats.get(threadId) || (chat?.threadId === threadId ? chat : null);
+    return { status: 200, data: { reasoning: reasoningOf(session?.messages, messageId) } };
   }
 
   if (method === 'POST' && pathname === '/chat/select') {
