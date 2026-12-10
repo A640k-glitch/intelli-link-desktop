@@ -1,0 +1,20 @@
+/* Compact density for the Split view menu: its rows are two lines (name and detail), so shrinking the padding
+   alone barely helps. Tighten the padding, line heights, gaps and section captions too. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-density="compact"] #window .split-menu .split-row {
+  min-height: 0 !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+  gap: 10px;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-density="compact"] #window .split-menu .split-row-text strong {
+  line-height: 16px;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-density="compact"] #window .split-menu .split-row-text small {
+  line-height: 14px;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-density="compact"] #window .split-menu :is(.split-title, .popmenu-title, .popmenu-caption, h3) {
+  margin-top: 6px;
+  margin-bottom: 2px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
