@@ -20,6 +20,7 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { createVoiceRoutes } from './voice-routes.mjs';
 import { createInstructionsRoutes } from './instructions-routes.mjs';
 import { createThreadRoutes } from './thread-routes.mjs';
 import { createLibraryRoutes } from './library-routes.mjs';
@@ -4128,6 +4129,33 @@ const instructionsRoutes = createInstructionsRoutes(() => ({
   readAgentInstructions,
 }));
 
+const voiceRoutes = createVoiceRoutes(() => ({
+  emit,
+  parseBody,
+  sendDictation,
+  spawn,
+  startVoiceCapture,
+  whisperAvailable,
+  get listener() { return listener; },
+  set listener(value) { listener = value; },
+  get listening() { return listening; },
+  set listening(value) { listening = value; },
+  get voiceError() { return voiceError; },
+  set voiceError(value) { voiceError = value; },
+  get wakeCount() { return wakeCount; },
+  set wakeCount(value) { wakeCount = value; },
+  get conversationActive() { return conversationActive; },
+  set conversationActive(value) { conversationActive = value; },
+  get transcript() { return transcript; },
+  set transcript(value) { transcript = value; },
+  get dictationBuffer() { return dictationBuffer; },
+  set dictationBuffer(value) { dictationBuffer = value; },
+  get dictationTimer() { return dictationTimer; },
+  set dictationTimer(value) { dictationTimer = value; },
+  get voiceCapture() { return voiceCapture; },
+  set voiceCapture(value) { voiceCapture = value; },
+}));
+
 const runsRoutes = createRunsRoutes(() => ({
   FULL_ACCESS_UNCONFIRMED,
   agentInstructionsFor,
@@ -4304,76 +4332,11 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
 
   const liveResult = await liveRoutes.handle(method, pathname, searchParams);
   if (liveResult) return liveResult;
-  if (method === 'GET' && pathname === '/voice') {
-    return { status: 200, data: { listening, error: voiceError, wakeCount, conversationActive, transcript, capture: Boolean(voiceCapture), engine: whisperAvailable() ? 'whisper' : 'windows' } };
-  }
+  const voiceRoutesResult = await voiceRoutes.handle(method, pathname, bodyText);
+  if (voiceRoutesResult) return voiceRoutesResult;
 
   const dictationResult = chatDictation.handle(method, pathname);
   if (dictationResult) return dictationResult;
-  if (method === 'POST' && pathname === '/voice/start') {
-    if (listener) return { status: 200, data: { listening, state: listening ? 'listening' : 'starting' } };
-    voiceError = null;
-    const body = parseBody(bodyText);
-    // The window offers browser voice names; the listener knows only the
-    // Windows desktop voices, so anything else uses the default voice.
-    const voices = ['Microsoft Zira Desktop', 'Microsoft David Desktop', 'Microsoft Mark'];
-    const voice = voices.find(name => String(body.voice || '').startsWith(name.replace(' Desktop', ''))) || voices[0];
-    listener = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(ROOT, 'wake-listener.ps1'), '-Voice', voice], {
-      windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    readline.createInterface({ input: listener.stdout }).on('line', line => {
-      if (line === 'LISTENING') listening = true;
-      if (line === 'WAKE') {
-        wakeCount += 1;
-        conversationActive = true;
-        transcript = '';
-        dictationBuffer = '';
-        // Whisper capture is optional; without it, Windows dictation from the
-        // wake listener carries the request.
-        if (whisperAvailable()) setTimeout(startVoiceCapture, 1200);
-      }
-      if (line.startsWith('TRANSCRIPT:') && !voiceCapture && !whisperAvailable()) {
-        const text = Buffer.from(line.slice(11), 'base64').toString('utf8').trim();
-        if (text) {
-          dictationBuffer = `${dictationBuffer} ${text}`.trim().slice(-4000);
-          transcript = dictationBuffer;
-          clearTimeout(dictationTimer);
-          dictationTimer = setTimeout(sendDictation, 1600);
-        }
-      }
-      if (line === 'IDLE' && !voiceCapture) {
-        if (dictationBuffer) sendDictation();
-        conversationActive = false;
-      }
-      emit('voice.updated', {});
-    });
-    listener.stderr.on('data', () => {
-      voiceError = 'Windows speech recognition could not start. Check microphone and speech permissions.';
-      emit('voice.updated', {});
-    });
-    listener.on('error', () => {
-      voiceError = 'Unable to launch Windows speech recognition.';
-      listening = false;
-      listener = null;
-      emit('voice.updated', {});
-    });
-    listener.on('exit', code => {
-      if (code && voiceError === null) voiceError = 'Wake listener stopped unexpectedly. Restart it from Voice.';
-      listening = false;
-      listener = null;
-      emit('voice.updated', {});
-    });
-    return { status: 200, data: { listening: false, state: 'starting' } };
-  }
-
-  if (method === 'POST' && pathname === '/voice/stop') {
-    if (listener) listener.kill();
-    if (voiceCapture) voiceCapture.kill();
-    listening = false;
-    conversationActive = false;
-    return { status: 200, data: { listening: false } };
-  }
-
   // Product feedback to the Intelli-Link team (Figma v2 "Feedback").
   const productFeedbackRoutesResult = await productFeedbackRoutes.handle(method, pathname, bodyText);
   if (productFeedbackRoutesResult) return productFeedbackRoutesResult;
