@@ -75,3 +75,12 @@ This checklist maps the proposals in `production-plan.md` into finishable steps.
 - A ChatGPT sign-in finishes through its `codex-login` event. Its re-check runs at most once a minute and also lands when the sign-in expires, so the expiry is reported on time; a reconnect re-checks a pending sign-in in case its event was missed.
 - A run or Sessions refresh asked for while one is loading now runs once more afterwards, and a stale voice read no longer overwrites a newer one, so the final event of a turn is not lost.
 - 255 JavaScript tests pass. With a new companion, a three-second counting command streamed into the Terminal pane line by line, and `terminal.updated` events arrived on the `/events` stream. A live agent run and a docked chat following a real turn were not exercised.
+
+## Claude-authored work: OpenCode accounts, route splits and fixes (2026-12-11)
+
+- OpenCode is an account in Settings: its own card (name and colour, stored in `accounts.json`, works offline), its Console/Go sign-in when present, and the providers added to OpenCode in a separate group. OpenAI and Anthropic sign-ins saved in OpenCode are not repeated, because they are the ChatGPT / Codex and Claude accounts. A live round trip against the real OpenCode service (add, rename, recolour, activate and remove a throwaway key, bad id and bad colour rejected) left the one existing credential untouched.
+- The OpenCode context meter shows the latest reply's input and cache tokens instead of a running sum (`companion/opencode-usage.mjs`, 3 unit tests). It was not exercised against a live OpenCode chat.
+- `companion.mjs` shrank by splitting route groups into modules with tests: schedules, accounts (update, remove, activate, OpenAI key), Claude sign-in and permissions, chat dictation. Behaviour is unchanged; `GET /accounts` and the remaining groups (chat, voice listener, runs, live, Codex sign-in) are still in `handleRoute`.
+- Fixed in source: window controls while the browser pane is open (`cargo check` passes; not confirmed in an app, it needs a rebuild), Main Brain shown offline, composer width, one-line Settings tabs, a fixed favicon. UI checks used the preview server and Playwright screenshots, not the layout gate (still red against stale baselines, left alone).
+- Checks at the last commit: 436 JavaScript tests, 435 pass, 1 skipped, 0 fail; `npm run lint` clean. No installer was built; 1.0.0 stays the latest build.
+
