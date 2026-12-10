@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 import test from 'node:test';
@@ -122,24 +122,48 @@ test('tool manifests accept json, markdown and yaml files only and ignore hidden
   });
 });
 
-test('workspace bases walk up a few levels but never include a filesystem root', () => {
-  const root = parse(process.cwd()).root;
-  const project = join(root, 'Users', 'someone', 'Downloads', 'repo');
-  const bases = workspaceBases([project, undefined, '', 'relative/path']);
-  assert.ok(bases.includes(project));
-  assert.ok(bases.includes(join(root, 'Users', 'someone', 'Downloads')));
-  assert.ok(bases.includes(join(root, 'Users', 'someone')));
-  assert.ok(bases.includes(join(root, 'Users')));
-  assert.equal(bases.includes(root), false, 'a drive root must not be scanned for skills');
-  assert.equal(bases.length, 4);
+test('workspace bases walk up only as far as the enclosing git project', async () => {
+  await withTempDir(async (dir) => {
+    const project = join(dir, 'proj');
+    const deep = join(project, 'src-tauri', 'nested');
+    await mkdir(join(project, '.git'), { recursive: true });
+    await mkdir(deep, { recursive: true });
+    const bases = workspaceBases([deep]);
+    assert.deepEqual(bases, [deep, join(project, 'src-tauri'), project]);
+    assert.equal(bases.includes(dir), false, 'folders above the project must not be scanned for skills');
+  });
 });
 
-test('a start folder that is itself a filesystem root is ignored, and walking is limited to four levels', () => {
+test('without a git project only the start folder counts, and a start that is a project root does not walk up', async () => {
+  await withTempDir(async (dir) => {
+    const plain = join(dir, 'a', 'b');
+    await mkdir(plain, { recursive: true });
+    assert.deepEqual(workspaceBases([plain]), [plain]);
+    const project = join(dir, 'p');
+    await mkdir(join(project, '.git'), { recursive: true });
+    assert.deepEqual(workspaceBases([project]), [project]);
+  });
+});
+
+test('the git project must be within four levels, and relative or empty starts are ignored', async () => {
+  await withTempDir(async (dir) => {
+    const far = join(dir, 'far');
+    const deep = join(far, 'a', 'b', 'c', 'd', 'e');
+    await mkdir(join(far, '.git'), { recursive: true });
+    await mkdir(deep, { recursive: true });
+    assert.deepEqual(workspaceBases([deep, undefined, '', 'relative/path']), [deep]);
+  });
+});
+
+test('a filesystem root is never a skill base, even as a start folder', () => {
   const root = parse(process.cwd()).root;
   assert.deepEqual(workspaceBases([root]), []);
-  const deep = join(root, 'a', 'b', 'c', 'd', 'e', 'f', 'g');
-  const bases = workspaceBases([deep]);
-  assert.equal(bases.length, 5);
-  assert.equal(bases.includes(join(root, 'a', 'b', 'c')), true);
-  assert.equal(bases.includes(join(root, 'a', 'b')), false);
+});
+
+test('companion.mjs finds workspace skill folders only through workspaceBases (guards against reverting S5)', async () => {
+  const source = await readFile(new URL('./companion.mjs', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('async function workspaceSkillRoots'));
+  const fn = body.slice(0, body.indexOf('\n}\n'));
+  assert.match(fn, /workspaceBases\(/);
+  assert.doesNotMatch(fn, /dirname\(/, 'the walk up parent folders belongs in workspaceBases');
 });

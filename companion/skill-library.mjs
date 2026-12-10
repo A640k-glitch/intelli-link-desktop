@@ -10,22 +10,32 @@ function inside(child, parent) {
   return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-// Folders whose `.agents/skills`-style subfolders count as workspace skills: each start folder plus a few
-// parents (the desktop process can start inside src-tauri). A filesystem root is never included, because any
-// local account can create `C:\.agents\skills` and plant skills the agent would then trust.
+// Folders whose `.agents/skills`-style subfolders count as workspace skills: each start folder, plus its
+// parents up to the enclosing git project (the desktop process can start inside src-tauri). The walk stops at
+// the project root and never goes above it, and never includes a filesystem root: on Windows any local
+// account can create folders under `C:\` (and everything below them inherits that), so a planted
+// `.agents\skills` in a shared parent would be trusted by the agent (same pattern as Git CVE-2022-24765).
 const isFilesystemRoot = (path) => dirname(path) === path;
+const isGitProject = (dir) => existsSync(join(dir, '.git'));
 
-function workspaceBases(starts, levels = 4) {
+function workspaceBases(starts, levels = 4, hasGit = isGitProject) {
   const bases = new Set();
   for (const start of starts) {
     if (!start || !isAbsolute(start)) continue;
-    let dir = resolve(start);
-    if (isFilesystemRoot(dir)) continue;
-    bases.add(dir);
+    const first = resolve(start);
+    if (isFilesystemRoot(first)) continue;
+    bases.add(first);
+    if (hasGit(first)) continue;
+    const parents = [];
+    let dir = first;
     for (let depth = 0; depth < levels; depth++) {
       dir = dirname(dir);
       if (isFilesystemRoot(dir)) break;
-      bases.add(dir);
+      parents.push(dir);
+      if (hasGit(dir)) {
+        for (const parent of parents) bases.add(parent);
+        break;
+      }
     }
   }
   return [...bases];

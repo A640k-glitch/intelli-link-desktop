@@ -53,5 +53,16 @@ Three pure moves out of `companion/companion.mjs` (6,215 to 5,750 lines): `claud
 | S7 | Low | `skill-library.mjs` scanners | Manifest JSON fields are not type-checked; one bad `SKILL.json` can break the scan or the UI render. | Accept plain objects and string fields only. |
 | S8 | Low | `skill-library.mjs` scanners | Manifests are read with no size limit before `stat`. | `stat` first; skip above ~256 KB. |
 | S9 | Low | `companion.mjs` `allowedPath` | Secrets-folder block compares unresolved paths against resolved ones, so a junction or 8.3 name can defeat it. | `realpath` `LIBRARY_DIR` and the tools folder before comparing. |
+| S10 | Low (found in review, pre-existing) | `src/app.js:10996-11004` | Relative and `#hash` links in run answers and chat messages survive sanitizing and are not intercepted, so clicking one can navigate the main webview. | `preventDefault` on same-origin and relative links inside `.run-answer` and `.message-prose`. |
 
-Suggested fix order across all findings: S1, S5, S4, S6, S2, S3, S7-S9.
+## Fixed
+
+| ID | Commit | What changed | Evidence |
+| --- | --- | --- | --- |
+| S1 | `997b9b2` | Run answers use the allowlist in `src/markdown-safe.js` (reading markup plus `href`, `title`, `start`). | `npm run sanitize:check` runs the vendored DOMPurify in Chrome: the old default profile kept the overlay, form and input; the new one drops them. A source-guard test fails if the options are removed. |
+| S5 | `7ef9c41`, then tightened | `workspaceBases()` in `skill-library.mjs` never includes a filesystem root and stops at the enclosing git project. Review showed folders directly under `C:\` are writable by every local account, so stopping only at the root was not enough. | 5 unit tests on temp folders plus a source-guard test on `companion.mjs`. |
+| S4 | `36f6263` | DOMPurify 3.5.1 pinned, in `package.json` and the vendored copy (byte-identical to the npm dist file). `release.yml` and `ci.yml` actions pinned to commit SHAs (checkout v7.0.1, setup-node v7.2.0). | `npm audit`: 0 vulnerabilities. |
+
+Accepted side effect of S1, same as the chat path: GFM task-list checkboxes, images and table alignment are dropped from run answers.
+
+Remaining, in suggested order: S6, S2, S3, S10, S7-S9.

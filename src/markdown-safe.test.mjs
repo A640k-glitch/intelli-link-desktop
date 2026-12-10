@@ -27,3 +27,11 @@ test('run answers allow reading markup only, never forms, styles or media', () =
 test('run answers keep only href, title and start attributes', () => {
   assert.deepEqual([...RUN_ANSWER_SANITIZE.ALLOWED_ATTR].sort(), ['href', 'start', 'title']);
 });
+
+test('agent-runs.js renders answers through the strict options (guards against reverting S1)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('./agent-runs.js', import.meta.url), 'utf8');
+  const calls = source.match(/DOMPurify\.sanitize\([^\n]*\)/g) ?? [];
+  assert.ok(calls.length > 0, 'expected a DOMPurify.sanitize call');
+  for (const call of calls) assert.match(call, /RUN_ANSWER_SANITIZE\)$/, `unsanitized call: ${call}`);
+});
