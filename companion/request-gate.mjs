@@ -43,7 +43,8 @@ export function createRequestGate({ token, port, devPairing = false, previewPort
     if (PAIRING_PATHS.has(pathname)) {
       if (!devPairing) return { allow: false, status: 404 };
       // A page on the preview or the companion itself, or a browser reporting that the request is its own
-      // (Sec-Fetch-Site is set by the browser and cannot be written by a page). Programs send neither.
+      // (Sec-Fetch-Site is set by the browser and cannot be written by a page). This keeps other web pages out;
+      // a program on this PC can still send the header, which is accepted for development pairing.
       const own = !origin && (fetchSite === 'same-origin' || fetchSite === 'none');
       return own || (origin && pairingOrigins.has(origin)) ? { allow: true } : { allow: false, status: 403 };
     }

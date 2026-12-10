@@ -78,7 +78,7 @@ async function readAgentInstructions() {
 // cloned repository must not be able to write into it. Project skills are still found by the agent itself.
 async function agentInstructionsFor() {
   const brain = await readAgentInstructions();
-  const skills = (await scanCapabilities(false, null).catch(() => [])).filter(item => item.type === 'skill');
+  const skills = (await scanCapabilities(false, null, { workspace: false }).catch(() => [])).filter(item => item.type === 'skill');
   return composeAgentInstructions(brain, skills);
 }
 const ANTHROPIC_KEY_FILE = join(LIBRARY_DIR, 'anthropic.key');
@@ -3592,14 +3592,14 @@ async function writeSources(extra) {
   return clean;
 }
 
-async function activeRoots(cwd = null) {
+async function activeRoots(cwd = null, { workspace = true } = {}) {
   const { extra } = await readSources();
   const roots = {};
   for (const key of Object.keys(DEFAULT_SOURCES)) {
     roots[key] = [DEFAULT_SOURCES[key]];
     if (extra[key] && resolve(extra[key]) !== resolve(DEFAULT_SOURCES[key]) && !unsafeExtraRoot(extra[key], EXTRA_ROOT_LIMITS)) roots[key].push(resolve(extra[key]));
   }
-  for (const root of await workspaceSkillRoots(cwd)) {
+  for (const root of workspace ? await workspaceSkillRoots(cwd) : []) {
     if (!roots.skills.some(existing => resolve(existing) === resolve(root))) roots.skills.push(root);
   }
   const mattSkills = process.env.INTELLI_LINK_MATT_SKILLS;
@@ -3683,8 +3683,8 @@ function parseMcpServers(text) {
 }
 
 let capabilityCache = { at: 0, key: '', items: null };
-async function scanCapabilities(force = false, cwd = null) {
-  const roots = await activeRoots(cwd);
+async function scanCapabilities(force = false, cwd = null, { workspace = true } = {}) {
+  const roots = await activeRoots(cwd, { workspace });
   const key = JSON.stringify(roots);
   if (!force && capabilityCache.items && capabilityCache.key === key && Date.now() - capabilityCache.at < 2500) {
     return capabilityCache.items;
