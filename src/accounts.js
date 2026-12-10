@@ -151,15 +151,32 @@ export function wireAccounts({
     return { codexLimits: state.rateLimits, claudeLimits, openCodeLimits };
   }
 
-  async function activate(account, threadId = null) {
+  // Show a change at once and send it in the background; if the service refuses it, put the list back.
+  async function optimistic(change, send, done) {
+    const before = accounts;
+    accounts = change(accounts);
+    render();
     try {
-      await api('/accounts/activate', { method: 'POST', body: { id: account.id, ...(threadId ? { threadId } : {}) } });
-      toast(`Using ${account.label}`, 'info');
-      await refresh();
-      onChange(account);
+      await send();
+      done?.();
+      void refresh();
     } catch (error) {
+      accounts = before;
+      render();
       toast(errorMessage(error), 'err');
     }
+  }
+
+  async function activate(account, threadId = null) {
+    const sameGroup = (other) => other.provider === account.provider && other.integrationID === account.integrationID;
+    await optimistic(
+      (list) => list.map((other) => (sameGroup(other) ? { ...other, active: other.id === account.id } : other)),
+      () => api('/accounts/activate', { method: 'POST', body: { id: account.id, ...(threadId ? { threadId } : {}) } }),
+      () => {
+        toast(`Using ${account.label}`, 'info');
+        onChange(account);
+      },
+    );
   }
 
   function accountRow(account) {
@@ -176,13 +193,11 @@ export function wireAccounts({
         swatch.style.setProperty('--swatch', colour);
         swatch.setAttribute('aria-pressed', String(colour === account.color));
         swatch.onclick = async () => {
-          try {
-            await api('/accounts/update', { method: 'POST', body: { id: account.id, color: colour } });
-            await refresh();
-            onChange(account);
-          } catch (error) {
-            toast(errorMessage(error), 'err');
-          }
+          await optimistic(
+            (list) => list.map((other) => (other.id === account.id ? { ...other, color: colour } : other)),
+            () => api('/accounts/update', { method: 'POST', body: { id: account.id, color: colour } }),
+            () => onChange(account),
+          );
         };
         return swatch;
       }),
