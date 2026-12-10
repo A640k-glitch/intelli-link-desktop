@@ -30,6 +30,8 @@ import { createTerminals } from './terminal.mjs';
 import { readableError } from './error-text.mjs';
 import { readSecret, writeSecret } from './secret-file.mjs';
 import { createAccountStore } from './accounts.mjs';
+import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
+import { createOpenCodeAccounts } from './opencode-accounts.mjs';
 import { createScheduleService } from './schedule-service.mjs';
 import { openStateStore, canonicalId } from './state-store.mjs';
 import { displayUserText, mergeThreadHistory, openCodeUserText } from './thread-history.mjs';
@@ -1645,6 +1647,25 @@ async function opencodeFetch(path, options = {}) {
   return res.status === 204 ? null : res.json();
 }
 
+const openCodeAccounts = createOpenCodeAccounts({
+  request: (method, path, body) => opencodeFetch(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }),
+  colourStore: { load: () => accountStore.colours(), save: colours => accountStore.saveColours(colours) },
+  palette: accountStore.palette,
+});
+const openCodeAccountRoutes = createOpenCodeAccountRoutes({
+  accounts: openCodeAccounts,
+  parseBody: text => parseBody(text),
+  running: () => opencodeServiceRunning(),
+  chatIsBusy: threadId => ownedChats.get(threadId)?.state === 'working',
+  setChatAccount: (threadId, accountId) => {
+    const session = ownedChats.get(threadId);
+    if (!session) return;
+    session.accountId = accountId;
+    stateStore?.save(session, 'owned');
+    emitSelectedChat(session);
+  },
+});
+
 async function listOpenCodeSessions() {
   const sessions = [];
   const seenCursors = new Set();
@@ -3164,6 +3185,8 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
   }
 
   if (session.workType === 'agent' || session.workType === 'team') await brainForOpenCode(session.sessionId);
+  // The chip names the account a chat runs as: make it the active sign-in for its provider before the turn.
+  await openCodeAccounts.ensureActive(session.accountId).catch(() => {});
   const endpoint = '/api/session/' + encodeURIComponent(session.sessionId);
   session.state = 'working';
   session.error = null;
@@ -4395,8 +4418,14 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     await Promise.race([refreshClaudeUsage(), new Promise(resolve => setTimeout(resolve, 2500).unref())]);
     const accounts = await accountStore.list();
     const activeClaude = accounts.find(account => account.provider === 'claude' && account.active);
-    return { status: 200, data: { accounts, palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id) } };
+    // OpenCode's own sign-ins and usage windows, when OpenCode is running; a slow or failing lookup shows none.
+    const [openCodeList, openCodeLimits] = opencodeServiceRunning()
+      ? await Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
+      : [[], null];
+    return { status: 200, data: { accounts: [...accounts, ...openCodeList], palette: accountStore.palette, claudeLimits: currentClaudeUsage(claudeRateLimits, activeClaude?.id), openCodeLimits } };
   }
+  const openCodeAccountResult = await openCodeAccountRoutes.handle(method, pathname, bodyText);
+  if (openCodeAccountResult) return openCodeAccountResult;
   if (method === 'POST' && pathname === '/accounts/update') {
     const body = parseBody(bodyText);
     const account = await accountStore.update(body.id, { label: body.label, color: body.color });
