@@ -924,19 +924,24 @@ function errorMessage(error, fallback = 'This action could not be completed. Try
   return readableError(error.message) || fallback;
 }
 
-// Two callers asking for the same GET at the same moment (boot asks for /threads and /capabilities twice) share
-// one request; each gets its own copy of the result so neither can change the other's.
+// Boot asks for /threads and /capabilities twice at once; callers of these two share one request. Only these:
+// any other GET can follow a write and must not join a read that started before it. A shared result is copied
+// per caller so neither can change the other's; a request nobody joined is handed over as it is.
+const SHARED_GETS = new Set(['/threads', '/capabilities']);
 const inflightGets = new Map();
 function api(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET' || options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
+  if (method !== 'GET' || !SHARED_GETS.has(path) || options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
   const key = `${state.base}|${state.token || ''}|${path}`;
-  let pending = inflightGets.get(key);
-  if (!pending) {
-    pending = apiRequest(path, options).finally(() => inflightGets.delete(key));
-    inflightGets.set(key, pending);
+  let entry = inflightGets.get(key);
+  if (entry) entry.joined = true;
+  else {
+    entry = { joined: false };
+    entry.promise = apiRequest(path, options).finally(() => inflightGets.delete(key));
+    inflightGets.set(key, entry);
   }
-  return pending.then(data => (data && typeof data === 'object' ? structuredClone(data) : data));
+  const shared = entry;
+  return shared.promise.then(data => (shared.joined && data && typeof data === 'object' ? structuredClone(data) : data));
 }
 
 async function apiRequest(path, options = {}) {
@@ -6132,8 +6137,14 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
       if (thinking) {
         const reasoning = message.reasoning || '';
         thinking.hidden = !reasoning;
-        if (reasoning && thinkingText.get(thinking)?.incoming !== reasoning) {
-          thinkingText.set(thinking, { incoming: reasoning, shown: reasoning, total: message.reasoningTotal || 0, threadId, id: message.id });
+        const known = thinkingText.get(thinking);
+        const total = message.reasoningTotal || 0;
+        // A snapshot that sends the same preview again, or a preview of text already loaded in full, changes nothing.
+        const holdsFull = known && total > reasoning.length && known.shown.length >= total && known.shown.startsWith(reasoning);
+        const unchanged = known && ((known.incoming === reasoning && known.incomingTotal === total) || holdsFull);
+        if (holdsFull) { known.incoming = reasoning; known.incomingTotal = total; }
+        if (reasoning && !unchanged) {
+          thinkingText.set(thinking, { incoming: reasoning, incomingTotal: total, shown: reasoning, total, threadId, id: message.id });
           // A closed Thought process keeps its text in memory and is drawn when opened: reasoning is most of
           // a long chat's bytes and nobody reads it until they open it.
           if (thinking.open) fillThinking(thinking);

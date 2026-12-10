@@ -18,6 +18,16 @@ test('trimReasoning keeps the newest messages whole so a live turn streams its f
   assert.equal(out[1].reasoningTotal, undefined);
 });
 
+test('trimReasoning counts only messages that have reasoning, so tool rows do not push a live turn out', () => {
+  const tool = (id) => ({ id, role: 'tool', command: 'x' });
+  const out = trimReasoning([message('a', long), message('b', long), tool('t1'), tool('t2'), tool('t3')], {
+    keepFull: 2,
+    max: 1500,
+  });
+  assert.equal(out[0].reasoning.length, 5000);
+  assert.equal(out[1].reasoning.length, 5000);
+});
+
 test('trimReasoning leaves short reasoning, messages without it, and other fields alone', () => {
   const input = [message('a', 'short'), { id: 'u', role: 'user', text: 'hi' }, message('b', 'x')];
   assert.deepEqual(trimReasoning(input, { keepFull: 0, max: 1500 }), input);

@@ -4756,7 +4756,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   if (method === 'GET' && pathname === '/chat/reasoning') {
     const threadId = searchParams.get('threadId') || '';
     const messageId = searchParams.get('id') || '';
-    const validThread = /^[0-9a-f-]{36}$/i.test(threadId) || /^ses_[a-zA-Z0-9_-]+$/.test(threadId);
+    const validThread = /^[0-9a-f-]{36}$/i.test(threadId) || /^ses_[a-zA-Z0-9_-]+$/.test(threadId) || ownedChats.has(threadId);
     if (!validThread || !messageId || messageId.length > 200) return { status: 400, data: { error: 'Invalid message.' } };
     const session = ownedChats.get(threadId) || (chat?.threadId === threadId ? chat : null);
     return { status: 200, data: { reasoning: reasoningOf(session?.messages, messageId) } };

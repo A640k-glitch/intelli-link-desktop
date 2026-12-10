@@ -2,7 +2,7 @@
 // Moved out of companion.mjs; only whitespace formatting differs.
 
 import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 function inside(child, parent) {
@@ -99,11 +99,19 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 // Manifests are untrusted files: read one only when it is small, and keep from its JSON only the plain values the
 // list shows (strings, and a boolean for "enabled"). Anything else falls back to the folder or file name.
 async function readManifest(file) {
+  let handle;
   try {
-    if ((await stat(file)).size > MAX_MANIFEST_BYTES) return '';
-    return await readFile(file, 'utf8');
+    handle = await open(file, 'r');
+    // Read from the open file and never more than one byte past the limit, so a file that grows after the size
+    // check is still cut short.
+    const { size } = await handle.stat();
+    const buffer = Buffer.alloc(Math.min(size, MAX_MANIFEST_BYTES) + 1);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    return bytesRead > MAX_MANIFEST_BYTES ? '' : buffer.subarray(0, bytesRead).toString('utf8');
   } catch {
     return '';
+  } finally {
+    await handle?.close();
   }
 }
 

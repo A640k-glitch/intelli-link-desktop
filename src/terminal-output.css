@@ -2,7 +2,7 @@
    past reach), and the right edge carries the compact elapsed time. */
 html:not(#_):not(#__):not(#___):not(#____) #window .term-entry-body .term-output { max-height: min(42vh, 360px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 html:not(#_):not(#__):not(#___):not(#____) #window .term-line .term-time { order: 3; flex: none; margin-left: 4px; font: 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--v2-text-3); }
-html:not(#_):not(#__):not(#___):not(#____) #window .term-line .term-time:empty { display: none; }
+html:not(#_):not(#__):not(#___):not(#____) #window .term-entry:not([data-state="running"]) .term-line .term-time:empty { display: none; }
 html:not(#_):not(#__):not(#___):not(#____) #window .term-entry[data-state="running"] .term-time { color: var(--v2-success); }
 html:not(#_):not(#__):not(#___):not(#____) #window .term-entry[data-state="running"] .term-time::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: termRoll .8s linear infinite; vertical-align: -2px; }
 @media (prefers-reduced-motion: reduce) { html:not(#_):not(#__):not(#___):not(#____) #window .term-entry[data-state="running"] .term-time::before { animation: none; border-top-color: currentColor; } }
