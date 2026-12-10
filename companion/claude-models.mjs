@@ -133,17 +133,16 @@ function anthropicCostUsd(model, usage = {}) {
 }
 
 function claudeUsageTotals(previous, turn, turnCost) {
-  const base =
-    previous?.totals
-      ? previous.totals
-      : {
-          input_tokens: 0,
-          output_tokens: 0,
-          cache_creation_input_tokens: 0,
-          cache_read_input_tokens: 0,
-          cost_usd: 0,
-          turns: 0,
-        };
+  const base = previous?.totals
+    ? previous.totals
+    : {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+        cost_usd: 0,
+        turns: 0,
+      };
   return {
     input_tokens: base.input_tokens + Number(turn.input_tokens || 0),
     output_tokens: base.output_tokens + Number(turn.output_tokens || 0),
