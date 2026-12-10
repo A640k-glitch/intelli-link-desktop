@@ -49,6 +49,8 @@ import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'n
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
 import { reasoningOf, trimReasoning } from './chat-snapshot.mjs';
+import { createCapabilityRoutes } from './capability-routes.mjs';
+import { completeRows as completeOpenCodeRows, createRowCache, readRows as readOpenCodeRows } from './opencode-rows.mjs';
 import { isLibrarySecret } from './path-guard.mjs';
 import { unsafeExtraRoot } from './root-guard.mjs';
 import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases, mcpServerFields } from './skill-library.mjs';
@@ -1627,31 +1629,22 @@ async function listOpenCodeActiveSessionIds() {
   return new Set(rows.map(row => String(row?.id || row?.sessionID || row?.sessionId || '')).filter(Boolean));
 }
 
+// OpenCode messages are read newest first through a per-session cache (see opencode-rows.mjs): a running agent
+// triggers a read many times a minute and only the newest rows are fetched again.
+const openCodeRowCache = createRowCache();
+const openCodeHistoryJobs = new Set();
+
+const openCodePageFetcher = sessionId => async ({ limit, cursor }) => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) params.set('cursor', cursor);
+  else params.set('order', 'desc');
+  const result = await opencodeFetch(`/api/session/${encodeURIComponent(sessionId)}/message?${params.toString()}`);
+  const rows = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+  return { rows, next: String(result?.cursor?.next || '') || null };
+};
+
 async function listOpenCodeMessages(sessionId) {
-  const messages = [];
-  const seenIds = new Set();
-  const seenCursors = new Set();
-  let cursor = '';
-  for (let page = 0; page < 200; page += 1) {
-    const params = new URLSearchParams({ limit: '100' });
-    if (cursor) params.set('cursor', cursor);
-    else params.set('order', 'asc');
-    const result = await opencodeFetch(
-      `/api/session/${encodeURIComponent(sessionId)}/message?${params.toString()}`,
-    );
-    const rows = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
-    for (const row of rows) {
-      const id = String(row?.id || '');
-      if (!id || seenIds.has(id)) continue;
-      seenIds.add(id);
-      messages.push(row);
-    }
-    const next = String(result?.cursor?.next || '');
-    if (!next || seenCursors.has(next)) break;
-    seenCursors.add(next);
-    cursor = next;
-  }
-  return messages;
+  return (await readOpenCodeRows(openCodeRowCache, sessionId, openCodePageFetcher(sessionId))).rows;
 }
 
 async function listCodexThreads() {
@@ -1874,9 +1867,24 @@ function openCodeToolLabel(part) {
 
 // Rebuild a chat session from OpenCode's authoritative message log. This gives
 // us reasoning, text and tool cards in the same order the server recorded them.
-async function syncOpenCodeSession(session) {
+// Reads the older rows of a session that was opened with only its newest rows, then syncs again with all of them.
+function completeOpenCodeHistory(session) {
+  const id = session.sessionId;
+  if (openCodeHistoryJobs.has(id)) return;
+  openCodeHistoryJobs.add(id);
+  completeOpenCodeRows(openCodeRowCache, id, openCodePageFetcher(id))
+    .then(() => syncOpenCodeSession(session))
+    .catch(() => {})
+    .finally(() => openCodeHistoryJobs.delete(id));
+}
+
+// quick: on a cold read stop after the newest rows so the chat opens at once; the rest follows in the background.
+async function syncOpenCodeSession(session, { quick = false } = {}) {
   if (!session?.sessionId) return session;
-  const rows = await listOpenCodeMessages(session.sessionId);
+  const { rows, complete } = await readOpenCodeRows(openCodeRowCache, session.sessionId, openCodePageFetcher(session.sessionId), {
+    stopAfter: quick ? 40 : 0,
+  });
+  if (!complete) completeOpenCodeHistory(session);
 
   const entries = [];
   let input = 0;
@@ -1979,7 +1987,7 @@ async function syncOpenCodeSession(session) {
   // copy of a delivered message makes it survive forever after the server
   // records the real one, which is what produced phantom "queued" counts.
   session.messages = entries;
-  if (input || output || reasoningTokens || cacheRead) {
+  if (complete && (input || output || reasoningTokens || cacheRead)) {
     const contextWindow = session.contextWindow || (session.model && session.model.includes('openai') ? 628000 : 1048576);
     session.usage = {
       input_tokens: input,
@@ -3630,7 +3638,6 @@ async function allowedPath(path) {
   return null;
 }
 
-const LINKED_FILE = { status: 403, data: { error: 'That file has other hard links, so it can not be opened here.' } };
 
 
 function parseMcpServers(text) {
@@ -3851,7 +3858,7 @@ async function loadChatThread(input) {
     }
     openCodeSessions.set(nativeId, selected);
     void openForms.recover(input.threadId).catch(() => {});
-    await syncOpenCodeSession(selected).catch(() => {});
+    await syncOpenCodeSession(selected, { quick: true }).catch(() => {});
     await syncOpenCodeInbox(selected).catch(() => {});
   }
   if (!selected) {
@@ -3878,6 +3885,15 @@ async function loadChatThread(input) {
   }
   return { selected };
 }
+
+const capabilityRoutes = createCapabilityRoutes({
+  allowedPath,
+  createCapability,
+  parseBody,
+  configFile: CONFIG_FILE,
+  maxEdit: MAX_EDIT,
+  onChanged: () => { capabilityCache = { at: 0, key: '', items: null }; },
+});
 
 async function handleRoute(method, pathname, searchParams, bodyText, fresh = false) {
   if (!fresh && method === 'GET' && pathname === '/threads') {
@@ -3952,61 +3968,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { status: 200, data: { skills: items, roots: await activeRoots(cwd), scannedAt: new Date().toISOString() } };
   }
 
-  if (method === 'GET' && pathname === '/capability') {
-    const path = searchParams.get('path');
-    const real = await allowedPath(path);
-    if (!real) return { status: 403, data: { error: 'That file is outside the allowed library folders.' } };
-    const info = await stat(real);
-    if (!info.isFile()) return { status: 400, data: { error: 'Not a file' } };
-    if (info.nlink > 1) return LINKED_FILE;
-    if (info.size > MAX_EDIT) return { status: 413, data: { error: 'File is larger than 512 KB.' } };
-    const content = await readFile(real, 'utf8');
-    return {
-      status: 200,
-      data: {
-        path,
-        content,
-        size: info.size,
-        updatedAt: info.mtime.toISOString(),
-        editable: true,
-        format: extname(path).toLowerCase() === '.json' ? 'json' : extname(path).toLowerCase() === '.toml' ? 'toml' : extname(path).toLowerCase() === '.md' ? 'markdown' : 'text',
-      },
-    };
-  }
-
-  if (method === 'POST' && pathname === '/capability') {
-    const capability = await createCapability(parseBody(bodyText));
-    return { status: 201, data: { created: true, capability } };
-  }
-
-  if (method === 'PUT' && pathname === '/capability') {
-    const input = parseBody(bodyText);
-    const real = await allowedPath(input.path);
-    if (!real) return { status: 403, data: { error: 'That file is outside the allowed library folders.' } };
-    if (typeof input.content !== 'string') return { status: 400, data: { error: 'Content must be text' } };
-    if (Buffer.byteLength(input.content, 'utf8') > MAX_EDIT) return { status: 413, data: { error: 'File is larger than 512 KB.' } };
-    const info = await stat(real);
-    if (!info.isFile()) return { status: 400, data: { error: 'Not a file' } };
-    if (info.nlink > 1) return LINKED_FILE;
-    if (resolve(input.path) === resolve(CONFIG_FILE)) {
-      try { await writeFile(`${CONFIG_FILE}.intelli-link.bak`, await readFile(CONFIG_FILE)); } catch {}
-    }
-    if (typeof input.original === 'string' && await readFile(real,'utf8') !== input.original) return {status:409,data:{error:'This file changed on disk. Reopen it before saving.'}};
-    const temp = `${real}.${randomBytes(8).toString('hex')}.tmp`;
-    await writeFile(temp, input.content, 'utf8');
-    await rename(temp, real);
-    capabilityCache = { at: 0, key: '', items: null };
-    return {
-      status: 200,
-      data: {
-        saved: true,
-        path: input.path,
-        bytes: Buffer.byteLength(input.content, 'utf8'),
-        updatedAt: (await stat(real)).mtime.toISOString(),
-        backup: resolve(input.path) === resolve(CONFIG_FILE) ? `${CONFIG_FILE}.intelli-link.bak` : null,
-      },
-    };
-  }
+  const capabilityResult = await capabilityRoutes.handle(method, pathname, searchParams, bodyText);
+  if (capabilityResult) return capabilityResult;
 
   if (method === 'GET' && pathname === '/state') {
     let refreshError = null;
