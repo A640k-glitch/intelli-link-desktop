@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createThreadRoutes } from './thread-routes.mjs';
+
+function setup(over = {}) {
+  const log = [];
+  const imported = [];
+  const marked = [];
+  const deps = {
+    appendLog: (line) => log.push(line),
+    handleRoute: async () => ({ status: 200, data: {} }),
+    indexedCodexThreads: async () => [],
+    listClaudeThreads: async () => [{ id: 'cl1', provider: 'claude' }],
+    listCodexThreads: async () => ({ data: [{ id: 'cx1', provider: 'codex' }] }),
+    listOpenCodeActiveSessionIds: async () => new Set(),
+    listOpenCodeSessions: async () => [],
+    mergeThreadHistory: (live) => live,
+    opencodeServiceRunning: () => false,
+    ownedChats: new Map(),
+    publicChat: (chat) => ({ ...chat, public: true }),
+    child: {},
+    codexInitialized: true,
+    eventSequence: 7,
+    stateStore: {
+      selectedChatId: () => 'a',
+      list: () => [{ id: 'a', chat: { messages: [1], title: 'A' } }],
+      saveImportedThread: (thread) => imported.push(thread.id),
+      markUnlistedImports: (provider, ids) => marked.push([provider, [...ids]]),
+    },
+    ...over,
+  };
+  const routes = createThreadRoutes(() => deps);
+  return { call: (m, p) => routes.handle(m, p, new URLSearchParams()), log, imported, marked, deps };
+}
+
+test('other paths are not handled', async () => {
+  assert.equal(await setup().call('GET', '/runs'), null);
+});
+
+test('threads merges Codex and Claude lists and marks what the providers no longer list', async () => {
+  const t = setup();
+  const result = await t.call('GET', '/threads');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.data.map((thread) => thread.id).sort(), ['cl1', 'cx1']);
+  assert.deepEqual(t.imported.sort(), ['cl1', 'cx1']);
+  assert.deepEqual(t.marked, [
+    ['codex', ['cx1']],
+    ['claude', ['cl1']],
+  ]);
+});
+
+test('a Codex failure is logged and the other providers still list', async () => {
+  const t = setup({
+    listCodexThreads: async () => {
+      throw new Error('down');
+    },
+  });
+  const result = await t.call('GET', '/threads');
+  assert.deepEqual(
+    result.data.data.map((thread) => thread.id),
+    ['cl1'],
+  );
+  assert.match(t.log[0], /Codex history refresh failed: down/);
+  assert.deepEqual(t.marked, [['claude', ['cl1']]]);
+});
+
+test('an owned chat keeps its id and carries its team details', async () => {
+  const t = setup({
+    ownedChats: new Map([
+      ['own', { threadId: 'own', provider: 'codex', messages: [], team: { members: ['x'] }, state: 'working' }],
+    ]),
+  });
+  const owned = (await t.call('GET', '/threads')).data.data.find((thread) => thread.id === 'own');
+  assert.equal(owned.localObservedState, 'active');
+  assert.deepEqual(owned.teamMembers, ['x']);
+  assert.equal(owned.workType, 'team');
+});
+
+test('state reports the selected chat and survives a failed refresh', async () => {
+  const t = setup({
+    handleRoute: async () => {
+      throw new Error('boom');
+    },
+  });
+  const { data } = await t.call('GET', '/state');
+  assert.equal(data.refreshError, 'boom');
+  assert.equal(data.eventCursor, 7);
+  assert.equal(data.selectedChatId, 'a');
+  assert.deepEqual(data.chats[0].chat.messages, []);
+  assert.equal(data.selectedChat.public, true);
+});

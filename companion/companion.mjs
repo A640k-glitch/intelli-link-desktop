@@ -20,6 +20,8 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
+import { createThreadRoutes } from './thread-routes.mjs';
+import { createLibraryRoutes } from './library-routes.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { createControlRoutes } from './control-routes.mjs';
 import { createChatRoutes } from './chat-routes.mjs';
@@ -4086,6 +4088,37 @@ const workspaceRoutes = createWorkspaceRoutes(() => ({
   startTeamChat,
 }));
 
+const libraryRoutes = createLibraryRoutes(() => ({
+  EXTRA_ROOT_LIMITS,
+  activeRoots,
+  parseBody,
+  safeDir,
+  scanCapabilities,
+  sourceSummary,
+  syncSkillsRoots,
+  unsafeExtraRoot,
+  writeSources,
+  resetCapabilityCache: () => { capabilityCache = { at: 0, key: '', items: null }; },
+}));
+
+const threadRoutes = createThreadRoutes(() => ({
+  appendLog,
+  handleRoute,
+  indexedCodexThreads,
+  listClaudeThreads,
+  listCodexThreads,
+  listOpenCodeActiveSessionIds,
+  listOpenCodeSessions,
+  mergeThreadHistory,
+  opencodeServiceRunning,
+  ownedChats,
+  publicChat,
+  get child() { return child; },
+  get codexInitialized() { return codexInitialized; },
+  get eventSequence() { return eventSequence; },
+  get stateStore() { return stateStore; },
+}));
+
 const runsRoutes = createRunsRoutes(() => ({
   FULL_ACCESS_UNCONFIRMED,
   agentInstructionsFor,
@@ -4207,171 +4240,18 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { status: 200, data: { ok: true, token, service: 'intelli-link-companion' } };
   }
 
-  if (method === 'GET' && pathname === '/sources') return { status: 200, data: await sourceSummary() };
+  const libraryRoutesResult = await libraryRoutes.handle(method, pathname, searchParams, bodyText);
+  if (libraryRoutesResult) return libraryRoutesResult;
 
   if (method === 'GET' && pathname === '/events') {
     return { status: 200, data: { transport: IPC ? 'ipc-push' : 'http-sse', eventCursor: eventSequence, snapshotRequired: true } };
   }
 
-  if (method === 'POST' && pathname === '/sources') {
-    const input = parseBody(bodyText);
-    const extra = input.extra || input;
-    for (const type of ['skills', 'plugins', 'tools']) {
-      const path = String(extra[type] || '').trim();
-      if (path && (!isAbsolute(path) || !(await safeDir(path)))) {
-        return { status: 400, data: { error: `Choose an existing absolute ${type} folder.` } };
-      }
-      const refusal = path && unsafeExtraRoot(path, EXTRA_ROOT_LIMITS);
-      if (refusal) return { status: 400, data: { error: refusal } };
-    }
-    const clean = await writeSources(extra);
-    capabilityCache = { at: 0, key: '', items: null };
-    await syncSkillsRoots();
-    return { status: 200, data: { saved: true, extra: clean, ...(await sourceSummary()) } };
-  }
-
-  if (method === 'GET' && pathname === '/capabilities') {
-    const items = await scanCapabilities(true);
-    return { status: 200, data: { data: items, roots: await activeRoots(), scannedAt: new Date().toISOString() } };
-  }
-
-  if (method === 'GET' && pathname === '/skills') {
-    const cwd = searchParams.get('cwd');
-    const items = (await scanCapabilities(true, cwd)).filter(item => item.type === 'skill');
-    return { status: 200, data: { skills: items, roots: await activeRoots(cwd), scannedAt: new Date().toISOString() } };
-  }
-
   const capabilityResult = await capabilityRoutes.handle(method, pathname, searchParams, bodyText);
   if (capabilityResult) return capabilityResult;
 
-  if (method === 'GET' && pathname === '/state') {
-    let refreshError = null;
-    try {
-      await handleRoute('GET', '/threads', searchParams, '');
-    } catch (error) {
-      refreshError = error.message || 'Provider thread refresh failed.';
-    }
-    const selectedChatId = stateStore?.selectedChatId() || null;
-    const chats = stateStore?.list() || [];
-    const selectedChat = chats.find(item => item.id === selectedChatId)?.chat || null;
-    return {
-      status: 200,
-      data: {
-        schemaVersion: 1,
-        eventCursor: eventSequence,
-        snapshotAt: new Date().toISOString(),
-        refreshError,
-        selectedChatId,
-        chats: chats.map(item => ({ ...item, chat: { ...item.chat, messages: [] } })),
-        selectedChat: selectedChat ? publicChat(selectedChat) : null,
-      },
-    };
-  }
-
-  if (method === 'GET' && pathname === '/threads') {
-    // Live provider lists are the freshest view, but they can be partial: a
-    // provider may only return recent threads, a service may be down, or the
-    // app-server may not be running. Merge them over the durable SQLite cache
-    // so a partial refresh never makes a chat vanish from the sidebar.
-    const live = [];
-    let codexResult = { data: [] };
-    let codexRefreshSucceeded = false;
-    if (child && codexInitialized) {
-      try {
-        codexResult = await listCodexThreads();
-        codexRefreshSucceeded = true;
-        live.push(...(Array.isArray(codexResult?.data) ? codexResult.data : []));
-      } catch (error) {
-        appendLog(`[threads] Codex history refresh failed: ${error.message}`);
-      }
-    }
-    live.push(...await indexedCodexThreads().catch(() => []));
-    let openCodePresentIds = null;
-    try {
-      if (opencodeServiceRunning()) {
-        const [ocSessions, activeIds] = await Promise.all([
-          listOpenCodeSessions().catch(() => null),
-          listOpenCodeActiveSessionIds().catch(() => null),
-        ]);
-        if (Array.isArray(ocSessions)) {
-          openCodePresentIds = new Set(ocSessions.filter(s => s?.id).map(s => String(s.id)));
-          for (const s of ocSessions) {
-            if (!s?.id) continue;
-            live.push({
-              id: s.id,
-              sessionId: s.id,
-              provider: 'opencode',
-              model: s.model?.id ? `opencode/${s.model.id}` : (s.agent ? `opencode-agent/${s.agent}` : 'opencode'),
-              cwd: s.directory || s.location?.directory || s.cwd || s.project?.directory || s.workspace?.directory || '',
-              name: s.title || (s.agent ? `OpenCode ${s.agent}` : 'OpenCode Session'),
-              updatedAt: s.time?.updated ? new Date(s.time.updated).toISOString() : new Date().toISOString(),
-              lastActivityAt: s.time?.idle || s.time?.updated
-                ? new Date(s.time.idle || s.time.updated).toISOString() : null,
-              createdAt: s.time?.created ? new Date(s.time.created).toISOString() : new Date().toISOString(),
-              localObservedState: activeIds
-                ? activeIds.has(String(s.id)) ? 'active' : 'idle'
-                : s.time?.busy && (!s.time.idle || s.time.busy > s.time.idle) ? 'active' : 'idle',
-            });
-          }
-        }
-      }
-    } catch {}
-    let claudePresentIds = null;
-    try {
-      const claudeThreads = await listClaudeThreads();
-      claudePresentIds = new Set(claudeThreads.map(thread => String(thread.id)));
-      live.push(...claudeThreads);
-    } catch (error) {
-      appendLog(`[threads] Claude history refresh failed: ${error.message}`);
-    }
-    // Owned chats are the ones this app created or resumed. Include Codex too:
-    // they must stay visible even when the Codex app-server is not running.
-    for (const session of ownedChats.values()) {
-      live.push({
-        id: session.threadId, sessionId: session.sessionId, provider: session.provider, model: session.model, cwd: session.cwd,
-        name: session.title || session.messages.find(item => item.role === 'user')?.text.replace(/\s+/g, ' ').slice(0, 90) || session.provider,
-        updatedAt: session.updatedAt, createdAt: session.createdAt,
-        workType: session.workType || (session.team ? 'team' : undefined),
-        teamMembers: session.team?.members || session.teamMembers || [],
-        agentNickname: session.agentNickname || '', agentRole: session.agentRole || '',
-        localObservedState: session.state === 'working' ? 'active' : 'idle',
-      });
-    }
-    const ownersBySession = new Map();
-    for (const session of ownedChats.values()) {
-      if (session.sessionId) ownersBySession.set(`${session.provider}:${session.sessionId}`, session);
-    }
-    for (const thread of live) {
-      const owner = ownersBySession.get(`${thread.provider}:${thread.id}`);
-      if (owner && owner.threadId !== thread.id) {
-        thread.sessionId = thread.id;
-        thread.id = owner.threadId;
-      }
-    }
-    const data = mergeThreadHistory(live, stateStore?.list() || []);
-    for (const thread of data) {
-      const provider = String(thread?.provider || 'codex').toLowerCase();
-      const owner = thread?.id ? ownedChats.get(thread.id) : null;
-      if (owner && String(owner.provider || 'codex').toLowerCase() === provider) {
-        thread.workType = owner.workType || (owner.team ? 'team' : undefined);
-        thread.teamMembers = owner.team?.members || owner.teamMembers || [];
-        thread.agentNickname = owner.agentNickname || '';
-        thread.agentRole = owner.agentRole || '';
-      }
-      if (thread?.id && !thread.cached && (!owner || String(owner.provider || 'codex').toLowerCase() !== provider)) {
-        stateStore?.saveImportedThread(thread);
-      }
-    }
-    if (codexRefreshSucceeded) {
-      const codexIds = new Set(live
-        .filter(thread => String(thread.provider || 'codex').toLowerCase() === 'codex')
-        .map(thread => String(thread.id)));
-      stateStore?.markUnlistedImports('codex', codexIds);
-    }
-    if (openCodePresentIds) stateStore?.markUnlistedImports('opencode', openCodePresentIds);
-    if (claudePresentIds) stateStore?.markUnlistedImports('claude', claudePresentIds);
-    return { status: 200, data: { ...codexResult, data } };
-  }
+  const threadRoutesResult = await threadRoutes.handle(method, pathname, searchParams);
+  if (threadRoutesResult) return threadRoutesResult;
 
   const chatRoutesResult = await chatRoutes.handle(method, pathname, searchParams, bodyText);
   if (chatRoutesResult) return chatRoutesResult;
