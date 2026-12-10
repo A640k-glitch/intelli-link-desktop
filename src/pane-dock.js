@@ -9,45 +9,14 @@
 // Panes sit beside the main view, or under it when the layout is stacked; in
 // stacked mode they share one row whose height the user drags.
 
+import { emptyLayout, openPane, insertPane, replacePane, closePane, resizeBoundary, equalizePanes, restoreLayout, renamePane, setOrientation, orientationOf, resizeDock, dockHeightOf, fitLayout, roomForPanes, minWorkspaceWidth, movePane, swapPanes, MIN_MAIN_WIDTH, MIN_PANE_WIDTH, MIN_MAIN_HEIGHT } from './pane-layout.js';
 import { createChatPane } from './chat-pane.js';
-import {
-  closePane,
-  dockHeightOf,
-  emptyLayout,
-  equalizePanes,
-  fitLayout,
-  insertPane,
-  MIN_MAIN_HEIGHT,
-  MIN_MAIN_WIDTH,
-  MIN_PANE_WIDTH,
-  minWorkspaceWidth,
-  movePane,
-  openPane,
-  orientationOf,
-  renamePane,
-  replacePane,
-  resizeBoundary,
-  resizeDock,
-  restoreLayout,
-  roomForPanes,
-  setOrientation,
-  swapPanes,
-} from './pane-layout.js';
 
-const VIEW_PANES = {
-  home: 'Home',
-  runs: 'Agent runs',
-  sessions: 'Sessions',
-  agents: 'Agent connections',
-  tools: 'Tools & Skills',
-  voice: 'Voice',
-  feedback: 'Feedback',
-  guide: 'Guide',
-};
+const VIEW_PANES = { home: 'Home', runs: 'Agent runs', sessions: 'Sessions', agents: 'Agent connections', tools: 'Tools & Skills', voice: 'Voice', feedback: 'Feedback', guide: 'Guide' };
 const BUILT_PANES = { terminal: 'Terminal' };
 const STORE_KEY = 'il-pane-layout';
-const isKnown = (kind) => Object.hasOwn(VIEW_PANES, kind) || Object.hasOwn(BUILT_PANES, kind) || /^chat:.+/.test(kind);
-const chatKind = (threadId) => `chat:${threadId}`;
+const isKnown = kind => Object.hasOwn(VIEW_PANES, kind) || Object.hasOwn(BUILT_PANES, kind) || /^chat:.+/.test(kind);
+const chatKind = threadId => `chat:${threadId}`;
 
 // Flashes a panel's border once (see .is-flashing in v2.css) to show where
 // something already is. A timer backs up animationend, which never comes
@@ -58,7 +27,7 @@ export function flashPanel(el) {
   el.classList.remove('is-flashing');
   void el.offsetWidth;
   el.classList.add('is-flashing');
-  const done = (event) => {
+  const done = event => {
     if (event && (event.target !== el || !event.animationName.startsWith('panelFlash'))) return;
     clearTimeout(el._flashTimer);
     el.classList.remove('is-flashing');
@@ -69,21 +38,7 @@ export function flashPanel(el) {
 }
 
 export function wirePaneDock(deps) {
-  const {
-    state,
-    store,
-    navigate,
-    esc,
-    icon,
-    describeThread,
-    providerLabel,
-    chatSurface,
-    openChatInMain,
-    refreshView,
-    onLayoutChange,
-    createTerminal,
-    toast,
-  } = deps;
+  const { state, store, navigate, esc, icon, describeThread, providerLabel, chatSurface, openChatInMain, refreshView, onLayoutChange, createTerminal, toast } = deps;
   const dock = document.getElementById('pane-dock');
   const split = document.getElementById('main-split');
   const stack = split?.querySelector('.view-stack');
@@ -95,9 +50,7 @@ export function wirePaneDock(deps) {
   let fit = { mode: 'none' };
   state.dockedViews = new Set();
 
-  function save() {
-    store.set(STORE_KEY, JSON.stringify(layout));
-  }
+  function save() { store.set(STORE_KEY, JSON.stringify(layout)); }
 
   function setLayout(next, autoSize = true) {
     layout = next;
@@ -131,13 +84,9 @@ export function wirePaneDock(deps) {
     if (kind.startsWith('chat:')) {
       // The chat draws its own header, like the main chat's.
       el.classList.add('is-chat');
-      el.innerHTML =
-        '<div class="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize pane"></div>';
+      el.innerHTML = '<div class="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize pane"></div>';
       pane.chat = createChatPane(el, {
-        threadId: kind === 'chat:new' ? '' : kind.slice(5),
-        surface: chatSurface,
-        describeThread,
-        providerLabel,
+        threadId: kind === 'chat:new' ? '' : kind.slice(5), surface: chatSurface, describeThread, providerLabel,
         // Another model started a new chat: the pane now shows that thread.
         onThread: (from, to) => retarget(pane, chatKind(from || 'new'), chatKind(to)),
       });
@@ -147,10 +96,7 @@ export function wirePaneDock(deps) {
         ${head(BUILT_PANES[kind])}<div class="dock-pane-body"></div>`;
       const subtitle = el.querySelector('.dock-pane-title small');
       pane.built = createTerminal?.(el.querySelector('.dock-pane-body'), el.querySelector('.dock-pane-actions'), {
-        onTitle: (text) => {
-          subtitle.textContent = text;
-          subtitle.title = text;
-        },
+        onTitle: text => { subtitle.textContent = text; subtitle.title = text; },
       });
     } else {
       el.innerHTML = `<div class="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize pane"></div>
@@ -180,17 +126,8 @@ export function wirePaneDock(deps) {
     });
     // The header is the handle for dragging the pane to another place.
     const handle = el.querySelector('.dock-pane-head, .dock-chat-head');
-    if (handle) {
-      handle.draggable = true;
-      handle.dataset.paneHandle = '';
-    }
-    el.addEventListener('pointerdown', () => {
-      if (layout.focused !== pane.kind) {
-        layout = { ...layout, focused: pane.kind };
-        markFocus();
-        save();
-      }
-    });
+    if (handle) { handle.draggable = true; handle.dataset.paneHandle = ''; }
+    el.addEventListener('pointerdown', () => { if (layout.focused !== pane.kind) { layout = { ...layout, focused: pane.kind }; markFocus(); save(); } });
     wireResize(pane);
     panes.set(kind, pane);
     return pane;
@@ -223,34 +160,23 @@ export function wirePaneDock(deps) {
   // The room the window gives the split: its parent's box, not the split's
   // own, which its minimum widths could stretch past the window.
   const host = () => split.parentElement || split;
-  function roomWidth() {
-    return host().clientWidth;
-  }
+  function roomWidth() { return host().clientWidth; }
   function roomHeight() {
     const parent = host();
     if (parent === split) return split.clientHeight;
     let other = 0;
-    for (const child of parent.children)
-      if (child !== split && child.offsetParent !== null) other += child.offsetHeight;
+    for (const child of parent.children) if (child !== split && child.offsetParent !== null) other += child.offsetHeight;
     return parent.clientHeight - other;
   }
 
-  function gapOf() {
-    return parseFloat(getComputedStyle(split).gap) || 0;
-  }
+  function gapOf() { return parseFloat(getComputedStyle(split).gap) || 0; }
 
   function measureFit() {
-    return fitLayout({
-      orientation: orientationOf(layout),
-      count: layout.panes.length,
-      width: roomWidth(),
-      height: roomHeight(),
-      gap: gapOf(),
-    });
+    return fitLayout({ orientation: orientationOf(layout), count: layout.panes.length, width: roomWidth(), height: roomHeight(), gap: gapOf() });
   }
 
   function render() {
-    for (const pane of [...panes.values()]) if (!layout.panes.some((p) => p.kind === pane.kind)) removePane(pane);
+    for (const pane of [...panes.values()]) if (!layout.panes.some(p => p.kind === pane.kind)) removePane(pane);
     fit = measureFit();
     const stacked = fit.mode === 'stacked';
     const count = layout.panes.length;
@@ -259,31 +185,17 @@ export function wirePaneDock(deps) {
     if (fit.squeeze) split.dataset.fit = 'squeeze';
     else delete split.dataset.fit;
     if (stacked && count >= 2) {
-      split.style.setProperty(
-        '--stack-col-left',
-        Number.isFinite(layout.gridColWidth) ? `${layout.gridColWidth}px` : '',
-      );
-      split.style.setProperty(
-        '--stack-top-height',
-        Number.isFinite(layout.gridTopHeight) ? `${layout.gridTopHeight}px` : '',
-      );
-      split.style.setProperty(
-        '--stack-middle-height',
-        Number.isFinite(layout.gridMiddleHeight) ? `${layout.gridMiddleHeight}px` : '',
-      );
-      split.style.setProperty(
-        '--stack-lower-height',
-        Number.isFinite(layout.dockHeight) ? `${layout.dockHeight}px` : '',
-      );
+      split.style.setProperty('--stack-col-left', Number.isFinite(layout.gridColWidth) ? `${layout.gridColWidth}px` : '');
+      split.style.setProperty('--stack-top-height', Number.isFinite(layout.gridTopHeight) ? `${layout.gridTopHeight}px` : '');
+      split.style.setProperty('--stack-middle-height', Number.isFinite(layout.gridMiddleHeight) ? `${layout.gridMiddleHeight}px` : '');
+      split.style.setProperty('--stack-lower-height', Number.isFinite(layout.dockHeight) ? `${layout.dockHeight}px` : '');
     } else {
-      for (const name of ['--stack-col-left', '--stack-top-height', '--stack-middle-height', '--stack-lower-height'])
-        split.style.removeProperty(name);
+      for (const name of ['--stack-col-left', '--stack-top-height', '--stack-middle-height', '--stack-lower-height']) split.style.removeProperty(name);
     }
     // A stacked row never leaves the main view less than its minimum height.
     const gap = gapOf();
     const roomBelow = roomHeight() - MIN_MAIN_HEIGHT - gap;
-    dock.style.height =
-      stacked && count === 1 ? `${Math.max(fit.squeeze ? 0 : 200, Math.min(dockHeightOf(layout), roomBelow))}px` : '';
+    dock.style.height = stacked && count === 1 ? `${Math.max(fit.squeeze ? 0 : 200, Math.min(dockHeightOf(layout), roomBelow))}px` : '';
     // Side by side, saved widths that no longer fit are shared out again.
     if (fit.mode === 'side' && !fit.squeeze) {
       const used = layout.panes.reduce((sum, p) => sum + p.width + gap, 0);
@@ -293,45 +205,30 @@ export function wirePaneDock(deps) {
       const pane = panes.get(entry.kind) || buildPane(entry.kind);
       // Stacked panes share their row; squeezed panes share the width.
       pane.el.style.width = fit.mode === 'side' && !fit.squeeze ? `${entry.width}px` : '';
-      const gridAxis = !stacked
-        ? 'x'
-        : count === 2
-          ? index === 0
-            ? 'x'
-            : 'y'
-          : count === 3
-            ? index === 1
-              ? 'y'
-              : 'x'
-            : count >= 4
-              ? index % 2 === 0
-                ? 'y'
-                : 'x'
-              : 'y';
+      const gridAxis = !stacked ? 'x'
+        : count === 2 ? (index === 0 ? 'x' : 'y')
+        : count === 3 ? (index === 1 ? 'y' : 'x')
+        : count >= 4 ? (index % 2 === 0 ? 'y' : 'x') : 'y';
       pane.el.dataset.resizeAxis = gridAxis;
-      pane.el
-        .querySelector('.dock-resize')
-        ?.setAttribute('aria-orientation', gridAxis === 'y' ? 'horizontal' : 'vertical');
+      pane.el.querySelector('.dock-resize')?.setAttribute('aria-orientation', gridAxis === 'y' ? 'horizontal' : 'vertical');
       // Move a pane only when it is out of place, so scroll and typing survive.
       if (dock.children[index] !== pane.el) dock.insertBefore(pane.el, dock.children[index] || null);
     });
     markFocus();
     dock.hidden = count === 0;
     split.classList.toggle('has-panes', count > 0);
-    state.dockedViews = new Set(layout.panes.map((p) => p.kind).filter((kind) => Object.hasOwn(VIEW_PANES, kind)));
+    state.dockedViews = new Set(layout.panes.map(p => p.kind).filter(kind => Object.hasOwn(VIEW_PANES, kind)));
     save();
     onLayoutChange?.(layout);
   }
 
   // A new pane opens only when every panel keeps its minimum size.
   function hasRoomFor(kind) {
-    if (layout.panes.some((pane) => pane.kind === kind)) return true;
+    if (layout.panes.some(pane => pane.kind === kind)) return true;
     // A docked browser gives way (it narrows or floats), so its column counts as room.
     const browser = document.getElementById('browser-sidebar');
     const docked = browser && !browser.hidden && getComputedStyle(browser).position !== 'fixed';
-    const browserRoom = docked
-      ? browser.getBoundingClientRect().width / (parseFloat(document.body.style.zoom) || 1)
-      : 0;
+    const browserRoom = docked ? browser.getBoundingClientRect().width / (parseFloat(document.body.style.zoom) || 1) : 0;
     if (roomForPanes(layout.panes.length + 1, roomWidth() + browserRoom, roomHeight(), gapOf())) return true;
     toast?.('No room for another pane. Close one, or the browser, or widen the window.');
     return false;
@@ -339,15 +236,11 @@ export function wirePaneDock(deps) {
 
   function wireResize(pane) {
     const handle = pane.el.querySelector('.dock-resize');
-    handle.addEventListener('pointerdown', (event) => {
+    handle.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
-      try {
-        handle.setPointerCapture(event.pointerId);
-      } catch {
-        /* pointer already gone */
-      }
+      try { handle.setPointerCapture(event.pointerId); } catch { /* pointer already gone */ }
       const zoom = parseFloat(document.body.style.zoom) || 1;
       const startX = event.clientX / zoom;
       const startY = event.clientY / zoom;
@@ -356,26 +249,19 @@ export function wirePaneDock(deps) {
       const stacked = fit.mode === 'stacked';
       const grid = stacked && [2, 3, 4].includes(startLayout.panes.length);
       const gridAxis = pane.el.dataset.resizeAxis;
-      const startColumn =
-        (startLayout.panes.length >= 4 ? panes.get(startLayout.panes[0].kind)?.el : stack)?.offsetWidth ||
-        stack.offsetWidth;
+      const startColumn = (startLayout.panes.length >= 4 ? panes.get(startLayout.panes[0].kind)?.el : stack)?.offsetWidth || stack.offsetWidth;
       const startTop = stack.offsetHeight;
       const startMiddle = panes.get(startLayout.panes[0].kind)?.el.offsetHeight || 0;
       const gridGap = parseFloat(getComputedStyle(split).gap) || 0;
       const gap = parseFloat(getComputedStyle(split).gap) || 0;
       const available = roomWidth() - gap * startLayout.panes.length;
       const equal = stacked ? null : equalizePanes(startLayout, roomWidth(), gap);
-      const equalWidth = equal?.panes.find((p) => p.kind === pane.kind)?.width;
-      const guideX =
-        equal &&
-        (() => {
-          const index = startLayout.panes.findIndex((p) => p.kind === pane.kind);
-          return (
-            available -
-            equal.panes.reduce((sum, p) => sum + p.width, 0) +
-            equal.panes.slice(0, index).reduce((sum, p) => sum + p.width + gap, 0)
-          );
-        })();
+      const equalWidth = equal?.panes.find(p => p.kind === pane.kind)?.width;
+      const guideX = equal && (() => {
+        const index = startLayout.panes.findIndex(p => p.kind === pane.kind);
+        return available - equal.panes.reduce((sum, p) => sum + p.width, 0)
+          + equal.panes.slice(0, index).reduce((sum, p) => sum + p.width + gap, 0);
+      })();
       let pending = null;
       let frame = 0;
       let lastDelta = 0;
@@ -388,18 +274,11 @@ export function wirePaneDock(deps) {
         const { x, y } = pending;
         if (grid) {
           if (gridAxis === 'x') {
-            const width = Math.round(
-              Math.max(
-                MIN_MAIN_WIDTH,
-                Math.min(roomWidth() - gridGap - MIN_PANE_WIDTH, startColumn + x / zoom - startX),
-              ),
-            );
+            const width = Math.round(Math.max(MIN_MAIN_WIDTH, Math.min(roomWidth() - gridGap - MIN_PANE_WIDTH, startColumn + x / zoom - startX)));
             layout = { ...startLayout, gridColWidth: width };
             split.style.setProperty('--stack-col-left', `${width}px`);
           } else if (startLayout.panes.length === 2) {
-            const top = Math.round(
-              Math.max(200, Math.min(roomHeight() - gridGap - 200, startMiddle + y / zoom - startY)),
-            );
+            const top = Math.round(Math.max(200, Math.min(roomHeight() - gridGap - 200, startMiddle + y / zoom - startY)));
             layout = { ...startLayout, gridTopHeight: top };
             split.style.setProperty('--stack-top-height', `${top}px`);
           } else if (startLayout.panes.length === 3) {
@@ -407,13 +286,9 @@ export function wirePaneDock(deps) {
             const lower = roomHeight() - gridGap - top;
             layout = { ...startLayout, dockHeight: lower };
             split.style.setProperty('--stack-lower-height', `${lower}px`);
-          } else if (startLayout.panes.findIndex((p) => p.kind === pane.kind) < 2) {
+          } else if (startLayout.panes.findIndex(p => p.kind === pane.kind) < 2) {
             const change = Math.max(240 - startTop, Math.min(y / zoom - startY, startMiddle - 200));
-            layout = {
-              ...startLayout,
-              gridTopHeight: Math.round(startTop + change),
-              gridMiddleHeight: Math.round(startMiddle - change),
-            };
+            layout = { ...startLayout, gridTopHeight: Math.round(startTop + change), gridMiddleHeight: Math.round(startMiddle - change) };
             split.style.setProperty('--stack-top-height', `${layout.gridTopHeight}px`);
             split.style.setProperty('--stack-middle-height', `${layout.gridMiddleHeight}px`);
           } else {
@@ -432,18 +307,18 @@ export function wirePaneDock(deps) {
         }
         lastDelta = x / zoom - startX;
         layout = resizeBoundary(startLayout, pane.kind, lastDelta, available);
-        const resized = layout.panes.find((p) => p.kind === pane.kind)?.width;
+        const resized = layout.panes.find(p => p.kind === pane.kind)?.width;
         snapReady = Math.abs(lastDelta) > 20 && Math.abs(resized - equalWidth) <= 12;
         split.classList.toggle('is-snap-ready', snapReady);
         split.style.setProperty('--snap-guide-x', `${guideX}px`);
         for (const entry of layout.panes) panes.get(entry.kind).el.style.width = `${entry.width}px`;
       };
-      const onMove = (move) => {
+      const onMove = move => {
         if (move.pointerId !== event.pointerId) return;
         pending = { x: move.clientX, y: move.clientY };
         if (!frame) frame = requestAnimationFrame(applyMove);
       };
-      const onUp = (up) => {
+      const onUp = up => {
         if (up.pointerId !== event.pointerId) return;
         pending = { x: up.clientX, y: up.clientY };
         if (frame) cancelAnimationFrame(frame);
@@ -459,11 +334,7 @@ export function wirePaneDock(deps) {
         handle.removeEventListener('pointermove', onMove);
         handle.removeEventListener('pointerup', onUp);
         handle.removeEventListener('pointercancel', onUp);
-        try {
-          handle.releasePointerCapture?.(event.pointerId);
-        } catch {
-          /* capture already lost */
-        }
+        try { handle.releasePointerCapture?.(event.pointerId); } catch { /* capture already lost */ }
         save();
       };
       handle.addEventListener('pointermove', onMove);
@@ -487,10 +358,9 @@ export function wirePaneDock(deps) {
     render();
   };
   window.addEventListener('resize', refit);
-  if (typeof ResizeObserver === 'function')
-    new ResizeObserver(() => requestAnimationFrame(refit)).observe(split.parentElement || split);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(refit)).observe(split.parentElement || split);
   // The sidebar and browser columns ease open: fit again once they settle.
-  split.closest('.app-body')?.addEventListener('transitionend', (event) => {
+  split.closest('.app-body')?.addEventListener('transitionend', event => {
     if (event.target === event.currentTarget) refit();
   });
 
@@ -500,7 +370,7 @@ export function wirePaneDock(deps) {
     if (el) flashPanel(el);
     return Boolean(el);
   }
-  const isOpen = (kind) => layout.panes.some((pane) => pane.kind === kind);
+  const isOpen = kind => layout.panes.some(pane => pane.kind === kind);
 
   return {
     isDocked: isOpen,
@@ -512,23 +382,15 @@ export function wirePaneDock(deps) {
       if (!title) return;
       pane.el.classList.toggle('is-working', on);
       const mark = title.querySelector(':scope > .work-mark');
-      if (on && !mark)
-        title.insertAdjacentHTML(
-          'afterbegin',
-          '<span class="work-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>',
-        );
+      if (on && !mark) title.insertAdjacentHTML('afterbegin', '<span class="work-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
       if (!on && mark) mark.remove();
     },
-    openPanes: () =>
-      layout.panes.map(({ kind }) => ({
-        kind,
-        title: VIEW_PANES[kind] || BUILT_PANES[kind] || panes.get(kind)?.chat?.title || 'Chat',
-      })),
+    openPanes: () => layout.panes.map(({ kind }) => ({
+      kind,
+      title: VIEW_PANES[kind] || BUILT_PANES[kind] || panes.get(kind)?.chat?.title || 'Chat',
+    })),
     open(kind) {
-      if (isOpen(kind)) {
-        this.focus(kind);
-        return;
-      }
+      if (isOpen(kind)) { this.focus(kind); return; }
       if (!isKnown(kind) || !hasRoomFor(kind)) return;
       setLayout(openPane(layout, kind));
       panes.get(kind)?.built?.focus();
@@ -542,32 +404,23 @@ export function wirePaneDock(deps) {
       setLayout(replacePane(layout, oldKind, kind), false);
     },
     equalize,
-    move(kind, index) {
-      setLayout(movePane(layout, kind, index), false);
-    },
-    swap(a, b) {
-      setLayout(swapPanes(layout, a, b), false);
-    },
+    move(kind, index) { setLayout(movePane(layout, kind, index), false); },
+    swap(a, b) { setLayout(swapPanes(layout, a, b), false); },
     // Open the pane, or close it if it is open: the split menu's toggles.
     toggle(kind) {
-      if (layout.panes.some((pane) => pane.kind === kind)) setLayout(closePane(layout, kind));
+      if (layout.panes.some(pane => pane.kind === kind)) setLayout(closePane(layout, kind));
       else this.open(kind);
     },
     orientation: () => orientationOf(layout),
-    setOrientation(orientation) {
-      setLayout(setOrientation(layout, orientation));
-    },
+    setOrientation(orientation) { setLayout(setOrientation(layout, orientation)); },
     openChat(threadId) {
-      if (threadId && isOpen(chatKind(threadId))) {
-        this.focus(chatKind(threadId));
-        return;
-      }
+      if (threadId && isOpen(chatKind(threadId))) { this.focus(chatKind(threadId)); return; }
       if (!threadId || !hasRoomFor(chatKind(threadId))) return;
       setLayout(openPane(layout, chatKind(threadId)));
       panes.get(chatKind(threadId))?.chat?.focus();
     },
     focus(kind) {
-      if (!layout.panes.some((pane) => pane.kind === kind)) return;
+      if (!layout.panes.some(pane => pane.kind === kind)) return;
       layout = { ...layout, focused: kind };
       markFocus();
       save();
@@ -575,42 +428,19 @@ export function wirePaneDock(deps) {
     },
     // The narrowest the split may get with the panes now open.
     minWidth: () => minWorkspaceWidth(layout.panes.length, roomHeight(), gapOf()),
-    refit: () => {
-      if (layout.panes.length) render();
-    },
-    close(kind) {
-      setLayout(closePane(layout, kind));
-    },
-    activity(threadId, working) {
-      panes.get(chatKind(threadId))?.chat?.activity(working);
-    },
-    updated(threadId) {
-      panes.get(chatKind(threadId))?.chat?.updated();
-    },
+    refit: () => { if (layout.panes.length) render(); },
+    close(kind) { setLayout(closePane(layout, kind)); },
+    activity(threadId, working) { panes.get(chatKind(threadId))?.chat?.activity(working); },
+    updated(threadId) { panes.get(chatKind(threadId))?.chat?.updated(); },
     // The companion came online: load docked chats that could not load before.
-    reconnect() {
-      for (const pane of panes.values()) {
-        pane.chat?.reconnect();
-        pane.built?.reconnect?.();
-      }
-    },
+    reconnect() { for (const pane of panes.values()) { pane.chat?.reconnect(); pane.built?.reconnect?.(); } },
     // The chat list or the providers loaded: redraw names, models and menus.
-    refreshTitles() {
-      for (const pane of panes.values()) pane.chat?.render();
-    },
-    terminalUpdated(ids) {
-      panes.get('terminal')?.built?.updated?.(ids);
-    },
-    syncTerminalChat() {
-      panes.get('terminal')?.built?.syncChat?.();
-    },
-    syncAgentCommands() {
-      panes.get('terminal')?.built?.syncAgentCommands?.();
-    },
-    dockedChatIds: () => layout.panes.filter((pane) => pane.kind.startsWith('chat:')).map((pane) => pane.kind.slice(5)),
+    refreshTitles() { for (const pane of panes.values()) pane.chat?.render(); },
+    terminalUpdated(ids) { panes.get('terminal')?.built?.updated?.(ids); },
+    syncTerminalChat() { panes.get('terminal')?.built?.syncChat?.(); },
+    syncAgentCommands() { panes.get('terminal')?.built?.syncAgentCommands?.(); },
+    dockedChatIds: () => layout.panes.filter(pane => pane.kind.startsWith('chat:')).map(pane => pane.kind.slice(5)),
     // Close every pane; the chosen orientation stays for next time.
-    reset() {
-      setLayout(setOrientation(emptyLayout(), orientationOf(layout)));
-    },
+    reset() { setLayout(setOrientation(emptyLayout(), orientationOf(layout))); },
   };
 }

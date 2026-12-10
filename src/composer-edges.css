@@ -1,0 +1,6 @@
+/* Composer shadow bleed: a composer's soft shadow was cut to a hard-edged box by the card or chat body around
+   it, leaving a visible rectangle (worst in light themes). Let it extend past its container (clip, not hide),
+   and give the model label room for descenders so "gpt-5" is not cut off. */
+#window #view-home .quick.card { overflow: clip; overflow-clip-margin: 32px; }
+#window #direct-chat { overflow: clip; overflow-clip-margin: 24px; }
+#window #chat-form #chat-model-name, #window .dock-compose #chat-model-name { height: auto; line-height: 1.35; }

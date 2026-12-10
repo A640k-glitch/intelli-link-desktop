@@ -11,6 +11,8 @@
       "!src/app.js",
       "!companion/companion.mjs",
       "!src/agent-runs.js",
+      "!src/pane-dock.js",
+      "!src/terminal-view.js",
       "!checks/chat-regressions.mjs",
       "!src/vendor"
     ]

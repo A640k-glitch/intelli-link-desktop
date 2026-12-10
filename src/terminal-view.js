@@ -9,8 +9,8 @@ export const MAX_SHOWN_OUTPUT = 256 * 1024;
 const SAFETY_READ_MS = 60_000;
 
 export function mergeTerminalRead(shown, read) {
-  const base = read?.reset ? [] : shown.map((entry) => ({ ...entry }));
-  const byId = new Map(base.map((entry) => [entry.id, entry]));
+  const base = read?.reset ? [] : shown.map(entry => ({ ...entry }));
+  const byId = new Map(base.map(entry => [entry.id, entry]));
   for (const incoming of read?.entries || []) {
     const known = byId.get(incoming.id);
     if (!known) {
@@ -81,12 +81,9 @@ export function createTerminalPane(host, actions, deps) {
   const prompt = form.querySelector('.term-prompt');
   const runButton = form.querySelector('.term-run');
 
-  actions.insertAdjacentHTML(
-    'afterbegin',
-    `
+  actions.insertAdjacentHTML('afterbegin', `
     <button type="button" class="icon-btn" data-term-stop hidden title="Stop the command (Ctrl C)" aria-label="Stop the command">${icon('stop')}</button>
-    <button type="button" class="icon-btn" data-term-clear title="Clear (Ctrl L)" aria-label="Clear the terminal">${icon('trash')}</button>`,
-  );
+    <button type="button" class="icon-btn" data-term-clear title="Clear (Ctrl L)" aria-label="Clear the terminal">${icon('trash')}</button>`);
   const stopButton = actions.querySelector('[data-term-stop]');
   const clearButton = actions.querySelector('[data-term-clear]');
 
@@ -106,9 +103,7 @@ export function createTerminalPane(host, actions, deps) {
     host.classList.toggle('is-running', running);
   }
 
-  function nearBottom() {
-    return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
-  }
+  function nearBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40; }
 
   function drawEntry(entry, map = rows, into = log) {
     let row = map.get(entry.id);
@@ -127,10 +122,7 @@ export function createTerminalPane(host, actions, deps) {
     row.querySelector('.term-entry-folder').textContent = `${folderLabel(entry.cwd)} ›`;
     row.querySelector('.term-entry-folder').title = entry.cwd || '';
     row.querySelector('.term-command').textContent = entry.command;
-    const label =
-      entry.status === 'failed' && Number.isInteger(entry.exitCode)
-        ? `Exit code ${entry.exitCode}`
-        : STATUS_TEXT[entry.status] || '';
+    const label = entry.status === 'failed' && Number.isInteger(entry.exitCode) ? `Exit code ${entry.exitCode}` : STATUS_TEXT[entry.status] || '';
     row.querySelector('.term-state').textContent = label;
     row.querySelector('.term-cut').hidden = !entry.truncated;
     const pre = row.querySelector('.term-output');
@@ -144,12 +136,8 @@ export function createTerminalPane(host, actions, deps) {
     const list = agentCommands?.() || [];
     const group = host.querySelector('.term-agent');
     const into = group.querySelector('.term-agent-log');
-    const ids = new Set(list.map((entry) => entry.id));
-    for (const [id, row] of agentRows)
-      if (!ids.has(id)) {
-        row.remove();
-        agentRows.delete(id);
-      }
+    const ids = new Set(list.map(entry => entry.id));
+    for (const [id, row] of agentRows) if (!ids.has(id)) { row.remove(); agentRows.delete(id); }
     for (const entry of list) drawEntry(entry, agentRows, into);
     group.hidden = !list.length;
     group.querySelector('.term-agent-count').textContent = list.length ? String(list.length) : '';
@@ -157,12 +145,8 @@ export function createTerminalPane(host, actions, deps) {
 
   function render() {
     const stick = nearBottom();
-    const ids = new Set(entries.map((entry) => entry.id));
-    for (const [id, row] of rows)
-      if (!ids.has(id)) {
-        row.remove();
-        rows.delete(id);
-      }
+    const ids = new Set(entries.map(entry => entry.id));
+    for (const [id, row] of rows) if (!ids.has(id)) { row.remove(); rows.delete(id); }
     entries.forEach(drawEntry);
     empty.hidden = entries.length > 0;
     if (stick) scroller.scrollTop = scroller.scrollHeight;
@@ -174,9 +158,7 @@ export function createTerminalPane(host, actions, deps) {
     // A chat's terminal comes back after a restart with its saved commands:
     // Up and Down walk them too, not only commands typed since.
     if (!history.length) {
-      for (const entry of entries)
-        if (!String(entry.id).startsWith('note-') && entry.command && history.at(-1) !== entry.command)
-          history.push(entry.command);
+      for (const entry of entries) if (!String(entry.id).startsWith('note-') && entry.command && history.at(-1) !== entry.command) history.push(entry.command);
       historyIndex = history.length;
     }
     setFolder(read.cwd);
@@ -198,19 +180,12 @@ export function createTerminalPane(host, actions, deps) {
       log.replaceChildren();
       setFolder(data.cwd);
       if (note) {
-        entries = [
-          ...entries,
-          { id: `note-${Date.now()}`, command: note, status: 'stopped', exitCode: null, cwd: data.cwd, output: '' },
-        ];
+        entries = [...entries, { id: `note-${Date.now()}`, command: note, status: 'stopped', exitCode: null, cwd: data.cwd, output: '' }];
         render();
       }
     })();
     opening = task;
-    try {
-      await task;
-    } finally {
-      if (opening === task) opening = null;
-    }
+    try { await task; } finally { if (opening === task) opening = null; }
   }
 
   function syncChat() {
@@ -232,9 +207,7 @@ export function createTerminalPane(host, actions, deps) {
     syncAgentCommands();
     setRunning(false);
     prompt.textContent = `${folderLabel(startFolder?.() || '')} ›`;
-    open()
-      .then(poll)
-      .catch((error) => toast?.(error?.message || 'Could not restore this chat’s terminal.', 'err'));
+    open().then(poll).catch(error => toast?.(error?.message || 'Could not restore this chat’s terminal.', 'err'));
   }
 
   async function poll() {
@@ -258,10 +231,7 @@ export function createTerminalPane(host, actions, deps) {
 
   async function run(command) {
     if (!command.trim()) return;
-    if (running) {
-      toast?.('A command is still running. Stop it first (Ctrl C).', 'info');
-      return;
-    }
+    if (running) { toast?.('A command is still running. Stop it first (Ctrl C).', 'info'); return; }
     if (history.at(-1) !== command) history.push(command);
     historyIndex = history.length;
     input.value = '';
@@ -284,43 +254,32 @@ export function createTerminalPane(host, actions, deps) {
 
   async function stop() {
     if (!terminal || !running) return;
-    try {
-      await api('/terminal/stop', { method: 'POST', body: { id: terminal.id } });
-    } catch (error) {
-      toast?.(error?.message || 'Could not stop the command.', 'err');
-    }
+    try { await api('/terminal/stop', { method: 'POST', body: { id: terminal.id } }); } catch (error) { toast?.(error?.message || 'Could not stop the command.', 'err'); }
     poll();
   }
 
   async function clear() {
-    entries = entries.filter((entry) => entry.status === 'running');
+    entries = entries.filter(entry => entry.status === 'running');
     render();
     if (!terminal) return;
     try {
       await api('/terminal/clear', { method: 'POST', body: { id: terminal.id } });
       await poll();
-    } catch {
-      /* the next poll catches up */
-    }
+    } catch { /* the next poll catches up */ }
   }
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', event => {
     event.preventDefault();
     run(input.value);
   });
-  input.addEventListener('keydown', (event) => {
+  input.addEventListener('keydown', event => {
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       const step = stepHistory(history, historyIndex, event.key === 'ArrowUp' ? -1 : 1);
       historyIndex = step.index;
       input.value = step.value;
       requestAnimationFrame(() => input.setSelectionRange(input.value.length, input.value.length));
-    } else if (
-      event.ctrlKey &&
-      event.key.toLowerCase() === 'c' &&
-      input.selectionStart === input.selectionEnd &&
-      running
-    ) {
+    } else if (event.ctrlKey && event.key.toLowerCase() === 'c' && input.selectionStart === input.selectionEnd && running) {
       event.preventDefault();
       stop();
     } else if (event.ctrlKey && event.key.toLowerCase() === 'l') {
@@ -329,38 +288,24 @@ export function createTerminalPane(host, actions, deps) {
     }
   });
   // Empty space focuses the input; command summaries remain independent toggles.
-  scroller.addEventListener('click', (event) => {
+  scroller.addEventListener('click', event => {
     if (!event.target.closest('.term-entry') && !String(window.getSelection?.() || '')) input.focus();
   });
   stopButton.addEventListener('click', stop);
   clearButton.addEventListener('click', clear);
 
   syncAgentCommands();
-  open()
-    .then(poll)
-    .catch((error) => toast?.(error?.message || 'The terminal could not start. Is the local service running?', 'err'));
+  open().then(poll).catch(error => toast?.(error?.message || 'The terminal could not start. Is the local service running?', 'err'));
 
   return {
-    focus() {
-      input.focus();
-    },
-    get cwd() {
-      return terminal?.cwd || '';
-    },
+    focus() { input.focus(); },
+    get cwd() { return terminal?.cwd || ''; },
     // The companion came back: a terminal from before it restarted is gone.
-    reconnect() {
-      if (terminal) poll();
-      else
-        open()
-          .then(poll)
-          .catch(() => {});
-    },
+    reconnect() { if (terminal) poll(); else open().then(poll).catch(() => {}); },
     syncChat,
     syncAgentCommands,
     // The companion announced a change to these terminals.
-    updated(ids) {
-      if (terminal && ids?.includes(terminal.id)) poll();
-    },
+    updated(ids) { if (terminal && ids?.includes(terminal.id)) poll(); },
     dispose() {
       disposed = true;
       clearTimeout(timer);
