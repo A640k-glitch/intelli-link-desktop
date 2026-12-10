@@ -5,6 +5,7 @@
 // seen and get only what changed, which mergeTerminalRead folds in.
 
 import { commandElapsed } from './elapsed.js';
+import { glideScroll, revealTarget, tidyOutput } from './reveal.js';
 
 export const MAX_SHOWN_OUTPUT = 256 * 1024;
 // Output arrives through terminal.updated events; this is only a safety re-read.
@@ -105,6 +106,18 @@ export function createTerminalPane(host, actions, deps) {
     host.classList.toggle('is-running', running);
   }
 
+  // A row that opens or closes glides into view, so its output is never left half off-screen.
+  scroller.addEventListener('toggle', event => {
+    const row = event.target;
+    if (!row.classList?.contains('term-entry')) return;
+    requestAnimationFrame(() => {
+      const base = scroller.getBoundingClientRect().top - scroller.scrollTop;
+      const body = row.querySelector('.term-entry-body');
+      const height = row.querySelector('summary').offsetHeight + (row.open ? body.scrollHeight : 0);
+      glideScroll(scroller, revealTarget({ top: row.getBoundingClientRect().top - base, height, viewTop: scroller.scrollTop, viewHeight: scroller.clientHeight }));
+    });
+  }, true);
+
   function nearBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40; }
 
   function drawEntry(entry, map = rows, into = log) {
@@ -129,8 +142,9 @@ export function createTerminalPane(host, actions, deps) {
     row.querySelector('.term-time').textContent = commandElapsed(entry);
     row.querySelector('.term-cut').hidden = !entry.truncated;
     const pre = row.querySelector('.term-output');
-    if (pre.textContent !== entry.output) pre.textContent = entry.output;
-    pre.hidden = !entry.output;
+    const shown = tidyOutput(entry.output);
+    if (pre.textContent !== shown) pre.textContent = shown;
+    pre.hidden = !shown;
   }
 
   // Commands the agents ran in this chat, read-only and collapsed, so the pane

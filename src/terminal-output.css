@@ -6,3 +6,15 @@ html:not(#_):not(#__):not(#___):not(#____) #window .term-line .term-time:empty {
 html:not(#_):not(#__):not(#___):not(#____) #window .term-entry[data-state="running"] .term-time { color: var(--v2-success); }
 html:not(#_):not(#__):not(#___):not(#____) #window .term-entry[data-state="running"] .term-time::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: termRoll .8s linear infinite; vertical-align: -2px; }
 @media (prefers-reduced-motion: reduce) { html:not(#_):not(#__):not(#___):not(#____) #window .term-entry[data-state="running"] .term-time::before { animation: none; border-top-color: currentColor; } }
+
+/* Rows open and close by easing their height instead of snapping (engines without ::details-content just snap). */
+html:not(#_):not(#__):not(#___):not(#____) #window :is(.term-entry, .term-agent, #chat-team-status .team-agent, #chat-team-status .team-act) { interpolate-size: allow-keywords; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(.term-entry, .term-agent, #chat-team-status .team-agent, #chat-team-status .team-act)::details-content {
+  block-size: 0; overflow: clip; opacity: 0;
+  transition: block-size .32s cubic-bezier(.22, 1, .36, 1), opacity .24s ease, content-visibility .32s allow-discrete;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window :is(.term-entry, .term-agent, #chat-team-status .team-agent, #chat-team-status .team-act)[open]::details-content { block-size: auto; opacity: 1; }
+html:not(#_):not(#__):not(#___):not(#____) #window .term-entry summary::before { transition: transform .32s cubic-bezier(.22, 1, .36, 1) !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:not(#_):not(#__):not(#___):not(#____) #window :is(.term-entry, .term-agent, #chat-team-status .team-agent, #chat-team-status .team-act)::details-content { transition: none; }
+}
