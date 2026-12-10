@@ -41,7 +41,9 @@ test('health stays public', () => {
 test('the token is not handed out unless development pairing is on', () => {
   for (const pathname of ['/pair-token', '/token', '/pair']) {
     assert.deepEqual(gate().check(request({ pathname })), { allow: false, status: 404 });
-    assert.deepEqual(gate({ devPairing: true }).check(request({ pathname, fetchSite: 'same-origin' })), { allow: true });
+    assert.deepEqual(gate({ devPairing: true }).check(request({ pathname, fetchSite: 'same-origin' })), {
+      allow: true,
+    });
   }
 });
 
@@ -52,7 +54,11 @@ test('development pairing with no Origin needs a browser that says the request i
   }
   // curl and other programs send no Sec-Fetch-Site; a cross-site or same-site page is not the companion's own.
   for (const fetchSite of [undefined, '', 'cross-site', 'same-site']) {
-    assert.deepEqual(dev.check(request({ pathname: '/pair-token', fetchSite })), { allow: false, status: 403 }, String(fetchSite));
+    assert.deepEqual(
+      dev.check(request({ pathname: '/pair-token', fetchSite })),
+      { allow: false, status: 403 },
+      String(fetchSite),
+    );
   }
 });
 
