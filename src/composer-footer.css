@@ -1,0 +1,7 @@
+/* Narrow composer footer: with the folder and account labels hidden, the two icon chips sat in separate grid
+   columns about 20px apart and looked loose. They now sit as a tight pair, the folder chip lined up with the
+   "+" button, with the same 4px gap the rest of the footer uses. */
+@container composer (max-width: 420px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window form.chat-compose .chat-cwd-badge { justify-self: start !important; translate: 10px 0; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window form.chat-compose .chat-account-control { grid-column: 1 / 4 !important; grid-row: 5 !important; justify-self: start !important; margin: 4px 0 0 39px !important; }
+}
