@@ -1327,21 +1327,22 @@ function setSidebar(collapsed, save = true) {
   const shell = $('#window');
   if (shell) {
     clearTimeout(sidebarTransitionTimer);
-    shell.classList.remove('side-closing', 'side-opening', 'side-collapsed', 'side-hover-open');
+    shell.classList.remove('side-fade', 'side-collapsed', 'side-hover-open');
     const hide = collapsed && !shell.classList.contains('side-narrow');
     if (!save || matchMedia('(prefers-reduced-motion: reduce)').matches) shell.classList.toggle('side-hidden', hide);
     else if (hide && !shell.classList.contains('side-hidden')) {
-      shell.classList.add('side-closing');
+      // Fade the sidebar out at full width, then drop its column in one step: no reflow while it is visible.
+      shell.classList.add('side-fade');
       sidebarTransitionTimer = setTimeout(() => {
         shell.classList.add('side-hidden');
-        shell.classList.remove('side-closing');
-      }, 170); // a little longer than the .15s slide in sidebar-motion.css
+        shell.classList.remove('side-fade');
+      }, 130);
     } else if (!hide && shell.classList.contains('side-hidden')) {
-      // Start from a 0px column, then let it slide open to its width.
-      shell.classList.add('side-opening');
+      // Open the column in one step, with the sidebar still clear, then fade it in.
+      shell.classList.add('side-fade');
       shell.classList.remove('side-hidden');
       void shell.offsetWidth;
-      requestAnimationFrame(() => shell.classList.remove('side-opening'));
+      requestAnimationFrame(() => shell.classList.remove('side-fade'));
     }
   }
   const btn = $('#sidebar-toggle');

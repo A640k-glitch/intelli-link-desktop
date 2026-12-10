@@ -1,17 +1,16 @@
-/* Hiding or showing the sidebar glides: the content column slides between 0 and the sidebar's width while the
-   sidebar fades and drifts. An older rule (transition: none !important on .app-body) cancelled the column's
-   slide, so the page jumped. app.js drops the column after SIDEBAR_MS (see setSidebar). */
+/* Hiding or showing the sidebar is a fade, not a slide: animating the column width reflowed the sidebar and the
+   page on every frame. setSidebar (app.js) fades the sidebar at full width, then switches the column in one step. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window > .app-body {
-  transition: grid-template-columns .15s cubic-bezier(.2, 0, 0, 1) !important;
+  transition: none !important;
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #sidebar {
-  transition: opacity .1s ease-out, transform .15s cubic-bezier(.2, 0, 0, 1) !important;
+  transition: opacity .12s ease-out !important;
 }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window:is(.side-closing, .side-opening) #sidebar {
-  transform: translateX(-8px) !important;
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window.side-fade #sidebar {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window > .app-body,
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #sidebar {
     transition: none !important;
   }
