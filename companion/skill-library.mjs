@@ -1,0 +1,218 @@
+// Path containment, safe directory checks and skill, plugin and tool manifest scanning.
+// Moved out of companion.mjs; only whitespace formatting differs.
+
+import { existsSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
+
+function inside(child, parent) {
+  const rel = relative(resolve(parent), resolve(child));
+  return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+function capabilitySlug(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}
+
+async function safeDir(path) {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function frontmatter(text) {
+  const result = {};
+  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!match) return result;
+  const lines = match[1].split(/\r?\n/);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const pair = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (!pair) continue;
+    if (/^[>|][+-]?$/.test(pair[2].trim())) {
+      const block = [];
+      while (index + 1 < lines.length && /^(\s+|$)/.test(lines[index + 1])) {
+        block.push(lines[++index].trim());
+      }
+      result[pair[1]] = block.filter(Boolean).join(' ');
+      continue;
+    }
+    result[pair[1]] = pair[2]
+      .replace(/^["']|["']$/g, '')
+      .replace(/\\(["'])/g, '$1')
+      .trim();
+  }
+  return result;
+}
+
+function firstParagraph(text) {
+  const clean = String(text || '')
+    .replace(/^---[\s\S]*?---/, '')
+    .replace(/^#.*$/gm, '')
+    .trim();
+  const first = clean.split(/\r?\n\r?\n/).find(Boolean) || '';
+  return first.replace(/\s+/g, ' ').slice(0, 240);
+}
+
+async function scanSkills(root, sourceLabel) {
+  const items = [];
+  if (!(await safeDir(root))) return items;
+  let entries = [];
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return items;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    const dir = join(root, entry.name);
+    const candidates = ['SKILL.md', 'SKILL.json', 'skill.md'];
+    let file = null;
+    for (const name of candidates) {
+      const candidate = join(dir, name);
+      if (existsSync(candidate)) {
+        file = candidate;
+        break;
+      }
+    }
+    if (!file) continue;
+    let text = '';
+    try {
+      text = await readFile(file, 'utf8');
+    } catch {}
+    let meta = frontmatter(text);
+    if (file.endsWith('.json')) {
+      try {
+        meta = { ...meta, ...JSON.parse(text) };
+      } catch {}
+    }
+    let updatedAt = null;
+    try {
+      updatedAt = (await stat(file)).mtime.toISOString();
+    } catch {}
+    items.push({
+      id: `skill:${resolve(file)}`,
+      name: meta.name || entry.name,
+      type: 'skill',
+      description: meta.description || meta.short_description || firstParagraph(text) || 'Installed Codex skill.',
+      source: sourceLabel,
+      path: file,
+      folder: dir,
+      editable: true,
+      format: file.endsWith('.json') ? 'json' : 'markdown',
+      scope: 'user',
+      active: true,
+      // Skills that opt out of model invocation stay available in the picker,
+      // but the app never offers them automatically.
+      modelInvocable: String(meta['disable-model-invocation'] || '').toLowerCase() !== 'true',
+      updatedAt,
+    });
+  }
+  return items;
+}
+
+async function findManifest(dir) {
+  const candidates = ['plugin.json', 'codex-plugin.json', join('.codex-plugin', 'plugin.json'), 'manifest.json'];
+  for (const name of candidates) {
+    const candidate = join(dir, name);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+async function scanPlugins(root, sourceLabel) {
+  const items = [];
+  if (!(await safeDir(root))) return items;
+  let entries = [];
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return items;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    const dir = join(root, entry.name);
+    const manifest = await findManifest(dir);
+    if (!manifest) continue;
+    let meta = {};
+    try {
+      meta = JSON.parse(await readFile(manifest, 'utf8'));
+    } catch {}
+    let updatedAt = null;
+    try {
+      updatedAt = (await stat(manifest)).mtime.toISOString();
+    } catch {}
+    items.push({
+      id: `plugin:${resolve(manifest)}`,
+      name: meta.name || meta.displayName || entry.name,
+      type: 'plugin',
+      description: meta.description || meta.summary || 'Installed Codex plugin.',
+      source: sourceLabel,
+      path: manifest,
+      folder: dir,
+      editable: true,
+      format: extname(manifest).toLowerCase() === '.json' ? 'json' : 'text',
+      version: meta.version || '',
+      active: meta.enabled !== false,
+      updatedAt,
+    });
+  }
+  return items;
+}
+
+async function scanToolManifests(root, sourceLabel) {
+  const items = [];
+  if (!(await safeDir(root))) return items;
+  let entries = [];
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return items;
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    if (!entry.isFile()) continue;
+    const file = join(root, entry.name);
+    const format = extname(entry.name).toLowerCase();
+    if (!['.json', '.md', '.toml', '.yaml', '.yml'].includes(format)) continue;
+    let text = '';
+    try {
+      text = await readFile(file, 'utf8');
+    } catch {}
+    let meta = {};
+    if (format === '.json') {
+      try {
+        meta = JSON.parse(text);
+      } catch {}
+    } else {
+      meta = frontmatter(text);
+    }
+    let updatedAt = null;
+    try {
+      updatedAt = (await stat(file)).mtime.toISOString();
+    } catch {}
+    items.push({
+      id: `tool:${resolve(file)}`,
+      name: meta.name || basename(entry.name, format),
+      type: 'tool',
+      description: meta.description || firstParagraph(text) || 'Local tool definition.',
+      source: sourceLabel,
+      path: file,
+      folder: root,
+      editable: true,
+      format: format === '.json' ? 'json' : format.replace('.', '') || 'text',
+      active: meta.enabled !== false,
+      updatedAt,
+    });
+  }
+  return items;
+}
+
+export { capabilitySlug, firstParagraph, frontmatter, inside, safeDir, scanPlugins, scanSkills, scanToolManifests };
