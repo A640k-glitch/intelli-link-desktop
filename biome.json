@@ -13,6 +13,7 @@
       "!src/agent-runs.js",
       "!src/pane-dock.js",
       "!src/terminal-view.js",
+      "!tools/serve.mjs",
       "!checks/chat-regressions.mjs",
       "!src/vendor"
     ]
