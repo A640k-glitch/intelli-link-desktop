@@ -30,4 +30,10 @@ npm run lint     # Biome
 ## Contributors
 
 - [A640k-glitch](https://github.com/A640k-glitch): owner and maintainer.
-- [Claude](https://claude.com/claude-code) (Anthropic): co-author of the refactoring, the OpenCode accounts and the recent UI work. Its commits carry a `Co-Authored-By: Claude` trailer; see [docs/AI-ATTRIBUTION.md](docs/AI-ATTRIBUTION.md).
+- [Claude](https://claude.com/claude-code) (Anthropic): used as an AI coding assistant on this project, for example to:
+  - refactor large files into smaller modules with tests
+  - add features and fix bugs in the UI and the companion service
+  - review code and audit security
+  - write documentation
+
+  Commits it helped with carry a `Co-Authored-By: Claude` trailer; see [docs/AI-ATTRIBUTION.md](docs/AI-ATTRIBUTION.md).
