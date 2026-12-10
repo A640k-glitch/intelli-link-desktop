@@ -60,7 +60,15 @@ test('finished commands never trigger it', () => {
 test('agent commands become read-only terminal rows, oldest first', () => {
   const rows = agentCommandRows([
     { id: 'u', role: 'user', text: 'hi' },
-    { id: 'activity:1', role: 'tool', command: 'npm test\nsecond line', status: 'completed', exitCode: 0, cwd: 'C:\\p', output: 'ok' },
+    {
+      id: 'activity:1',
+      role: 'tool',
+      command: 'npm test\nsecond line',
+      status: 'completed',
+      exitCode: 0,
+      cwd: 'C:\\p',
+      output: 'ok',
+    },
     { id: 'x', role: 'tool', text: 'Read file', status: 'completed' },
     { id: 'activity:2', role: 'tool', command: 'node server.js', status: 'running', persistent: true },
   ]);

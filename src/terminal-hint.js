@@ -7,7 +7,7 @@ const STARTED = /^(started|running|in.?progress|background process started)$/i;
 export const HINT_LIMIT = 2;
 
 export function isStartedCommand(message) {
-  if (!message || message.role !== 'tool') return false;
+  if (message?.role !== 'tool') return false;
   return Boolean(message.command || message.persistent) && STARTED.test(message.status || '');
 }
 
