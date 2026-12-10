@@ -1,5 +1,5 @@
 // Replaces every mascot image in the app (splash, titlebar, onboarding, chat
-// empty state, chat avatars, favicon) with the pixel/voxel mascot from
+// empty state, chat avatars) with the pixel/voxel mascot from
 // pixel-logo-model.js, drawn by one shared three.js renderer.
 //
 // The <img> elements stay where they are, so their CSS (size, filters,
@@ -15,7 +15,6 @@ import { SPRITES, DEPTH, LOOP, themeFromAttr, gridForSize, frameColors, poseAt }
 const MASCOT = /(^|\/)mascot-(ui|pixel)\.png([?#].*)?$/;
 const FPS = 10;                              // pixel art: low, steady frame rate
 const FRAMES = Math.round(LOOP * FPS);       // 48 frames make one loop
-const FAVICON_PX = 32;
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motionOff = () => reduced.matches || root.hasAttribute('data-reduce-motion');
@@ -107,12 +106,6 @@ function frameUrl(theme, cssPx, index) {
   return url;
 }
 
-function setFavicon(theme) {
-  const link = document.querySelector('link[rel="icon"]');
-  const url = link && frameUrl(theme, FAVICON_PX, 'still');
-  if (link && link.getAttribute('href') !== url) link.setAttribute('href', url);
-}
-
 // Puts the right frame into every visible mascot image.
 function paint() {
   if (!engine || document.hidden) return;
@@ -143,7 +136,6 @@ function refresh() {
   requestAnimationFrame(() => {
     queued = false;
     if (!engine) return;
-    setFavicon(currentTheme());
     if (timer) { clearTimeout(timer); timer = 0; }
     loop();
   });
