@@ -115,7 +115,6 @@ export function wireAccounts({
   errorMessage,
   confirmAction = (message) => window.confirm(message),
   onChange = () => {},
-  onOpenCodeSignIn = () => {},
 }) {
   let accounts = [];
   let palette = [];
@@ -289,10 +288,9 @@ export function wireAccounts({
 
   function openCodeGroup(list) {
     const own = list.filter((account) => account.own);
-    const others = list.filter((account) => !account.own);
+    // A sign-in for OpenAI or Anthropic is already the ChatGPT / Codex or Claude account above, so it is not repeated here.
+    const others = list.filter((account) => !account.own && !['openai', 'anthropic'].includes(account.integrationID));
     if (!own.length && !others.length && !openCodeAvailable) return null;
-    const signIn = element('button', { type: 'button', className: 'btn tiny', textContent: 'Sign in' });
-    signIn.onclick = onOpenCodeSignIn;
     const placeholder = element(
       'div',
       { className: 'account-row' },
@@ -300,12 +298,11 @@ export function wireAccounts({
       element(
         'div',
         { className: 'account-main' },
-        element('strong', { className: 'account-name-static', textContent: 'OpenCode Console' }),
+        element('strong', { className: 'account-name-static', textContent: 'OpenCode' }),
         element('small', {
-          textContent: 'Optional. Free models work without it; sign in for OpenCode Go or Zen and their usage.',
+          textContent: 'Running. Free models need no sign-in; an OpenCode account is only for Go or Zen.',
         }),
       ),
-      element('div', { className: 'account-actions' }, signIn),
     );
     return element(
       'div',
@@ -314,7 +311,7 @@ export function wireAccounts({
       ...(own.length ? own.map(accountRow) : [placeholder]),
       ...(others.length
         ? [
-            element('h4', { className: 'account-subgroup', textContent: 'Other sign-ins saved in OpenCode' }),
+            element('h4', { className: 'account-subgroup', textContent: 'Providers added to OpenCode' }),
             ...others.map(accountRow),
           ]
         : []),

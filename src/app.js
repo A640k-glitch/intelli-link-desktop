@@ -9231,7 +9231,7 @@ function wire() {
   const runsController = wireRuns({api,invoke,isTauri,state,navigate,allModels,upgradeSelects,
     providerMark: provider => providerLogoMarkup(provider),
     openThread: threadId => openChatInMain?.(threadId)});
-  accountsController = wireAccounts({ api, state, toast, errorMessage, onOpenCodeSignIn: () => $('[data-account-add="opencode"]')?.click(), onChange: () => { queueProviderRefresh(true); renderChatModelSelect(); } });
+  accountsController = wireAccounts({ api, state, toast, errorMessage, onChange: () => { queueProviderRefresh(true); renderChatModelSelect(); } });
   wireAccountAdding();
   wireDocs();
   refreshRuns = runsController.refresh;
