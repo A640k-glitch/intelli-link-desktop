@@ -41,8 +41,9 @@ test('by default a follow-up turn never turns "Attached file:" lines into image 
 });
 
 test('only teamMessage, which carries user-typed text, opts in to attachments (guards against reverting S2)', async () => {
-  const source = await readFile(new URL('./agent-runs.mjs', import.meta.url), 'utf8');
-  const optIns = source.match(/continueRun\([^\n]*attachments\s*:\s*true/g) ?? [];
-  assert.equal(optIns.length, 1);
-  assert.match(optIns[0], /entry\.run,\s*text/);
+  const source = (await readFile(new URL('./agent-runs.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  assert.equal(source.match(/attachments:\s*true/g)?.length, 1, 'exactly one caller may opt in');
+  const start = source.indexOf('export async function teamMessage');
+  const body = source.slice(start, source.indexOf('\n}\n', start));
+  assert.match(body, /attachments:\s*true/, 'the one opt-in must be inside teamMessage');
 });

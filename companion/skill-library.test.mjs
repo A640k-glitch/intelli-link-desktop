@@ -161,7 +161,7 @@ test('a filesystem root is never a skill base, even as a start folder', () => {
 });
 
 test('companion.mjs finds workspace skill folders only through workspaceBases (guards against reverting S5)', async () => {
-  const source = await readFile(new URL('./companion.mjs', import.meta.url), 'utf8');
+  const source = (await readFile(new URL('./companion.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   const body = source.slice(source.indexOf('async function workspaceSkillRoots'));
   const fn = body.slice(0, body.indexOf('\n}\n'));
   assert.match(fn, /workspaceBases\(/);
