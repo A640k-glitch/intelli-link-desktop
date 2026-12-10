@@ -49,10 +49,6 @@ Three pure moves out of `companion/companion.mjs` (6,215 to 5,750 lines): `claud
 | --- | --- | --- | --- | --- |
 | S5 | Medium on shared PCs | `companion.mjs` `workspaceSkillRoots` | Skill discovery walks up to four parent folders including drive roots, so another local account can plant `C:\.agents\skills\x\SKILL.md` that the agent then sees and trusts (same pattern as Git CVE-2022-24765). | Stop the walk before a filesystem root; better, stop at the folder holding `.git`. |
 | S6 | Low-Medium (availability) | `skill-library.mjs` `frontmatter` regex `^([A-Za-z0-9_-]+):\s*(.*)$` | Quadratic backtracking on a line with long spaces and a lone CR; runs synchronously on every 60 s capability poll. Reasoned, not run. | Drop the trailing `$`. |
-| S7 | Low | `skill-library.mjs` scanners | Manifest JSON fields are not type-checked; one bad `SKILL.json` can break the scan or the UI render. | Accept plain objects and string fields only. |
-| S8 | Low | `skill-library.mjs` scanners | Manifests are read with no size limit before `stat`. | `stat` first; skip above ~256 KB. |
-| S9 | Low | `companion.mjs` `allowedPath` | Secrets-folder block compares unresolved paths against resolved ones, so a junction or 8.3 name can defeat it. | `realpath` `LIBRARY_DIR` and the tools folder before comparing. |
-| S10 | Low (found in review, pre-existing) | `src/app.js:10996-11004` | Relative and `#hash` links in run answers and chat messages survive sanitizing and are not intercepted, so clicking one can navigate the main webview. | `preventDefault` on same-origin and relative links inside `.run-answer` and `.message-prose`. |
 
 ## Fixed
 
@@ -70,6 +66,9 @@ Accepted side effect of S1, same as the chat path: GFM task-list checkboxes, ima
 
 | S13 | Cleanup (UI, found in S12 review) | `src/agent-runs.js:517-520, 557, 573` | Leftover labels for the deleted team path: the `run.role === 'Reviewer'` branch and the parsing of old `startTeam` titles ("Review this shared goal:", "Your assignment:") that sets Worker/Reviewer rows. Nothing creates those any more. | Delete; a UI change, so verify with the layout gate or a screenshot. |
 | S11 | `HEAD~1` | MCP field regexes moved to `mcpServerFields()` using `[ \t]*`. | Timing test on 60,000 blank lines (was about 0.9 s per regex). |
-| S3 | this commit | Development pairing answers `/pair`, `/pair-token`, `/token` only for no Origin, the preview origin (port 8899) or the companion's own origin; any other local origin gets 403. | 1 test covering allowed and refused origins. |
+| S3 | earlier | Development pairing answers `/pair`, `/pair-token`, `/token` only for no Origin, the preview origin (port 8899) or the companion's own origin; any other local origin gets 403. | 1 test covering allowed and refused origins. |
+| S7, S8 | this phase | Skill, plugin and tool manifests are read only when 256 KB or smaller, and only string fields (and a boolean `enabled`) are kept from the JSON; anything else falls back to the folder or file name. | 4 tests in `skill-library.test.mjs`. |
+| S9 | this phase | `companion/path-guard.mjs` resolves the library and tools folders before comparing, so a junction or 8.3 name no longer defeats the secrets-folder block. | 3 tests including a junction. |
+| S10 | this phase | `src/answer-links.js`: clicks on relative, `#hash` and `//host` links inside answers and chat messages are swallowed instead of navigating the app window. | 3 unit tests; click check in the preview. |
 
-Remaining, in suggested order: S10, S7-S9, S13.
+Remaining: S13 (needs a visual check).
