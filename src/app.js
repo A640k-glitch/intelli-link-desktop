@@ -1,6 +1,7 @@
 import { wireRuns } from './agent-runs.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
+import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
 import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
@@ -6755,11 +6756,18 @@ async function loadAgentInstructions() {
     const online = canUseCompanion();
     const result = online ? await api('/agent-instructions') : { content: store.get('il-preview-instructions','') };
     if (instructionDirty || version !== instructionVersion) return;
-    field.value = result.content;
-    instructionDefaults = result.defaults || '';
+    // The Main Brain ships with the app: with no service, or nothing saved yet, the editor still shows it.
+    field.value = result.content || DEFAULT_MAIN_BRAIN;
+    instructionDefaults = result.defaults || DEFAULT_MAIN_BRAIN;
     $('#agent-instructions-reset').disabled = !instructionDefaults;
     setText('#agent-instructions-status', online ? 'Stored in your agent library' : 'Browser preview · saved drafts stay in this browser');
-  } catch(error) { if (!instructionDirty) setText('#agent-instructions-status', errorMessage(error)); }
+  } catch(error) {
+    if (instructionDirty) return;
+    if (!field.value) field.value = DEFAULT_MAIN_BRAIN;
+    instructionDefaults = DEFAULT_MAIN_BRAIN;
+    $('#agent-instructions-reset').disabled = false;
+    setText('#agent-instructions-status', 'Shipped default · the service is not connected');
+  }
 }
 async function saveAgentInstructions() {
   const field = $('#agent-instructions');
