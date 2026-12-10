@@ -18,7 +18,6 @@ Method: three read-only subagents (structure of `companion.mjs`, structure of `a
 | --- | --- | --- | --- | --- |
 | S1 | Medium | `src/agent-runs.js:622` + CSP `style-src 'unsafe-inline'` | Agent answer rendered with default DOMPurify keeps `style`, `form`, `input`, `button`; a prompt-injected run can draw a fake full-window dialog (UI redress). Scripts, form posts and beacons are blocked by the CSP. | Use the allowlist already used at `app.js:4486`, or forbid `style` and form tags. |
 | S2 | Low | `companion/agent-runs.js:68-76`, `agent-runs.mjs:309,331` | Worker answers are fed to the Reviewer through `teamInput`, which turns `Attached file: "C:\...png"` lines into local image uploads. | Parse attachments only from user-typed text. |
-| S3 | Low (dev flag only) | `companion/request-gate.mjs:7-18,39`, `companion.mjs:4383` | With `INTELLI_LINK_DEV_PAIRING=1`, any localhost origin can read the session token. | Answer `/pair-token` only for the exact preview origin. |
 | S4 | Low | deps and CI | `dompurify` 3.4.18 has a high advisory (GHSA-hrxw-jjj6-2g2j, SAFE_FOR_TEMPLATES, unused here); the shipped copy is vendored at `src/vendor/purify.es.js`, so `npm audit fix` alone will not update it. `release.yml` pins actions by tag, not SHA, in a job with `contents: write`. | Bump both copies; pin actions to SHAs. |
 
 Checked and fine: loopback bind, token and Host gate before every route, constant-time compare, minimal Tauri capability, local-only IPC commands, strict CSP scripts, `esc()` on sampled `innerHTML` sinks, array-based process spawning, path containment, DPAPI secret storage.
@@ -54,7 +53,6 @@ Three pure moves out of `companion/companion.mjs` (6,215 to 5,750 lines): `claud
 | S8 | Low | `skill-library.mjs` scanners | Manifests are read with no size limit before `stat`. | `stat` first; skip above ~256 KB. |
 | S9 | Low | `companion.mjs` `allowedPath` | Secrets-folder block compares unresolved paths against resolved ones, so a junction or 8.3 name can defeat it. | `realpath` `LIBRARY_DIR` and the tools folder before comparing. |
 | S10 | Low (found in review, pre-existing) | `src/app.js:10996-11004` | Relative and `#hash` links in run answers and chat messages survive sanitizing and are not intercepted, so clicking one can navigate the main webview. | `preventDefault` on same-origin and relative links inside `.run-answer` and `.message-prose`. |
-| S11 | Low (found in review) | `companion.mjs` `parseMcpServers` (~3642-3644) | The `command`, `url` and `enabled` regexes use `^\s*` with the `m` flag, which is quadratic over long blank runs in `%CODEX_HOME%\config.toml` (about 0.9 s per regex at 40k blank lines, three regexes per capability scan). The input is the user's own file. | Use `[ \t]*` instead of `\s*`, or test each line without the `m` flag. |
 
 ## Fixed
 
@@ -71,5 +69,7 @@ Accepted side effect of S1, same as the chat path: GFM task-list checkboxes, ima
 | S12 | `5356304` | Deleted the unreachable legacy team path: `startTeam`, `continueRun`, `teamMessage`, `reviewTeams`, `teamSnapshot`, `listTeams`, `teamInput`, the `teams` map, the `GET /teams`, `/teams/view` and `/teams/message` routes, the `reviewTeams` call on `turn/completed`, and `launchRun`'s `role` and `reservationGroup` parameters. `POST /teams` (`startTeamChat`, used by the UI) is untouched. | grep showed no caller outside `companion.mjs` routing; `src/` only calls `POST /teams`. 264 lines removed, 15 added; `npm test` 306/306 (the S2 tests went with the code). |
 
 | S13 | Cleanup (UI, found in S12 review) | `src/agent-runs.js:517-520, 557, 573` | Leftover labels for the deleted team path: the `run.role === 'Reviewer'` branch and the parsing of old `startTeam` titles ("Review this shared goal:", "Your assignment:") that sets Worker/Reviewer rows. Nothing creates those any more. | Delete; a UI change, so verify with the layout gate or a screenshot. |
+| S11 | `HEAD~1` | MCP field regexes moved to `mcpServerFields()` using `[ \t]*`. | Timing test on 60,000 blank lines (was about 0.9 s per regex). |
+| S3 | this commit | Development pairing answers `/pair`, `/pair-token`, `/token` only for no Origin, the preview origin (port 8899) or the companion's own origin; any other local origin gets 403. | 1 test covering allowed and refused origins. |
 
-Remaining, in suggested order: S3, S10, S11, S7-S9, S13.
+Remaining, in suggested order: S10, S7-S9, S13.

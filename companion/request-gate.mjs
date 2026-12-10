@@ -23,9 +23,13 @@ export function originAllowed(origin) {
 
 // Every HTTP request is loopback because the server binds to 127.0.0.1, so
 // loopback is not evidence of trust: only the session token is.
-export function createRequestGate({ token, port, devPairing = false }) {
+export function createRequestGate({ token, port, devPairing = false, previewPort = 8899 }) {
   const expected = Buffer.from(token);
-  const hosts = new Set(LOOPBACK_HOSTS.map(host => `${host}:${port}`));
+  const hosts = new Set(LOOPBACK_HOSTS.map((host) => `${host}:${port}`));
+  // Development pairing answers only the preview page and the companion's own pages, not any local web app.
+  const pairingOrigins = new Set(
+    ['127.0.0.1', 'localhost'].flatMap((host) => [`http://${host}:${previewPort}`, `http://${host}:${port}`]),
+  );
 
   function hasToken(value) {
     const given = Buffer.from(String(value || ''));
@@ -36,7 +40,10 @@ export function createRequestGate({ token, port, devPairing = false }) {
     if (!hosts.has(String(host || '').toLowerCase())) return { allow: false, status: 403 };
     if (!originAllowed(origin)) return { allow: false, status: 403 };
     if (PUBLIC_PATHS.has(pathname)) return { allow: true };
-    if (PAIRING_PATHS.has(pathname)) return devPairing ? { allow: true } : { allow: false, status: 404 };
+    if (PAIRING_PATHS.has(pathname)) {
+      if (!devPairing) return { allow: false, status: 404 };
+      return !origin || pairingOrigins.has(origin) ? { allow: true } : { allow: false, status: 403 };
+    }
     return hasToken(given) ? { allow: true } : { allow: false, status: 401 };
   }
 
