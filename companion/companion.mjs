@@ -966,8 +966,6 @@ async function claudeCredentials(session = null) {
   return account.kind === 'api_key' ? { account, apiKey: secret } : { account, oauthToken: secret };
 }
 
-async function readClaudeToken(session = null) { return (await claudeCredentials(session)).oauthToken || null; }
-async function getAnthropicApiKey(session = null) { return (await claudeCredentials(session)).apiKey || null; }
 
 // Older versions kept one token and one key in plain files; they become accounts.
 async function migrateLegacyClaudeCredentials() {
@@ -1566,18 +1564,6 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
     settle('failed', `Could not send the message to Claude: ${error.message}`);
   }
   return session;
-}
-
-function openBrowser(url) {
-  try {
-    if (process.platform === 'win32') {
-      execFile('rundll32.exe', ['url.dll,FileProtocolHandler', url], { windowsHide: true }, () => {});
-    } else if (process.platform === 'darwin') {
-      execFile('open', [url], () => {});
-    } else {
-      execFile('xdg-open', [url], () => {});
-    }
-  } catch {}
 }
 
 /* ------------------------------------------------------------------ */
