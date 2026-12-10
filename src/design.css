@@ -209,15 +209,9 @@ html[data-theme="pitch-black"] {
 @keyframes voice-pulse { 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 14%, transparent); } }
 #window .voice-orb strong { position: absolute; bottom: -4px; font-size: 13px; color: var(--text-2); }
 #window .voice-state { margin: 8px 0 0; font-size: 13px; color: var(--text-2); text-align: center; }
-#window .voice-transcript-wrap { width: 100%; display: grid; gap: 8px; justify-items: end; }
-#window .voice-transcript-wrap .transcript {
-  width: 100%; min-height: 64px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--stroke);
-  background: var(--glass-2); color: var(--text-2); font-size: 13.5px; line-height: 1.55;
-}
+
 #window .voice-settings { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--stroke); }
-#window .voice-settings .voice-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 2px; }
-#window .voice-settings .voice-row strong { display: block; font-size: 13px; }
-#window .voice-settings .voice-row small { color: var(--text-3); font-size: 12px; }
+
 #window .voice-settings .hint { font-size: 12px; color: var(--text-3); }
 @media (prefers-reduced-motion: reduce) { #window .voice-orb.listening .voice-orb-core { animation: none; } }
 
@@ -361,7 +355,7 @@ html[data-theme="white"] .account-menu { background: #fff; box-shadow: 0 16px 34
   overflow: hidden;
 }
 #window .constellation canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-#window .constellation-summary { position: absolute; left: 16px; bottom: 10px; margin: 0; font-size: 12px; color: var(--text-3); }
+
 @media (max-width: 560px) { #window .constellation { height: 220px; } }
 
 /* ---------- visible refresh ---------- */
@@ -386,26 +380,13 @@ html.workspace-refreshed #window .view:not([hidden]) .page-inner { animation: pa
 }
 
 /* The constellation shows each provider's state; the older three-card network repeated it. */
-#window #view-agents #home-network { display: none !important; }
 
 /* ---------- Agent connections: one hero card, then two supporting sections ---------- */
 #window #view-agents .page-inner { display: grid; gap: 20px; }
-#window #view-agents .page-head { margin-bottom: 0; }
-#window #view-agents .home-connectivity {
-  padding: 20px 22px 16px !important; border-radius: 16px !important; border: 1px solid var(--stroke) !important;
-  background: var(--glass-2) !important; margin: 0 !important;
-}
-#window #view-agents .home-connectivity-head h2 { font-size: 18px; margin: 0 0 4px; }
-#window #view-agents .home-connectivity-head p { margin: 0; font-size: 13px; color: var(--text-2); }
+
 #window #view-agents .constellation { margin: 14px 0 10px; border: 0; background: none; }
-#window #view-agents .home-connection-foot { padding-top: 10px; border-top: 1px solid var(--stroke); font-size: 12px; color: var(--text-3); }
-#window #view-agents :is(.harness-paths, .settings-overview .card) {
-  margin: 0 !important; padding: 18px 20px !important; border-radius: 14px !important; border: 1px solid var(--stroke) !important; background: transparent !important;
-}
-#window #view-agents :is(.harness-head h2, .settings-overview .card-head h2) { font-size: 15px !important; margin: 0; }
-#window #view-agents .harness-head { padding-bottom: 10px; margin-bottom: 8px; }
+
 #window #view-agents .harness-head a, #window #view-agents .runtime-link { font-size: 12px; color: var(--text-2); }
-#window #view-agents .settings-overview { margin: 0; }
 
 /* ---------- documentation ---------- */
 #window .docs .card-head { flex-wrap: wrap; gap: 12px; }
@@ -438,18 +419,7 @@ html[data-theme="white"] #window .zoom-presets .mini-chip.active { background: #
 html[data-theme="white"][data-contrast="strong"] #window .zoom-presets .mini-chip.active { background: #0b5a26 !important; color: #fff !important; box-shadow: none !important; }
 
 #window #view-agents .constellation { overflow: visible; }
-#window .constellation-tip {
-  box-sizing: border-box; max-width: calc(100% - 16px); overflow-wrap: anywhere;
-  position: absolute; left: 0; top: 0; z-index: 2; width: 270px; padding: 12px 14px; border-radius: 12px; pointer-events: none;
-  border: 1px solid var(--stroke-3); background: var(--composer-popout-surface, #14161a); color: var(--text);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .35); display: grid; gap: 4px; font-size: 12px; animation: tip-in .14s ease both;
-}
-#window .constellation-tip[hidden] { display: none; }
-#window .constellation-tip strong { font-size: 13.5px; }
-#window .constellation-tip .tip-status { color: var(--accent); }
-#window .constellation-tip .tip-row { color: var(--text-2); }
-#window .constellation-tip .tip-note { color: var(--text-3); font-size: 11px; line-height: 1.45; margin-top: 2px; }
-html[data-theme="white"] #window .constellation-tip { background: #fff; box-shadow: 0 14px 30px rgba(28, 43, 31, .16); }
+
 @keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Silver: clean surfaces, soft edges, contrast from borders not blocks ---------- */
@@ -555,9 +525,7 @@ html[data-theme="white"] #window #view-sessions .session-monitor-group { backgro
 
 /* runs: a titled list with history */
 #window .runs-section { margin-top: 28px; }
-#window .runs-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-#window .runs-section-head h2 { margin: 0 0 4px; font-size: 16px; }
-#window .runs-section-head p { margin: 0; max-width: 60ch; font-size: 12.5px; color: var(--text-3); }
+
 #window .run-history { margin-top: 12px; }
 #window .run-history > summary { cursor: pointer; padding: 8px 2px; font-size: 13px; color: var(--text-2); }
 #window .run-history > summary small { color: var(--text-3); }
@@ -738,7 +706,6 @@ html[data-theme="white"] #window #chat-form.is-minimal .composer-icon:hover:not(
   .work-mark, #window.side-collapsed .nav-item:has(.nav-work:not([hidden]))::before,
   #window.side-collapsed .nav-item:has(.nav-work:not([hidden]))::after { animation: none; }
 }
-
 
 /* Chat header: one compact row — title, then model and effort, controls right. */
 #window #view-chat .chat-bar-head { flex-direction: row !important; align-items: center !important; padding: 6px 14px !important; min-height: 38px !important; }
@@ -1050,7 +1017,6 @@ html:root #window :is(.card, .group, .tool-card, .run-choice, .run-console, .hom
   background-color: var(--pl-card) !important; background-image: none !important; border-color: var(--pl-border) !important; box-shadow: none !important;
 }
 html:root #window :is(.tool-card, .run-console, .account-row):hover { background-color: var(--pl-card-hover) !important; }
-html:root .settings-modal, html:root #settings-dialog { background: var(--pl-dialog) !important; background-image: none !important; }
 
 /* Composer focus: a slightly stronger neutral border, not an accent ring. */
 /* focus ring removed */
@@ -1202,9 +1168,7 @@ html[data-theme="white"] #window .chat-history-list::-webkit-scrollbar-thumb { b
 
 /* ---------- Split view menu ---------- */
 #window .split-menu { width: 340px; max-height: min(560px, calc(100vh - 80px)); overflow: auto; z-index: 900; padding: 6px; }
-#window .split-menu-head { display: grid; gap: 3px; padding: 8px 10px 10px; }
-#window .split-menu-head strong { font-size: 13.5px; font-weight: 600; color: var(--text); }
-#window .split-menu-head small { font-size: 12px; line-height: 1.45; color: var(--text-3); }
+
 #window .split-menu .split-row { height: auto !important; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px !important; padding: 6px 10px !important; border-radius: 8px !important; font-size: 13px !important; text-align: left; }
 #window .split-menu .split-row:hover, #window .split-menu .split-row:focus-visible { background: color-mix(in srgb, var(--text) 6%, transparent); }
 #window .split-menu .split-row[aria-disabled="true"] { opacity: .55; cursor: default; }
@@ -1224,7 +1188,7 @@ html[data-theme="white"] #window .chat-history-list::-webkit-scrollbar-thumb { b
 #window .split-chats { display: grid; gap: 1px; }
 #window .split-menu-empty { margin: 0; padding: 10px; font-size: 12px; color: var(--text-3); }
 #window .split-menu .popmenu-caption { padding: 8px 10px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-#window .split-menu-hint { margin: 0; padding: 6px 10px 6px; font-size: 11.5px; line-height: 1.45; color: var(--text-3); }
+
 #window .tb-split-btn.has-panes { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 
 /* Open toolbar toggles (browser, split view) use a neutral fill, never accent. */
@@ -1290,9 +1254,7 @@ html:not(#_) #window :is(.app-body, .sidebar, #sidebar, .side-scroll, .side-top,
 /* ===== Compact density for newer controls ===== */
 /* Split view menu */
 html:not(#_) #window .split-menu { width: 300px; padding: 5px; border-radius: 10px !important; }
-html:not(#_) #window .split-menu-head { padding: 6px 8px 6px; gap: 2px; }
-html:not(#_) #window .split-menu-head strong { font-size: 12px; }
-html:not(#_) #window .split-menu-head small { font-size: 11px; line-height: 1.4; }
+
 html:not(#_) #window .split-menu .split-row { min-height: 32px !important; padding: 4px 8px !important; gap: 8px; border-radius: 6px !important; font-size: 12px !important; }
 html:not(#_) #window .split-row-mark { width: 22px; height: 22px; border-radius: 6px; background: transparent; }
 html:not(#_) #window .split-row-mark .ic { width: 14px; height: 14px; }
@@ -1301,7 +1263,7 @@ html:not(#_) #window .split-row-text small { font-size: 10.5px; }
 html:not(#_) #window .split-search { height: 28px; margin: 2px 2px 4px; padding: 0 8px; border-radius: 6px; border-color: var(--pl-border); background: transparent; }
 html:not(#_) #window .split-search input { font-size: 12px !important; }
 html:not(#_) #window .split-menu .popmenu-caption { padding: 6px 8px 3px; font-size: 10px; }
-html:not(#_) #window .split-menu-hint { padding: 4px 8px; font-size: 10.5px; }
+
 /* Command palette */
 html:not(#_) .cmdk-inner { border-radius: 12px !important; }
 html:not(#_) .cmdk-item { padding: 6px 9px !important; font-size: 12px !important; }
@@ -1372,8 +1334,6 @@ html[data-theme="white"]:not(#_) #window :is(.tb-word-link, #tb-status, #tb-stat
 html[data-theme="white"]:not(#_) #window #guide-chip { background: #efede7 !important; border-color: var(--pl-border) !important; color: var(--text-2) !important; }
 html[data-theme="white"]:not(#_) #window #guide-chip i { background: #16a34a !important; }
 html[data-theme="white"]:not(#_) #window .settings-layout :is(#settings-sidebar, .settings-nav, aside) { background: var(--pl-side) !important; border-color: var(--pl-border) !important; }
-html[data-theme="white"]:not(#_) #window #settings-sidebar .nav-item .ic { color: var(--text-3) !important; }
-html[data-theme="white"]:not(#_) #window #settings-sidebar .nav-item.active { background: #e7e5de !important; color: var(--text) !important; }
 
 /* One icon colour, no icon boxes: icons sit bare beside their text. */
 html:not(#_) #window :is(.icon-tile, .usage-pop-logo, .split-row-mark, .cap-ic, .tool-ic) { background: transparent !important; border: 0 !important; box-shadow: none !important; }
@@ -1449,13 +1409,12 @@ html:not(#_) #window #view-sessions .session-monitor-grid { gap: 4px !important;
 html:not(#_) #window #view-sessions #session-list .sess-row { min-height: 38px !important; padding-block: 4px !important; }
 html:not(#_) #window #view-runs .launch-options { margin: 6px 0 14px !important; }
 html:not(#_) #window #view-runs .runs-section { margin-bottom: 6px !important; }
-html:not(#_) #window #view-runs .runs-section-head { margin-bottom: 8px !important; }
+
 html:not(#_) #window #view-runs #run-list { margin-top: 8px !important; }
 html:not(#_) #window #view-runs .scheduled-runs { padding-top: 14px !important; margin: 0 !important; }
 html:not(#_) #window .tool-grid .tool-card { padding: 10px 12px !important; }
 html:not(#_) #window #view-tools .sources-strip { padding: 8px 12px !important; }
-html:not(#_) #window #view-agents :is(.home-connectivity, .harness-paths) { padding: 14px 16px !important; }
-html:not(#_) #window .settings-overview .list-card { padding: 14px 16px !important; }
+
 html:not(#_) #window #view-sessions .sessions-workspace { padding-inline: 20px !important; }
 html:not(#_) #window #view-sessions .session-agents-toggle { padding: 0 12px 4px 44px !important; font-size: 11.5px !important; line-height: 16px !important; }
 
@@ -1470,10 +1429,7 @@ html:not(#_) .splash .splash-track i { background: linear-gradient(90deg, transp
 html:not(#_) .splash .splash-logo img { filter: none !important; }
 
 /* ===== Title-bar brand is the workspace button; compact sidebar ===== */
-html:not(#_) #titlebar .tb-workspace { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 4px; margin-left: 2px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; min-width: 0; -webkit-app-region: no-drag; }
-html:not(#_) #titlebar .tb-workspace:hover, html:not(#_) #titlebar .tb-workspace[aria-expanded="true"] { background: var(--pl-card-hover, rgba(255,255,255,.06)); }
-html:not(#_) #titlebar .tb-workspace .tb-ws-sub { display: none; }
-html:not(#_) #titlebar .tb-workspace .tb-ws-chev { width: 10px; height: 10px; color: var(--text-3); transform: rotate(90deg); flex: none; }
+
 html:not(#_) #window #sidebar .side-scroll { padding: 6px 6px 8px !important; }
 html:not(#_) #window #sidebar .side-scroll > .side-caption { display: none !important; }
 html:not(#_) #window #sidebar .side-scroll > nav.nav ~ nav.nav { margin-top: 10px !important; padding-top: 10px !important; border-top: 1px solid var(--pl-border) !important; }
