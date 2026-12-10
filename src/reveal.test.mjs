@@ -22,7 +22,10 @@ test('revealTarget brings back a row whose top is above the view, and never goes
 });
 
 test('tidyOutput drops leading blank lines and trailing whitespace but keeps the indentation', () => {
-  assert.equal(tidyOutput('\r\n\n   \n    Directory: C:\\x\n\nMode   Name\n\n\n'), '    Directory: C:\\x\n\nMode   Name');
+  assert.equal(
+    tidyOutput('\r\n\n   \n    Directory: C:\\x\n\nMode   Name\n\n\n'),
+    '    Directory: C:\\x\n\nMode   Name',
+  );
   assert.equal(tidyOutput(''), '');
   assert.equal(tidyOutput(undefined), '');
 });

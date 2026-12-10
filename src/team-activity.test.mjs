@@ -88,6 +88,8 @@ test('a member with no model or effort recorded shows one neutral line, not the 
   const html = teamMembersMarkup([{ name: 'A', state: 'working', task: 't' }], { esc: String });
   assert.ok(!/Lead chooses · Lead chooses/.test(html));
   assert.match(html, /Model and effort chosen by the lead/);
-  const set = teamMembersMarkup([{ name: 'A', state: 'working', task: 't', model: 'gpt-5', effort: 'high' }], { esc: String });
+  const set = teamMembersMarkup([{ name: 'A', state: 'working', task: 't', model: 'gpt-5', effort: 'high' }], {
+    esc: String,
+  });
   assert.match(set, /gpt-5 · high/);
 });

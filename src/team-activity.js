@@ -68,7 +68,9 @@ export function teamMembersMarkup(members, { esc, open = new Set(), activityFor 
         .map(({ member, index, status }) => {
           const key = `${member.name || 'member'}|${index}`;
           const color = /^#[0-9a-f]{6}$/i.test(member.color || '') ? member.color : '#7f8b90';
-          const meta = [member.actualModel || member.model, member.actualEffort || member.effort].filter(Boolean).join(' · ') || 'Model and effort chosen by the lead';
+          const meta =
+            [member.actualModel || member.model, member.actualEffort || member.effort].filter(Boolean).join(' · ') ||
+            'Model and effort chosen by the lead';
           const thread = member.agentThreadId ? esc(member.agentThreadId) : '';
           const report = String(member.report || '').trim();
           return `<details class="team-agent" data-member-key="${esc(key)}"${open.has(key) ? ' open' : ''}${thread ? ` data-agent-thread="${thread}"` : ''} style="--agent-color:${color}">
