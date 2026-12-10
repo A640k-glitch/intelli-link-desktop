@@ -420,7 +420,9 @@ export async function startTeam(input, rpc, instructions) {
   return teamSnapshot(team.id);
 }
 
-async function continueRun(run, text, rpc) {
+// `attachments` is opt-in: only text the user typed may name local images to upload. Reviewer turns carry
+// worker answers, which a prompt-injected worker controls, so they stay text-only.
+export async function continueRun(run, text, rpc, { attachments = false } = {}) {
   if (!run.threadId || active(run)) throw Error('Wait for this agent to finish its turn.');
   const reservation = runAdmission.reserve(1).take();
   run.state = 'starting';
@@ -432,7 +434,7 @@ async function continueRun(run, text, rpc) {
     const permissions = permissionSettings(run.permissionMode, run.role);
     const result = await rpc('turn/start', {
       threadId: run.threadId,
-      input: teamInput(text),
+      input: attachments ? teamInput(text) : [{ type: 'text', text, text_elements: [] }],
       approvalPolicy: permissions.approvalPolicy,
       approvalsReviewer: permissions.approvalsReviewer,
       sandboxPolicy: permissions.sandboxPolicy,
@@ -454,7 +456,7 @@ export async function teamMessage({ id, member, text }, rpc) {
   if (!entry || typeof text !== 'string' || !text.trim() || text.length > 16000)
     throw Error('Choose an agent and enter a message.');
   if (entry.run.role === 'Worker') team.reviewPending = true;
-  await continueRun(entry.run, text, rpc);
+  await continueRun(entry.run, text, rpc, { attachments: true });
   return teamSnapshot(id);
 }
 
