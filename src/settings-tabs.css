@@ -1,0 +1,31 @@
+/* Narrow screens: the Settings tabs stay on one line. When the names no longer fit they shrink to icons,
+   and the name stays available as a tooltip (title) and to screen readers (aria-label). */
+@media (max-width: 760px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings .settings-modal-nav {
+    container-type: inline-size;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-tabs {
+    flex-wrap: nowrap !important;
+    overflow: hidden;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-tabs .nav-item {
+    flex: 0 0 auto;
+  }
+  @container (max-width: 660px) {
+    html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-tabs {
+      justify-content: space-between;
+    }
+    html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-tabs .nav-item {
+      flex: 1 1 0;
+      justify-content: center;
+      padding: 0 !important;
+    }
+    html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-tabs .nav-item > span {
+      display: none !important;
+    }
+    html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-tabs .nav-item .ic {
+      width: 16px !important;
+      height: 16px !important;
+    }
+  }
+}
