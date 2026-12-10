@@ -4,3 +4,7 @@
 #window #view-home .quick.card { overflow: clip; overflow-clip-margin: 32px; }
 #window #direct-chat { overflow: clip; overflow-clip-margin: 24px; }
 #window #chat-form #chat-model-name, #window .dock-compose #chat-model-name { height: auto; line-height: 1.35; }
+
+/* Composer width: the chat composer stretched across the whole pane while the messages above it sit in a
+   centred column. Keep it to the column's width (--transcript-width: 764px) and centre it. */
+html:not(#_):not(#__) #window #view-chat #chat-form { width: 100%; max-width: var(--transcript-width, 764px); margin-inline: auto; }
