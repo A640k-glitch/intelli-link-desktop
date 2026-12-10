@@ -42,7 +42,7 @@ import { promisify } from 'node:util';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import readline from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, join, resolve, relative, isAbsolute, extname, basename } from 'node:path';
+import { dirname, join, resolve, isAbsolute, extname, basename } from 'node:path';
 import { homedir, tmpdir, release as osRelease, version as osVersion } from 'node:os';
 import { readFile, writeFile, mkdir, mkdtemp, readdir, stat, open, rename, realpath, access, rm } from 'node:fs/promises';
 import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'node:fs';

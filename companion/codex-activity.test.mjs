@@ -113,3 +113,45 @@ test('team activity ignores sessions without a team and never adds members outsi
   });
   assert.equal(session.team.members.length, 0);
 });
+
+test('sub-agent activity labels the entry with the agent name and kind', () => {
+  const entry = activityEntry(
+    { id: 'a', type: 'subAgentActivity', agentPath: 'root\\helper', kind: 'working' },
+    'item/started',
+  );
+  assert.equal(entry.text, 'Subagent activity · helper · working');
+  const coordination = activityEntry({ id: 'b', type: 'collabAgentToolCall', tool: 'spawnAgent' }, 'item/started');
+  assert.equal(coordination.text, 'Subagent coordination · spawnAgent');
+});
+
+test('sub-agent activity reuses a ready member, matches by path name, and adds one in lead mode', () => {
+  const ready = { name: 'Ready one', state: 'ready', agentThreadId: null };
+  const named = { name: 'Helper', state: 'idle', agentThreadId: 'old', agentPath: 'root/helper' };
+  const session = { team: { members: [named, ready], workerMode: 'lead' } };
+  updateTeamActivity(session, {
+    type: 'subAgentActivity',
+    agentThreadId: 'new',
+    agentPath: 'x/helper',
+    kind: 'working',
+    model: 'm1',
+  });
+  assert.equal(named.state, 'working');
+  assert.equal(named.actualModel, 'm1');
+  assert.equal(named.agentThreadId, 'new');
+  updateTeamActivity(session, {
+    type: 'subAgentActivity',
+    agentThreadId: 'fresh',
+    agentPath: 'x/other',
+    kind: 'spawned',
+  });
+  assert.equal(ready.agentThreadId, 'fresh');
+  assert.equal(ready.state, 'spawned');
+  updateTeamActivity(session, {
+    type: 'subAgentActivity',
+    agentThreadId: 'third',
+    agentPath: 'x/third',
+    kind: 'spawned',
+  });
+  assert.equal(session.team.members.length, 3);
+  assert.equal(session.team.members[2].agentThreadId, 'third');
+});

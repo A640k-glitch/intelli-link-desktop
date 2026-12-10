@@ -79,3 +79,23 @@ test('the model list shares one effort ladder and starts with Fable 5.2', () => 
     );
   }
 });
+
+test('bracketed context suffixes are valid model arguments', () => {
+  assert.equal(claudeModelArg('claude-opus-5-5[1m]'), 'claude-opus-5-5[1m]');
+});
+
+test('context windows cover every pricing family branch', () => {
+  for (const id of [
+    'claude-opus-5-1',
+    'claude-opus-4-8',
+    'claude-opus-4-7',
+    'claude-opus-4-6',
+    'claude-sonnet-5',
+    'claude-sonnet-4-6',
+    'claude-mythos-5-2',
+  ]) {
+    assert.equal(claudeContextWindow(id), 1_000_000, id);
+  }
+  for (const id of ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1'])
+    assert.equal(claudeContextWindow(id), 200_000, id);
+});

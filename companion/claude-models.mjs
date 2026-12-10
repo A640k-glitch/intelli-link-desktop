@@ -1,5 +1,5 @@
 // Claude model catalog, API model ids, pricing, context windows and usage totals (pure functions).
-// Moved out of companion.mjs; only whitespace formatting differs.
+// Moved out of companion.mjs; formatting differs and two tiny lint-driven rewrites (see commit history).
 
 // Each model carries its reasoning levels and context window in the same shape
 // Codex reports, so the composer shows them the same way for every provider.
