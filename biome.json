@@ -9,7 +9,8 @@
       "checks/**/*.{js,mjs}",
       ".claude/hooks/*.mjs",
       "!src/app.js",
-      "!companion/companion.mjs"
+      "!companion/companion.mjs",
+      "!src/agent-runs.js"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
