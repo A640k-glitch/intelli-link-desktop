@@ -138,3 +138,55 @@ test('only the most recently read sessions stay cached', async () => {
   assert.equal(cache.has('s0'), false);
   assert.equal(cache.has('s11'), true);
 });
+
+test('a refresh after a quick open stops at the cached window instead of reading the whole session', async () => {
+  const s = server(3000);
+  const cache = createRowCache();
+  await readRows(cache, 'a', s.fetchPage, { stopAfter: 40 });
+  for (let n = 3001; n <= 3050; n += 1) s.rows.push({ id: `r${n}`, v: 1 });
+  s.calls.length = 0;
+  const { rows, complete } = await readRows(cache, 'a', s.fetchPage);
+  const fetched = s.calls.reduce((sum, call) => sum + call.limit, 0);
+  assert.equal(fetched <= 230, true, `fetched ${fetched} rows`);
+  assert.equal(complete, false);
+  assert.equal(rows.at(-1).id, 'r3050');
+  assert.equal(rows.length, 90);
+});
+
+test('syncs that arrive together share one cold read', async () => {
+  const s = server(300);
+  const cache = createRowCache();
+  const results = await Promise.all([1, 2, 3].map(() => readRows(cache, 'a', s.fetchPage)));
+  assert.equal(s.calls.length, 3);
+  assert.deepEqual(new Set(results.map((r) => r.rows.length)), new Set([300]));
+});
+
+test('a refresh that finishes after the background completion keeps the older rows', async () => {
+  const s = server(500);
+  const cache = createRowCache();
+  await readRows(cache, 'a', s.fetchPage, { stopAfter: 40 });
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const slow = async (args) => {
+    await gate;
+    return s.fetchPage(args);
+  };
+  const refresh = readRows(cache, 'a', slow);
+  await completeRows(cache, 'a', s.fetchPage);
+  release();
+  const { rows, complete } = await refresh;
+  assert.equal(complete, true);
+  assert.equal(rows.length, 500);
+});
+
+test('the cap is exact after a quick open and completion', async () => {
+  const s = server(6000);
+  const cache = createRowCache();
+  await readRows(cache, 'a', s.fetchPage, { stopAfter: 40, maxRows: 1000 });
+  const { rows, truncated } = await completeRows(cache, 'a', s.fetchPage, { maxRows: 1000 });
+  assert.equal(truncated, true);
+  assert.equal(rows.length, 1000);
+  assert.equal(rows.at(-1).id, 'r6000');
+});

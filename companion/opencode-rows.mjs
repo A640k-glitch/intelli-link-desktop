@@ -46,6 +46,8 @@ async function readOlder(fetchPage, { cursor = '', limit, until, maxRows = MAX_R
   return { found, next, truncated: false };
 }
 
+const coldReads = new WeakMap(); // cache -> Map(sessionId -> promise): one cold read per session at a time
+
 // Returns { rows: oldest first, complete, truncated }. complete is false when only the newest rows were read (stopAfter).
 export async function readRows(
   cache,
@@ -56,48 +58,89 @@ export async function readRows(
   let entry = cache.get(sessionId);
   if (entry && now - entry.at > FULL_REFRESH_MS) entry = null;
   if (!entry) {
-    const { found, next, truncated } = await readOlder(fetchPage, {
-      limit: stopAfter ? Math.min(stopAfter, PAGE_ROWS) : PAGE_ROWS,
-      until: stopAfter ? (rows) => rows.length >= stopAfter : null,
-      maxRows,
-    });
-    const stored = store(cache, sessionId, { rows: found.reverse(), cursor: next, at: now, truncated });
-    return { rows: stored.rows, complete: !next, truncated };
+    // Several syncs arriving together (a running agent) share one cold read instead of each reading the session.
+    const running = coldReads.get(cache) || coldReads.set(cache, new Map()).get(cache);
+    if (running.has(sessionId)) return running.get(sessionId);
+    const read = coldRead(cache, sessionId, fetchPage, { stopAfter, now, maxRows }).finally(() =>
+      running.delete(sessionId),
+    );
+    running.set(sessionId, read);
+    return read;
   }
-  const known = new Map(entry.rows.map((row, index) => [row.id, index]));
-  let overlap = -1;
+  const known = new Set(entry.rows.map((row) => row.id));
   const { found } = await readOlder(fetchPage, {
     limit: REFRESH_ROWS,
-    until: (rows) => rows.length >= REFRESH_ROWS && known.has(rows.at(-1).id),
+    until: (rows) => rows.length >= REFRESH_ROWS && rows.some((row) => known.has(row.id)),
   });
+  // Join against the entry as it is now: a background completion may have stored older rows while this waited.
+  const base = cache.get(sessionId) || entry;
+  const baseIndex = new Map(base.rows.map((row, index) => [row.id, index]));
   // The oldest fetched row that the cache also holds: everything older than it is already cached.
+  let overlap = -1;
   for (let index = found.length - 1; index >= 0; index -= 1) {
-    if (known.has(found[index].id)) {
+    if (baseIndex.has(found[index].id)) {
       overlap = index;
       break;
     }
   }
-  const joined =
+  let joined =
     overlap >= 0
-      ? [...entry.rows.slice(0, known.get(found[overlap].id)), ...found.slice(0, overlap + 1).reverse()]
+      ? [...base.rows.slice(0, baseIndex.get(found[overlap].id)), ...found.slice(0, overlap + 1).reverse()]
       : found.reverse();
-  const cursor = overlap >= 0 ? entry.cursor : null;
-  const stored = store(cache, sessionId, { rows: joined, cursor, at: entry.at, truncated: entry.truncated });
-  return { rows: stored.rows, complete: !cursor, truncated: Boolean(entry.truncated) };
+  let truncated = overlap >= 0 ? Boolean(base.truncated) : false;
+  if (joined.length > maxRows) {
+    joined = joined.slice(-maxRows);
+    truncated = true;
+  }
+  const cursor = overlap >= 0 ? base.cursor : null;
+  const stored = store(cache, sessionId, { rows: joined, cursor, at: base.at, truncated });
+  return { rows: stored.rows, complete: !cursor, truncated };
+}
+
+async function coldRead(cache, sessionId, fetchPage, { stopAfter, now, maxRows }) {
+  const result = await readOlder(fetchPage, {
+    limit: stopAfter ? Math.min(stopAfter, PAGE_ROWS) : PAGE_ROWS,
+    until: stopAfter ? (rows) => rows.length >= stopAfter : null,
+    maxRows,
+  });
+  const found = result.truncated ? result.found.slice(0, maxRows) : result.found;
+  const stored = store(cache, sessionId, {
+    rows: found.reverse(),
+    cursor: result.next,
+    at: now,
+    truncated: result.truncated,
+  });
+  return { rows: stored.rows, complete: !result.next, truncated: result.truncated };
 }
 
 // Reads the rows older than the cached ones when an earlier read stopped early.
-export async function completeRows(cache, sessionId, fetchPage) {
+export async function completeRows(cache, sessionId, fetchPage, { maxRows = MAX_ROWS } = {}) {
   const entry = cache.get(sessionId);
   if (!entry) return readRows(cache, sessionId, fetchPage);
   if (!entry.cursor) return { rows: entry.rows, complete: true, truncated: Boolean(entry.truncated) };
-  const { found, truncated } = await readOlder(fetchPage, {
-    cursor: entry.cursor,
-    limit: PAGE_ROWS,
-    maxRows: Math.max(0, MAX_ROWS - entry.rows.length),
+  const room = maxRows - entry.rows.length;
+  let older = [];
+  let truncated = room <= 0;
+  if (room > 0) {
+    const result = await readOlder(fetchPage, { cursor: entry.cursor, limit: PAGE_ROWS, maxRows: room });
+    older = result.found.slice(0, room);
+    truncated = result.truncated;
+  }
+  // Add to the entry as it is now: a refresh may have stored newer rows while this waited. If the entry was
+  // replaced by a fresh read or dropped, its cursor differs and these older rows no longer fit it.
+  const current = cache.get(sessionId);
+  if (!current || current.cursor !== entry.cursor) {
+    return current
+      ? { rows: current.rows, complete: !current.cursor, truncated: Boolean(current.truncated) }
+      : { rows: [], complete: false, truncated: false };
+  }
+  const known = new Set(current.rows.map((row) => row.id));
+  const olderRows = older.filter((row) => !known.has(row.id)).reverse();
+  const stored = store(cache, sessionId, {
+    rows: [...olderRows, ...current.rows],
+    cursor: null,
+    at: current.at,
+    truncated,
   });
-  const known = new Set(entry.rows.map((row) => row.id));
-  const older = found.filter((row) => !known.has(row.id)).reverse();
-  const stored = store(cache, sessionId, { rows: [...older, ...entry.rows], cursor: null, at: entry.at, truncated });
   return { rows: stored.rows, complete: true, truncated };
 }
