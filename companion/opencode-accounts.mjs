@@ -5,6 +5,11 @@
 // (load() and save(map), backed by the account store) are injected.
 
 const ID_PREFIX = 'opencode:';
+// OpenCode itself: free models need no sign-in, so it is always an account you can name and colour.
+// Its name and colour live in the same map as the credential colours, under these two keys.
+export const LOCAL_ID = `${ID_PREFIX}local`;
+const LOCAL_COLOUR_KEY = 'local';
+const LOCAL_LABEL_KEY = 'local.label';
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 const INTEGRATION_TTL_MS = 60_000;
@@ -79,7 +84,7 @@ export function createOpenCodeAccounts({ request, colourStore, palette }) {
 
   async function list() {
     const [result, known, colours] = await Promise.all([
-      request('GET', '/api/credential'),
+      request('GET', '/api/credential').catch(() => null),
       integrations().catch(() => []),
       loadColours(),
     ]);
@@ -95,8 +100,15 @@ export function createOpenCodeAccounts({ request, colourStore, palette }) {
         ? colours[credential.id]
         : palette.find((colour) => !used.has(colour)) || palette[Object.keys(next).length % palette.length];
     }
+    const taken = new Set(Object.values(next));
+    const localColour = HEX_COLOUR.test(colours[LOCAL_COLOUR_KEY])
+      ? colours[LOCAL_COLOUR_KEY]
+      : palette.find((colour) => !taken.has(colour)) || palette[0];
+    const localLabel = cleanLabel(colours[LOCAL_LABEL_KEY]) || 'OpenCode';
+    next[LOCAL_COLOUR_KEY] = localColour;
+    if (colours[LOCAL_LABEL_KEY]) next[LOCAL_LABEL_KEY] = colours[LOCAL_LABEL_KEY];
     if (JSON.stringify(next) !== JSON.stringify(colours)) await saveColours(next).catch(() => {});
-    return credentials.map((credential) => ({
+    const accounts = credentials.map((credential) => ({
       id: ID_PREFIX + credential.id,
       provider: 'opencode',
       kind: KINDS[credential.value?.type] || 'external',
@@ -107,14 +119,32 @@ export function createOpenCodeAccounts({ request, colourStore, palette }) {
       color: next[credential.id],
       active: credential.active === true,
     }));
+    if (accounts.some((account) => account.own)) return accounts;
+    const local = {
+      id: LOCAL_ID,
+      provider: 'opencode',
+      kind: 'local',
+      integrationID: 'opencode',
+      integrationName: 'OpenCode',
+      own: true,
+      label: localLabel,
+      color: localColour,
+      active: true,
+    };
+    return [local, ...accounts];
   }
 
   async function update(accountId, { label, color }) {
-    const id = credentialId(accountId);
+    const isLocal = accountId === LOCAL_ID;
+    const id = isLocal ? LOCAL_COLOUR_KEY : credentialId(accountId);
     if (label !== undefined) {
       const clean = cleanLabel(label);
       if (!clean) throw Error('Enter a name for this account.');
-      await request('PATCH', `/api/credential/${encodeURIComponent(id)}`, { label: clean });
+      if (isLocal) {
+        const colours = await loadColours();
+        colours[LOCAL_LABEL_KEY] = clean;
+        await saveColours(colours);
+      } else await request('PATCH', `/api/credential/${encodeURIComponent(id)}`, { label: clean });
     }
     if (color !== undefined) {
       if (!HEX_COLOUR.test(String(color))) throw Error('Choose a colour from the palette.');
@@ -126,10 +156,12 @@ export function createOpenCodeAccounts({ request, colourStore, palette }) {
   }
 
   async function activate(accountId) {
+    if (accountId === LOCAL_ID) return;
     await request('POST', `/api/credential/${encodeURIComponent(credentialId(accountId))}/activate`);
   }
 
   async function remove(accountId) {
+    if (accountId === LOCAL_ID) throw Error("OpenCode itself can't be removed.");
     const id = credentialId(accountId);
     await request('DELETE', `/api/credential/${encodeURIComponent(id)}`);
     const colours = await loadColours();
@@ -141,7 +173,7 @@ export function createOpenCodeAccounts({ request, colourStore, palette }) {
 
   // A turn started from an account that is not the active one for its provider switches to it first.
   async function ensureActive(accountId) {
-    if (!isOpenCodeAccountId(accountId)) return false;
+    if (!isOpenCodeAccountId(accountId) || accountId === LOCAL_ID) return false;
     const account = (await list()).find((entry) => entry.id === accountId);
     if (!account || account.active) return false;
     await activate(accountId);

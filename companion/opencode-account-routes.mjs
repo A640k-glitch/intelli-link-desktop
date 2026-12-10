@@ -1,7 +1,7 @@
 // Routes for OpenCode accounts: /accounts/opencode/* (connect) and the OpenCode case of /accounts/update,
 // /accounts/remove and /accounts/activate. Returns { status, data }, or null when the path is not its own.
 
-import { isOpenCodeAccountId } from './opencode-accounts.mjs';
+import { isOpenCodeAccountId, LOCAL_ID } from './opencode-accounts.mjs';
 
 const fail = (error) => ({ status: 400, data: { error: String(error?.message || error) } });
 
@@ -22,7 +22,7 @@ export function createOpenCodeAccountRoutes({
     if (!isConnect && !isAccountEdit) return null;
     const body = method === 'POST' ? parseBody(bodyText) : {};
     if (isAccountEdit && !isOpenCodeAccountId(body.id)) return null;
-    if (!running()) return offline;
+    if (!running() && body.id !== LOCAL_ID) return offline; // OpenCode's own name and colour are kept here, so they work offline
     try {
       let data = { ok: true };
       switch (pathname) {

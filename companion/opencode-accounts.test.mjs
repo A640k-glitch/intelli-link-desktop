@@ -51,7 +51,7 @@ test('credentials become accounts with names, kinds and distinct colours', async
     ],
     integrations: [integration('openai', 'OpenAI', ['oauth']), integration('groq', 'Groq')],
   });
-  const list = await accounts.list();
+  const list = (await accounts.list()).filter((a) => a.id !== 'opencode:local');
   assert.deepEqual(
     list.map((a) => [a.id, a.kind, a.integrationName, a.label, a.active]),
     [
@@ -63,7 +63,7 @@ test('credentials become accounts with names, kinds and distinct colours', async
     list.map((a) => a.color),
     ['#111111', '#222222'],
   );
-  assert.deepEqual(colours(), { cred_a: '#111111', cred_b: '#222222' });
+  assert.deepEqual(colours(), { cred_a: '#111111', cred_b: '#222222', local: '#333333' });
 });
 
 test('OpenCode own sign-ins are told apart from the providers it runs models with', async () => {
@@ -83,11 +83,11 @@ test('OpenCode own sign-ins are told apart from the providers it runs models wit
 test('a saved colour is kept and one for a removed credential is dropped', async () => {
   const { accounts, colours } = setup({ credentials: [credential('cred_a')] });
   await accounts.update('opencode:cred_a', { color: '#333333' });
-  assert.equal((await accounts.list())[0].color, '#333333');
+  assert.equal((await accounts.list()).find((a) => a.id === 'opencode:cred_a').color, '#333333');
   const gone = setup({ credentials: [] });
   await gone.accounts.list();
-  assert.deepEqual(gone.colours(), {});
-  assert.deepEqual(colours(), { cred_a: '#333333' });
+  assert.deepEqual(gone.colours(), { local: '#111111' });
+  assert.equal(colours().cred_a, '#333333');
 });
 
 test('rename, colour and ids are validated before anything is sent', async () => {
@@ -172,4 +172,33 @@ test('usage windows become percentage rows, and no workspace gives none', async 
   assert.deepEqual(openCodeLimitRows(null), []);
   assert.equal(await setup().accounts.limits(), null);
   assert.equal(isOpenCodeAccountId('opencode:x'), true);
+});
+
+test('OpenCode itself is always an account with a name and a colour, even offline', async () => {
+  const { accounts } = setup({ fail: () => 'offline' });
+  const [local] = await accounts.list();
+  assert.equal(local.id, 'opencode:local');
+  assert.equal(local.kind, 'local');
+  assert.equal(local.own, true);
+  assert.equal(local.label, 'OpenCode');
+  assert.match(local.color, /^#/);
+  assert.equal(local.active, true);
+});
+
+test('the built-in OpenCode account can be renamed and recoloured, but not removed', async () => {
+  const { accounts, colours } = setup();
+  const renamed = await accounts.update('opencode:local', { label: ' Work OpenCode ', color: '#333333' });
+  assert.equal(renamed.label, 'Work OpenCode');
+  assert.equal(renamed.color, '#333333');
+  assert.equal((await accounts.list())[0].label, 'Work OpenCode');
+  assert.equal(colours().local, '#333333');
+  await assert.rejects(() => accounts.remove('opencode:local'), /can't be removed/);
+  assert.equal(await accounts.ensureActive('opencode:local'), false);
+});
+
+test('a signed-in OpenCode Console account replaces the built-in one', async () => {
+  const { accounts } = setup({ credentials: [credential('cred_1', { integrationID: 'opencode', label: 'Me' })] });
+  const list = await accounts.list();
+  assert.equal(list.some((account) => account.id === 'opencode:local'), false);
+  assert.equal(list.find((account) => account.own)?.label, 'Me');
 });

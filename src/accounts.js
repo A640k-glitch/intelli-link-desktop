@@ -270,7 +270,8 @@ export function wireAccounts({
         limitBars(accountLimits(account, limitsSource())),
       ),
       swatches,
-      element('div', { className: 'account-actions' }, use, remove),
+      // OpenCode itself has nothing to remove or switch to; it only has a name and a colour.
+      element('div', { className: 'account-actions' }, ...(account.kind === 'local' ? [] : [use, remove])),
     );
     row.style.setProperty('--account', account.color);
     return row;
@@ -281,6 +282,7 @@ export function wireAccounts({
   function accountSubtitle(account) {
     if (account.provider !== 'opencode')
       return [PROVIDER_NAMES[account.provider], KIND_NAMES[account.kind]].filter(Boolean).join(' · ');
+    if (account.kind === 'local') return 'OpenCode · free models need no sign-in';
     return account.own
       ? ['OpenCode', account.integrationName, KIND_NAMES[account.kind]].filter(Boolean).join(' · ')
       : [account.integrationName, KIND_NAMES[account.kind], 'used by OpenCode'].filter(Boolean).join(' · ');
@@ -291,24 +293,11 @@ export function wireAccounts({
     // A sign-in for OpenAI or Anthropic is already the ChatGPT / Codex or Claude account above, so it is not repeated here.
     const others = list.filter((account) => !account.own && !['openai', 'anthropic'].includes(account.integrationID));
     if (!own.length && !others.length && !openCodeAvailable) return null;
-    const placeholder = element(
-      'div',
-      { className: 'account-row' },
-      element('i', { className: 'account-dot' }),
-      element(
-        'div',
-        { className: 'account-main' },
-        element('strong', { className: 'account-name-static', textContent: 'OpenCode' }),
-        element('small', {
-          textContent: 'Running. Free models need no sign-in; an OpenCode account is only for Go or Zen.',
-        }),
-      ),
-    );
     return element(
       'div',
       { className: 'account-group' },
       element('h3', { textContent: PROVIDER_NAMES.opencode }),
-      ...(own.length ? own.map(accountRow) : [placeholder]),
+      ...own.map(accountRow),
       ...(others.length
         ? [
             element('h4', { className: 'account-subgroup', textContent: 'Providers added to OpenCode' }),
