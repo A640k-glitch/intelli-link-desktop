@@ -49,6 +49,7 @@ import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'n
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
 import { reasoningOf, trimReasoning } from './chat-snapshot.mjs';
+import { isLibrarySecret } from './path-guard.mjs';
 import { inside, capabilitySlug, safeDir, scanSkills, scanPlugins, scanToolManifests, workspaceBases, mcpServerFields } from './skill-library.mjs';
 
 const VERSION = '2.0.0';
@@ -3613,7 +3614,7 @@ async function allowedPath(path) {
   const real = await realpath(path).catch(() => null);
   if (!real) return false;
   if (real === await realpath(CONFIG_FILE).catch(() => resolve(CONFIG_FILE))) return true;
-  if (inside(real, LIBRARY_DIR) && !inside(real, DEFAULT_SOURCES.tools)) return false;
+  if (await isLibrarySecret(real, LIBRARY_DIR, DEFAULT_SOURCES.tools)) return false;
   const roots = await activeRoots();
   for (const list of Object.values(roots)) {
     for (const root of list) {
