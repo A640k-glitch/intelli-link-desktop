@@ -96,8 +96,10 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
     context.clearRect(0, 0, width, height);
 
     const tilt = 0.42;
-    const sinA = Math.sin(angle), cosA = Math.cos(angle);
-    const sinT = Math.sin(tilt), cosT = Math.cos(tilt);
+    const sinA = Math.sin(angle),
+      cosA = Math.cos(angle);
+    const sinT = Math.sin(tilt),
+      cosT = Math.cos(tilt);
     const projected = nodes.map(([x, y, z]) => {
       const rx = x * cosA + z * sinA;
       const rz = -x * sinA + z * cosA;
@@ -109,7 +111,8 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
 
     context.lineWidth = 1;
     for (const [i, j] of links) {
-      const a = projected[i], b = projected[j];
+      const a = projected[i],
+        b = projected[j];
       const depth = (a[2] + b[2]) / 2;
       context.strokeStyle = rgba(depth > 0 ? accent : ink, 0.06 + (depth + 1) * 0.12);
       context.beginPath();
@@ -125,7 +128,10 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
     }
 
     if (rings) {
-      for (const [index, ringTilt] of [[0, 1.15], [1, -0.7]].entries()) {
+      for (const [index, ringTilt] of [
+        [0, 1.15],
+        [1, -0.7],
+      ].entries()) {
         context.save();
         context.translate(cx, cy);
         context.rotate(ringTilt[1] + angle * (index ? -0.35 : 0.25));
@@ -134,7 +140,7 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
         context.beginPath();
         context.ellipse(0, 0, radius * 1.45, radius * 0.42, 0, 0, TAU);
         context.stroke();
-        const t = now / (index ? 2300 : 1700) * (1 + energy);
+        const t = (now / (index ? 2300 : 1700)) * (1 + energy);
         context.fillStyle = rgba(accent, 0.9);
         context.beginPath();
         context.arc(Math.cos(t) * radius * 1.45, Math.sin(t) * radius * 0.42, 2.2, 0, TAU);
@@ -150,9 +156,14 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
     last = performance.now();
     frame = requestAnimationFrame(draw);
   }
-  window.addEventListener('il-motion-change', () => { if (!motionOff()) start(); });
+  window.addEventListener('il-motion-change', () => {
+    if (!motionOff()) start();
+  });
 
-  const resize = new ResizeObserver(() => { size(); if (!frame) draw(performance.now()); });
+  const resize = new ResizeObserver(() => {
+    size();
+    if (!frame) draw(performance.now());
+  });
   resize.observe(canvas);
   const seen = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
@@ -160,13 +171,19 @@ export function mountOrb(canvas, { points = 90, speed = 1, rings = true, busy = 
     if (visible) start();
   });
   seen.observe(canvas);
-  const onVisibility = () => { visible = onScreen && !document.hidden; if (visible) start(); };
+  const onVisibility = () => {
+    visible = onScreen && !document.hidden;
+    if (visible) start();
+  };
   document.addEventListener('visibilitychange', onVisibility);
   size();
   draw(performance.now());
 
   return {
-    setBusy(value) { target = value ? 1 : 0; if (!frame) draw(performance.now()); },
+    setBusy(value) {
+      target = value ? 1 : 0;
+      if (!frame) draw(performance.now());
+    },
     destroy() {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -194,7 +211,11 @@ export function mountConstellation(canvas, getProviders, { onHover = () => {} } 
 
   function icon(src) {
     if (!src) return null;
-    if (!icons.has(src)) { const image = new Image(); image.src = src; icons.set(src, image); }
+    if (!icons.has(src)) {
+      const image = new Image();
+      image.src = src;
+      icons.set(src, image);
+    }
     const image = icons.get(src);
     return image.complete && image.naturalWidth ? image : null;
   }
@@ -211,20 +232,24 @@ export function mountConstellation(canvas, getProviders, { onHover = () => {} } 
     angle += Math.min(64, now - last) * 0.00012;
     last = now;
     const { width, height } = canvas.getBoundingClientRect();
-    const cx = width / 2, cy = height / 2;
-    const rx = Math.min(width * 0.36, 260), ry = Math.min(height * 0.3, 90);
+    const cx = width / 2,
+      cy = height / 2;
+    const rx = Math.min(width * 0.36, 260),
+      ry = Math.min(height * 0.3, 90);
     const accent = themeColour('--accent', '#c6f47c');
     const ink = themeColour('--text-3', '#7c887d');
     const text = themeColour('--text', '#eef2ea');
     context.clearRect(0, 0, width, height);
 
     const providers = getProviders();
-    const placed = providers.map((provider, index) => {
-      const a = angle + (index / Math.max(1, providers.length)) * TAU;
-      const depth = Math.sin(a);
-      const scale = 0.78 + (depth + 1) * 0.16;
-      return { ...provider, x: cx + Math.cos(a) * rx, y: cy + depth * ry, depth, scale };
-    }).sort((a, b) => a.depth - b.depth);
+    const placed = providers
+      .map((provider, index) => {
+        const a = angle + (index / Math.max(1, providers.length)) * TAU;
+        const depth = Math.sin(a);
+        const scale = 0.78 + (depth + 1) * 0.16;
+        return { ...provider, x: cx + Math.cos(a) * rx, y: cy + depth * ry, depth, scale };
+      })
+      .sort((a, b) => a.depth - b.depth);
     placedNodes = placed;
 
     context.strokeStyle = rgba(ink, 0.18);
@@ -234,34 +259,44 @@ export function mountConstellation(canvas, getProviders, { onHover = () => {} } 
     context.stroke();
     context.setLineDash([]);
 
-    const drawNode = node => {
+    const drawNode = (node) => {
       const colour = node.color || accent;
       context.setLineDash(node.connected ? [] : [3, 5]);
       context.strokeStyle = rgba(node.connected ? colour : ink, node.connected ? 0.5 : 0.25);
-      context.beginPath(); context.moveTo(cx, cy); context.lineTo(node.x, node.y); context.stroke();
+      context.beginPath();
+      context.moveTo(cx, cy);
+      context.lineTo(node.x, node.y);
+      context.stroke();
       context.setLineDash([]);
       if (node.connected && !motionOff()) {
         const t = (now / 1400 + node.x / 400) % 1;
         context.fillStyle = rgba(colour, 0.95);
-        context.beginPath(); context.arc(cx + (node.x - cx) * t, cy + (node.y - cy) * t, 2.4, 0, TAU); context.fill();
+        context.beginPath();
+        context.arc(cx + (node.x - cx) * t, cy + (node.y - cy) * t, 2.4, 0, TAU);
+        context.fill();
       }
       const radius = 22 * node.scale * (hovered === node.id ? 1.12 : 1);
       context.fillStyle = themeColour('--bg', '#0b100f');
       context.strokeStyle = rgba(node.connected ? colour : ink, node.connected ? 0.9 : 0.4);
       context.lineWidth = 1.5;
-      context.beginPath(); context.arc(node.x, node.y, radius, 0, TAU); context.fill(); context.stroke();
+      context.beginPath();
+      context.arc(node.x, node.y, radius, 0, TAU);
+      context.fill();
+      context.stroke();
       context.lineWidth = 1;
       const image = icon(node.icon);
       context.globalAlpha = node.connected ? 1 : 0.45;
       if (image) {
         context.fillStyle = '#ffffff';
-        context.beginPath(); context.arc(node.x, node.y, radius * 0.74, 0, TAU); context.fill();
+        context.beginPath();
+        context.arc(node.x, node.y, radius * 0.74, 0, TAU);
+        context.fill();
         context.drawImage(image, node.x - radius * 0.46, node.y - radius * 0.46, radius * 0.92, radius * 0.92);
-      }
-      else {
+      } else {
         context.fillStyle = rgba(node.connected ? colour : ink, 1);
         context.font = `700 ${Math.round(radius * 0.8)}px system-ui, sans-serif`;
-        context.textAlign = 'center'; context.textBaseline = 'middle';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
         context.fillText(node.initial || node.name[0], node.x, node.y + 1);
         context.textBaseline = 'alphabetic';
       }
@@ -275,37 +310,66 @@ export function mountConstellation(canvas, getProviders, { onHover = () => {} } 
       context.fillText(node.status, node.x, node.y + radius + 28);
     };
 
-    placed.filter(node => node.depth < 0).forEach(drawNode);
+    placed.filter((node) => node.depth < 0).forEach(drawNode);
     context.fillStyle = themeColour('--bg', '#0b100f');
     context.strokeStyle = rgba(accent, 0.8);
-    context.beginPath(); context.arc(cx, cy, 16, 0, TAU); context.fill(); context.stroke();
+    context.beginPath();
+    context.arc(cx, cy, 16, 0, TAU);
+    context.fill();
+    context.stroke();
     context.fillStyle = rgba(accent, 1);
-    context.beginPath(); context.arc(cx, cy, 5 + Math.sin(now / 500) * 1.2, 0, TAU); context.fill();
-    placed.filter(node => node.depth >= 0).forEach(drawNode);
+    context.beginPath();
+    context.arc(cx, cy, 5 + Math.sin(now / 500) * 1.2, 0, TAU);
+    context.fill();
+    placed.filter((node) => node.depth >= 0).forEach(drawNode);
 
     frame = visible && !motionOff() ? requestAnimationFrame(draw) : 0;
   }
 
-  function start() { if (!frame) { last = performance.now(); frame = requestAnimationFrame(draw); } }
-  window.addEventListener('il-motion-change', () => { if (!motionOff()) start(); });
-  canvas.addEventListener('pointermove', event => {
+  function start() {
+    if (!frame) {
+      last = performance.now();
+      frame = requestAnimationFrame(draw);
+    }
+  }
+  window.addEventListener('il-motion-change', () => {
+    if (!motionOff()) start();
+  });
+  canvas.addEventListener('pointermove', (event) => {
     const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left, y = event.clientY - rect.top;
-    const node = [...placedNodes].reverse().find(item => Math.hypot(item.x - x, item.y - y) < 30 * item.scale);
+    const x = event.clientX - rect.left,
+      y = event.clientY - rect.top;
+    const node = [...placedNodes].reverse().find((item) => Math.hypot(item.x - x, item.y - y) < 30 * item.scale);
     hovered = node?.id || null;
     canvas.style.cursor = node ? 'pointer' : '';
     onHover(node || null, event.clientX, event.clientY);
   });
-  canvas.addEventListener('pointerleave', () => { hovered = null; onHover(null); });
-  const resize = new ResizeObserver(() => { size(); if (!frame) draw(performance.now()); });
+  canvas.addEventListener('pointerleave', () => {
+    hovered = null;
+    onHover(null);
+  });
+  const resize = new ResizeObserver(() => {
+    size();
+    if (!frame) draw(performance.now());
+  });
   resize.observe(canvas);
-  const seen = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting && !document.hidden; if (visible) start(); });
+  const seen = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting && !document.hidden;
+    if (visible) start();
+  });
   seen.observe(canvas);
   size();
   draw(performance.now());
   return {
-    refresh() { if (!frame) draw(performance.now()); },
-    destroy() { cancelAnimationFrame(frame); frame = 0; resize.disconnect(); seen.disconnect(); },
+    refresh() {
+      if (!frame) draw(performance.now());
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      resize.disconnect();
+      seen.disconnect();
+    },
   };
 }
 
