@@ -45,7 +45,7 @@ export function restoreRuns(saved) {
   }
 }
 
-function permissionSettings(mode = 'ask', role = null, unattendedPolicyVersion = null) {
+function permissionSettings(mode = 'ask', unattendedPolicyVersion = null) {
   if (unattendedPolicyVersion) {
     if (unattendedPolicyVersion === 'codex-workspace-write-v1') {
       return {
@@ -63,13 +63,6 @@ function permissionSettings(mode = 'ask', role = null, unattendedPolicyVersion =
       sandboxPolicy: { type: 'readOnly', networkAccess: false },
     };
   }
-  if (role === 'Reviewer')
-    return {
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'user',
-      sandbox: 'read-only',
-      sandboxPolicy: { type: 'readOnly', networkAccess: false },
-    };
   if (mode === 'full')
     return {
       approvalPolicy: 'never',
@@ -85,19 +78,7 @@ function permissionSettings(mode = 'ask', role = null, unattendedPolicyVersion =
   };
 }
 
-function teamInput(text) {
-  const inputs = [{ type: 'text', text, text_elements: [] }];
-  for (const line of text.split('\n')) {
-    if (!line.startsWith('Attached file: ')) continue;
-    try {
-      const path = JSON.parse(line.slice(15));
-      if (typeof path === 'string' && isAbsolute(path) && /\.(png|jpe?g|webp)$/i.test(path))
-        inputs.push({ type: 'localImage', path });
-    } catch {}
-  }
-  return inputs;
-}
-export async function launchRun(input, rpc, instructions, role = null, reservationGroup = null) {
+export async function launchRun(input, rpc, instructions) {
   if (typeof input.task !== 'string' || !input.task.trim() || input.task.length > 16000)
     throw Error('Enter a task under 16,000 characters.');
   if (typeof input.cwd !== 'string' || !isAbsolute(input.cwd)) throw Error('Choose an absolute project folder.');
@@ -106,10 +87,9 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
     !['codex-read-only-v1', 'codex-workspace-write-v1'].includes(input.unattendedPolicyVersion)
   )
     throw Error('This unattended Codex policy is unavailable.');
-  if (!input.unattendedPolicyVersion && !role && input.permissionMode === 'full' && input.confirmedFullAccess !== true)
+  if (!input.unattendedPolicyVersion && input.permissionMode === 'full' && input.confirmedFullAccess !== true)
     throw Error(FULL_ACCESS_UNCONFIRMED);
-  const ownsGroup = !reservationGroup;
-  const group = reservationGroup || runAdmission.reserve(1);
+  const group = runAdmission.reserve(1);
   const slot = group.take();
   let run = null;
   try {
@@ -119,7 +99,7 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
       throw Error('The selected project folder is not readable and writable. Choose another folder.');
     });
     if (runs.size >= 40) {
-      const old = [...runs.values()].find((entry) => !active(entry) && !entry.role);
+      const old = [...runs.values()].find((entry) => !active(entry));
       if (old) {
         runs.delete(old.id);
         threads.delete(old.threadId);
@@ -134,7 +114,6 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
       branch: null,
       threadId: null,
       turnId: null,
-      role,
       permissionMode: input.permissionMode || 'ask',
       policyVersion: input.unattendedPolicyVersion || null,
       effort: input.effort || null,
@@ -161,7 +140,7 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
       run.repoRoot = root;
     }
     const unattendedPolicyVersion = input.unattendedPolicyVersion || null;
-    const permissions = permissionSettings(run.permissionMode, role, unattendedPolicyVersion);
+    const permissions = permissionSettings(run.permissionMode, unattendedPolicyVersion);
     const started = await rpc('thread/start', {
       cwd: run.cwd,
       approvalPolicy: permissions.approvalPolicy,
@@ -184,7 +163,7 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
     slot.activate(id);
     const result = await rpc('turn/start', {
       threadId: run.threadId,
-      input: role ? teamInput(run.title) : [{ type: 'text', text: run.title, text_elements: [] }],
+      input: [{ type: 'text', text: run.title, text_elements: [] }],
       approvalPolicy: permissions.approvalPolicy,
       approvalsReviewer: permissions.approvalsReviewer,
       sandboxPolicy: permissions.sandboxPolicy,
@@ -203,7 +182,7 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
       throw error;
     }
   } finally {
-    if (ownsGroup) group.release();
+    group.release();
   }
   if (run) notifyRunChange(run);
   return run;
@@ -274,11 +253,11 @@ export async function removeRunWorktree(id) {
   return { removed: true, branch: run.branch };
 }
 
-// Removes finished runs from the list; team members stay with their team.
+// Removes finished runs from the list.
 export function clearFinishedRuns() {
   let removed = 0;
   for (const [id, run] of runs) {
-    if (active(run) || run.role) continue;
+    if (active(run)) continue;
     runs.delete(id);
     if (run.threadId) threads.delete(run.threadId);
     removed += 1;
@@ -341,149 +320,4 @@ export function disconnectRuns(message) {
       run.error = message;
       runAdmission.finish(run.id);
     }
-}
-
-const teams = new Map();
-
-export function teamSnapshot(id) {
-  const team = teams.get(id);
-  if (!team) throw Error('Team session is unavailable.');
-  return {
-    id,
-    goal: team.goal,
-    members: team.members.map(({ name, run }) => ({
-      name,
-      id: run.id,
-      state: run.state,
-      answer: run.answer,
-      error: run.error,
-      messages: run.messages,
-      usage: run.usage,
-      branch: run.branch,
-    })),
-  };
-}
-
-export async function startTeam(input, rpc, instructions) {
-  const names = input.workers;
-  if (
-    !Array.isArray(names) ||
-    names.length < 1 ||
-    names.length > 4 ||
-    names.some((name) => typeof name !== 'string' || !name.trim() || name.length > 100) ||
-    typeof input.goal !== 'string' ||
-    !input.goal.trim() ||
-    input.goal.length > 4000
-  )
-    throw Error('Enter a goal and one to four worker assignments.');
-  if (typeof input.cwd !== 'string' || !isAbsolute(input.cwd)) throw Error('Choose an absolute project folder.');
-  let cwd;
-  try {
-    cwd = await realpath(input.cwd);
-    if (!(await stat(cwd)).isDirectory()) throw Error('Not a directory.');
-  } catch {
-    throw Error('Choose an existing project folder before starting a team.');
-  }
-  try {
-    const { stdout } = await git('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
-      windowsHide: true,
-      timeout: 5000,
-    });
-    if (!stdout.trim()) throw Error('Git root was not returned.');
-  } catch {
-    throw Error(
-      'This folder is not inside a Git repository. Agent team workers need Git worktrees; choose a Git project folder.',
-    );
-  }
-  const reservations = runAdmission.reserve(names.length + 1);
-  const team = { id: randomUUID(), goal: input.goal, members: [], reviewPending: true, starting: true };
-  teams.set(team.id, team);
-  const led = (role, task, worktree) =>
-    launchRun({ task, cwd, model: input.model, worktree }, rpc, instructions, role, reservations);
-  try {
-    const reviewer = await led(
-      'Reviewer',
-      'Review this shared goal: ' + input.goal + '. Prepare review criteria. Worker reports will follow.',
-      false,
-    );
-    team.members.push({ name: 'Reviewer', run: reviewer });
-    if (!reviewer.error) {
-      for (const name of names) {
-        const run = await led('Worker', 'Shared goal: ' + input.goal + '\nYour assignment: ' + name, true);
-        team.members.push({ name, run });
-      }
-    }
-  } finally {
-    team.starting = false;
-    reservations.release();
-  }
-  return teamSnapshot(team.id);
-}
-
-// `attachments` is opt-in: only text the user typed may name local images to upload. Reviewer turns carry
-// worker answers, which a prompt-injected worker controls, so they stay text-only.
-export async function continueRun(run, text, rpc, { attachments = false } = {}) {
-  if (!run.threadId || active(run)) throw Error('Wait for this agent to finish its turn.');
-  const reservation = runAdmission.reserve(1).take();
-  run.state = 'starting';
-  run.answer = '';
-  run.error = null;
-  run.messages.push({ role: 'user', text });
-  try {
-    reservation.activate(run.id);
-    const permissions = permissionSettings(run.permissionMode, run.role);
-    const result = await rpc('turn/start', {
-      threadId: run.threadId,
-      input: attachments ? teamInput(text) : [{ type: 'text', text, text_elements: [] }],
-      approvalPolicy: permissions.approvalPolicy,
-      approvalsReviewer: permissions.approvalsReviewer,
-      sandboxPolicy: permissions.sandboxPolicy,
-    });
-    run.turnId = result.turn.id;
-    if (run.state === 'starting') run.state = 'working';
-  } catch (error) {
-    runAdmission.finish(run.id);
-    reservation.release();
-    run.state = 'failed';
-    run.error = error.message;
-    throw error;
-  }
-}
-
-export async function teamMessage({ id, member, text }, rpc) {
-  const team = teams.get(id);
-  const entry = team?.members.find((item) => item.run.id === member);
-  if (!entry || typeof text !== 'string' || !text.trim() || text.length > 16000)
-    throw Error('Choose an agent and enter a message.');
-  if (entry.run.role === 'Worker') team.reviewPending = true;
-  await continueRun(entry.run, text, rpc, { attachments: true });
-  return teamSnapshot(id);
-}
-
-export function reviewTeams(rpc) {
-  for (const team of teams.values()) {
-    if (
-      team.starting ||
-      !team.reviewPending ||
-      team.members.length < 2 ||
-      team.members.some((item) => active(item.run))
-    )
-      continue;
-    team.reviewPending = false;
-    const [reviewer, ...workers] = team.members;
-    const reports = workers.map(({ name, run }) =>
-      [name, run.cwd, run.branch, run.state, run.error || run.answer].filter(Boolean).join('\n'),
-    );
-    continueRun(
-      reviewer.run,
-      'Review the worker results against the shared goal. Inspect their branches or diffs as needed. Report findings and any unfinished work.\n' +
-        reports.join('\n\n'),
-      rpc,
-    ).catch((error) => {
-      reviewer.run.error = error.message;
-    });
-  }
-}
-export function listTeams() {
-  return [...teams.values()].map(({ id, goal }) => ({ id, goal }));
 }

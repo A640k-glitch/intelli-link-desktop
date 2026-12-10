@@ -20,7 +20,7 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
-import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, startTeam, teamSnapshot, teamMessage, listTeams, reviewTeams, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
+import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
 import { runAdmission } from './run-admission.mjs';
 import { createUsageGate } from './usage-gate.mjs';
 import { createRequestGate } from './request-gate.mjs';
@@ -810,7 +810,6 @@ function handleCodexLine(line) {
   if (/^turn\/|tokenUsage/.test(message.method)) persistRuns();
   if (message.method === 'turn/completed') {
     void scheduleService?.refresh().catch(error => appendLog(`Could not persist scheduled result: ${error.message}`));
-    reviewTeams(rpc);
   }
   const eventChat = ownedChats.get(params.threadId);
   if (!eventChat || eventChat.threadId !== params.threadId) return;
@@ -4527,12 +4526,9 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { status: 200, data: { path: verifiedPath, verified: true } };
   }
 
-  if (method === 'GET' && pathname === '/teams') return {status:200,data:listTeams()};
   if (method === 'POST' && pathname === '/teams') {
     return {status:200,data:await startTeamChat(parseBody(bodyText))};
   }
-  if (method === 'POST' && pathname === '/teams/view') return {status:200,data:teamSnapshot(parseBody(bodyText).id)};
-  if (method === 'POST' && pathname === '/teams/message') return {status:200,data:await teamMessage(parseBody(bodyText),rpc)};
   if (pathname === '/schedules' && method === 'GET') {
     const schedules = stateStore.listSchedules({ includeArchived: true }).map(schedule => ({
       ...schedule,

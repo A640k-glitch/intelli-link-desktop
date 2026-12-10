@@ -55,7 +55,6 @@ Three pure moves out of `companion/companion.mjs` (6,215 to 5,750 lines): `claud
 | S9 | Low | `companion.mjs` `allowedPath` | Secrets-folder block compares unresolved paths against resolved ones, so a junction or 8.3 name can defeat it. | `realpath` `LIBRARY_DIR` and the tools folder before comparing. |
 | S10 | Low (found in review, pre-existing) | `src/app.js:10996-11004` | Relative and `#hash` links in run answers and chat messages survive sanitizing and are not intercepted, so clicking one can navigate the main webview. | `preventDefault` on same-origin and relative links inside `.run-answer` and `.message-prose`. |
 | S11 | Low (found in review) | `companion.mjs` `parseMcpServers` (~3642-3644) | The `command`, `url` and `enabled` regexes use `^\s*` with the `m` flag, which is quadratic over long blank runs in `%CODEX_HOME%\config.toml` (about 0.9 s per regex at 40k blank lines, three regexes per capability scan). The input is the user's own file. | Use `[ \t]*` instead of `\s*`, or test each line without the `m` flag. |
-| S12 | Cleanup | `agent-runs.mjs`, `companion.mjs` | The legacy team path is unreachable in production: `POST /teams` routes to `startTeamChat`, so `startTeam`, `continueRun`, `teamMessage`, `reviewTeams`, `teamSnapshot`, `listTeams` and the `/teams/message` and `/teams/view` routes never see a team. | Delete them with evidence (grep, tests). If revived, `teamMessage` needs the `attachmentError()` checks `sendChat` applies. |
 
 ## Fixed
 
@@ -67,6 +66,8 @@ Three pure moves out of `companion/companion.mjs` (6,215 to 5,750 lines): `claud
 
 Accepted side effect of S1, same as the chat path: GFM task-list checkboxes, images and table alignment are dropped from run answers.
 | S6 | `380c18b` | Dropped the trailing `$` from the frontmatter key regex, which backtracked quadratically on a long whitespace run followed by a lone CR. | Timing test: 4.8 s before, under 250 ms after (100,000 spaces). Ordinary lines parse identically. |
-| S2 | `2445e36` | `continueRun` attachments are opt-in; only `teamMessage` passes `{ attachments: true }`, the Reviewer's `reviewTeams` turn stays text-only. | 3 tests; the guard was mutation-checked (opting in from `reviewTeams` fails it). **Caveat from review: this path is unreachable today (S12), so S2 had no live exploit.** |
+| S2 | `2445e36` | `continueRun` attachments are opt-in; only `teamMessage` passes `{ attachments: true }`, the Reviewer's `reviewTeams` turn stays text-only. | 3 tests; the guard was mutation-checked (opting in from `reviewTeams` fails it). **Caveat from review: that path was unreachable, so S2 had no live exploit; the whole path was then deleted (S12, below).** |
 
-Remaining, in suggested order: S3, S10, S11, S7-S9, then S12 cleanup.
+| S12 | (this commit) | Deleted the unreachable legacy team path: `startTeam`, `continueRun`, `teamMessage`, `reviewTeams`, `teamSnapshot`, `listTeams`, `teamInput`, the `teams` map, the `GET /teams`, `/teams/view` and `/teams/message` routes, the `reviewTeams` call on `turn/completed`, and `launchRun`'s `role` and `reservationGroup` parameters. `POST /teams` (`startTeamChat`, used by the UI) is untouched. | grep showed no caller outside `companion.mjs` routing; `src/` only calls `POST /teams`. 261 lines removed, 11 added; `npm test` 306/306 (the S2 tests went with the code). |
+
+Remaining, in suggested order: S3, S10, S11, S7-S9.
