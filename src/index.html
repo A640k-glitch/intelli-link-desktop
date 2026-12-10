@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="style.css?v=4.3.0" />
   <link rel="stylesheet" href="design.css?v=4.3.0" />
   <link rel="stylesheet" href="v2.css?v=4.3.0" />
+  <link rel="stylesheet" href="approval-card.css?v=4.3.0" />
 </head>
 
 <body>
@@ -792,6 +793,7 @@
                 <button type="button" class="chat-scroll-bottom" id="chat-scroll-bottom" aria-label="Scroll to bottom" hidden>
                   <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.2v9.1M4 8.8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
+                <div id="approval-slot" class="approval-slot"></div>
                 <div id="chat-working" role="status" hidden>Working…</div>
                 <div id="direct-composer-slot">
                   <form class="chat-compose is-minimal" id="chat-form">
@@ -2131,27 +2133,26 @@
   </dialog>
 
   <!-- ================= APPROVALS ================= -->
-  <dialog id="approval-dialog" class="dialog approval-dialog" aria-labelledby="approval-title">
-    <div class="dialog-inner">
-      <div class="approval-head">
-        <span class="icon-tile lg amber"><svg class="ic">
-            <use href="#i-shield" />
-          </svg></span>
-        <div><span class="approval-kind" id="approval-kind">Approval required</span>
-          <h2 id="approval-title">Run this command?</h2>
-        </div>
+  <!-- Agent questions and approvals: a card in the chat, not a pop-out. approval-card.js places it. -->
+  <section id="approval-dialog" class="approval-card" role="group" aria-labelledby="approval-title" tabindex="-1" hidden>
+    <div class="approval-head">
+      <span class="icon-tile amber"><svg class="ic"><use href="#i-shield" /></svg></span>
+      <div><span class="approval-kind" id="approval-kind">Approval required</span>
+        <h2 id="approval-title">Run this command?</h2>
       </div>
-      <pre class="approval-detail" id="approval-detail" hidden></pre>
-      <div class="approval-questions" id="approval-questions"></div>
+    </div>
+    <pre class="approval-detail" id="approval-detail" hidden></pre>
+    <div class="approval-questions" id="approval-questions"></div>
+    <div class="approval-foot">
       <p class="hint" id="approval-hint">The agent is paused until you decide.</p>
-      <div class="dialog-actions">
+      <div class="approval-actions">
         <button type="button" class="btn danger" id="approval-stop">Cancel this request</button>
         <button type="button" class="btn quiet" id="approval-deny">Deny</button>
         <button type="button" class="btn" id="approval-session">Allow for session</button>
         <button type="button" class="btn primary" id="approval-accept">Allow once</button>
       </div>
     </div>
-  </dialog>
+  </section>
   <!-- ================= SOURCES / DIRECTORIES DIALOG ================= -->
   <dialog id="sources-dialog" class="dialog sources-dialog">
     <div class="dialog-inner">

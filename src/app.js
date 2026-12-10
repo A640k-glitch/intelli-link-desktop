@@ -1,4 +1,5 @@
 import { wireRuns } from './agent-runs.js';
+import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
 import { syncChatUserMessageDisclosure } from './chat-message-disclosure.js';
@@ -1363,6 +1364,7 @@ function navigate(route, options = {}) {
   setMobileMenu(false);
   state.currentView = view;
   if (view === 'chat') mountComposer();
+  placeActiveApproval();
   const bgView = view === 'settings' ? (state.lastWorkspaceView || 'home') : view;
   $$('.view').forEach(el => {
     if (el.closest('#pane-dock')) return;
@@ -7365,8 +7367,7 @@ function handleCompanionEvent(payload) {
     state.approvals = state.approvals.filter(approval => String(approval.id) !== String(data?.id));
     if (state.activeApprovalId && String(state.activeApprovalId) === String(data?.id)) {
       state.activeApprovalId = '';
-      const dialog = $('#approval-dialog');
-      if (dialog?.open) dialog.close();
+      hideApprovalCard();
       showNextApproval();
     }
     if (data?.reason === 'timeout') toast('An approval request timed out and was declined', 'err');
@@ -7539,7 +7540,7 @@ function closeApproval(id) {
   state.approvals = state.approvals.filter(entry => String(entry.id) !== String(id));
   if (state.activeApprovalId !== String(id)) return;
   state.activeApprovalId = '';
-  closeDialog('#approval-dialog');
+  hideApprovalCard();
   showNextApproval();
 }
 
@@ -7549,8 +7550,24 @@ function showNextApproval() {
   if (!next) return;
   state.activeApprovalId = String(next.id);
   renderApproval(next);
-  const dialog = $('#approval-dialog');
-  if (dialog && !dialog.open) dialog.showModal();
+  const card = $('#approval-dialog');
+  if (card) card.hidden = false;
+  placeActiveApproval();
+}
+
+function hideApprovalCard() {
+  const card = $('#approval-dialog');
+  if (card) card.hidden = true;
+}
+
+// Chat when the open chat owns the request, otherwise floating over the page.
+function placeActiveApproval() {
+  const card = $('#approval-dialog');
+  if (!card || card.hidden) return;
+  const active = state.approvals.find(entry => String(entry.id) === state.activeApprovalId);
+  placeApprovalCard(card, $('#approval-slot'), approvalPlacement({
+    view: state.currentView, selected: state.chat?.threadId || state.selected, threadId: active?.params?.threadId,
+  }));
 }
 
 function approvalTitle(approval) {
@@ -7782,7 +7799,7 @@ function suggestSkill(text) {
   if (store.get('il-skill-suggest', 'on') === 'off') return null;
   if (!text || text.length < 8 || /^[/!]/.test(text.trim())) return null;
   if (draftSkills().length) return null;
-  if ($('#approval-dialog')?.open || $('#skill-suggest-dialog')?.open) return null;
+  if (!$('#approval-dialog')?.hidden || $('#skill-suggest-dialog')?.open) return null;
   if (state.currentView === 'sessions' && ['claude', 'opencode'].includes(threadById(state.selected)?.raw?.provider)) return null;
   if (modelProviderFromId(composerModelId() || state.selectedModel) !== 'codex') return null;
   const skills = skillList().filter(skill => skill.modelInvocable !== false && !state.dismissedSkills.has(skill.name));
@@ -10195,19 +10212,16 @@ function wire() {
     updateQuestionInputs();
   });
   $('#approval-dialog')?.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && $('#approval-questions fieldset')) {
-      event.preventDefault();
-      $('#approval-accept').click();
-    }
+    const action = approvalKeyAction(event, { isQuestion: Boolean($('#approval-questions fieldset')) });
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'submit') $('#approval-accept').click();
+    else if (action === 'dismiss') void resolveApproval('deny');
+    else toast('Choose Allow or Deny to continue');
   });
   $('#approval-accept')?.addEventListener('click', () => resolveApproval('accept'));
   $('#approval-session')?.addEventListener('click', () => resolveApproval('session'));
   $('#approval-deny')?.addEventListener('click', () => resolveApproval('deny'));
-  $('#approval-dialog')?.addEventListener('cancel', event => {
-    event.preventDefault();
-    if ($('#approval-questions fieldset')) { void resolveApproval('deny'); return; }
-    toast('Choose Allow or Deny to continue');
-  });
 
   // Runtime controls
   for (const selector of ['#runtime-restart-btn', '#settings-runtime-restart']) {

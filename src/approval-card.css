@@ -1,0 +1,39 @@
+/* Agent question / approval card, shown in the chat. Neutral surfaces only: no accent stripes, no focus rings. */
+#window #approval-dialog, #approval-dialog.is-floating {
+  display: grid; gap: 10px; box-sizing: border-box;
+  margin: 0 auto 10px; padding: 12px 14px;
+  width: min(100%, 760px);
+  border: 0; border-radius: 14px;
+  background: var(--v2-sheet); color: var(--v2-text);
+  outline: none; box-shadow: 0 0 0 1px var(--v2-hairline);
+}
+#window #approval-dialog[hidden], #approval-dialog.is-floating[hidden] { display: none; }
+#approval-dialog.is-floating {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60;
+  width: min(92vw, 640px); max-height: 70vh; overflow: auto;
+  box-shadow: var(--v2-shadow-pop);
+}
+#approval-dialog .approval-head { display: flex; align-items: center; gap: 10px; }
+#approval-dialog .approval-head h2 { margin: 1px 0 0; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+#approval-dialog .approval-kind { font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--v2-text-3); }
+#approval-dialog .icon-tile { width: 26px; height: 26px; border-radius: 8px; background: var(--v2-subtle); color: var(--v2-text-2); }
+#approval-dialog .icon-tile .ic { width: 14px; height: 14px; }
+#approval-dialog .approval-detail { max-height: 140px; margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 11.5px; background: var(--v2-code); color: var(--v2-text-2); border: 0; }
+#approval-dialog .approval-questions { display: grid; gap: 8px; }
+#approval-dialog .approval-question { margin: 0; padding: 0; border: 0; background: none; display: grid; gap: 6px; min-inline-size: 0; }
+#approval-dialog .approval-question-head { padding: 0; font-size: 12.5px; font-weight: 600; color: var(--v2-text); }
+#approval-dialog .approval-option { padding: 7px 10px; border: 0; border-radius: 9px; background: var(--v2-subtle); font-size: 12.5px; color: var(--v2-text-2); }
+#approval-dialog .approval-option:hover, #approval-dialog .approval-option:has(input:checked) { background: var(--v2-selected); border: 0; }
+#approval-dialog .approval-option small { font-size: 11.5px; }
+#approval-dialog .approval-other { width: 100%; }
+#approval-dialog .approval-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#approval-dialog .approval-foot .hint { margin: 0; font-size: 11.5px; color: var(--v2-text-3); }
+#approval-dialog .approval-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+#approval-dialog .approval-actions .btn { height: 28px; padding: 0 12px; font-size: 12.5px; }
+#approval-dialog :focus, #approval-dialog :focus-visible { outline: none; box-shadow: none; }
+#approval-slot:empty { display: none; }
+#approval-slot { padding: 0 var(--chat-pad, 16px); }
+#approval-dialog .approval-option input:is([type=radio], [type=checkbox]) {
+  -webkit-appearance: auto !important; appearance: auto !important;
+  width: 14px; height: 14px; flex: none; accent-color: var(--v2-text-2);
+}

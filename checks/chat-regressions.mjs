@@ -235,7 +235,8 @@ async function questionCheck() {
     page => page.route(COMPANION + '/approvals', route => route.fulfill({ json: { data: submitted ? [] : [approval] } })),
     page => page.route(COMPANION + '/approval', route => { submitted = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); }),
   ] });
-  const card = page.getByRole('dialog', { name: 'Next capability' });
+  const card = page.getByRole('group', { name: 'Next capability' });
+  assert.equal(await page.locator('dialog[open]').count(), 0, 'a question must not open a modal dialog');
   await card.waitFor({ timeout: 4000 });
   assert.equal(await card.getByRole('button', { name: 'Submit' }).isDisabled(), true);
   await card.getByLabel('Type your own answer').check();
