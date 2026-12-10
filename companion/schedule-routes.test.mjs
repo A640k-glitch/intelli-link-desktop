@@ -18,12 +18,30 @@ function setup(overrides = {}) {
   const service = {
     isAvailable: () => true,
     isPolicyVerified: () => true,
-    createSchedule: (input) => (calls.push(['create', input]), { id: 'new', ...input }),
-    updateSchedule: (id, patch) => (calls.push(['update', id, patch]), { id, ...patch }),
-    archiveSchedule: (id) => (calls.push(['archive', id]), { id }),
-    toggleSchedule: (id, enabled) => (calls.push(['toggle', id, enabled]), { id, enabled }),
-    pauseAll: async (paused) => (calls.push(['pause', paused]), paused),
-    runNow: async (id) => (calls.push(['run', id]), { id }),
+    createSchedule: (input) => {
+      calls.push(['create', input]);
+      return { id: 'new', ...input };
+    },
+    updateSchedule: (id, patch) => {
+      calls.push(['update', id, patch]);
+      return { id, ...patch };
+    },
+    archiveSchedule: (id) => {
+      calls.push(['archive', id]);
+      return { id };
+    },
+    toggleSchedule: (id, enabled) => {
+      calls.push(['toggle', id, enabled]);
+      return { id, enabled };
+    },
+    pauseAll: async (paused) => {
+      calls.push(['pause', paused]);
+      return paused;
+    },
+    runNow: async (id) => {
+      calls.push(['run', id]);
+      return { id };
+    },
     ...overrides.service,
   };
   const routes = createScheduleRoutes({
