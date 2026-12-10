@@ -4,12 +4,20 @@
 
 let current = null;
 
-export function hideCallout() {
+const LEAVE_MS = 170;
+
+export function hideCallout({ instant = false } = {}) {
   if (!current) return;
-  clearTimeout(current.timer);
-  document.removeEventListener('keydown', current.onKey, true);
-  current.element.remove();
+  const { element, onKey, timer } = current;
+  clearTimeout(timer);
+  document.removeEventListener('keydown', onKey, true);
   current = null;
+  if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    element.remove();
+    return;
+  }
+  element.classList.add('is-leaving');
+  setTimeout(() => element.remove(), LEAVE_MS);
 }
 
 export function showCallout({
@@ -21,7 +29,7 @@ export function showCallout({
   host = document.body,
   lifetimeMs = 12000,
 }) {
-  hideCallout();
+  hideCallout({ instant: true });
   const element = document.createElement('div');
   element.className = 'hint-callout';
   element.setAttribute('role', 'status');

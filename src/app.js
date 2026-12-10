@@ -7600,13 +7600,27 @@ function showNextApproval() {
   state.activeApprovalId = String(next.id);
   renderApproval(next);
   const card = $('#approval-dialog');
-  if (card) card.hidden = false;
+  if (card) {
+    card.classList.remove('is-leaving');
+    card.hidden = false;
+  }
   placeActiveApproval();
 }
 
+// The card eases out (and its slot closes up) before it is hidden; showing the next request cancels the exit.
 function hideApprovalCard() {
   const card = $('#approval-dialog');
-  if (card) card.hidden = true;
+  if (!card || card.hidden) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    card.hidden = true;
+    return;
+  }
+  card.classList.add('is-leaving');
+  setTimeout(() => {
+    if (!card.classList.contains('is-leaving')) return;
+    card.classList.remove('is-leaving');
+    card.hidden = true;
+  }, 230);
 }
 
 // Chat when the open chat owns the request, otherwise floating over the page.

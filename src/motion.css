@@ -1,0 +1,32 @@
+/* Motion: things that appear ease in, things that close ease out, and only transform, opacity and (for the few
+   rows that collapse) block-size animate. Nothing here uses `transition: all`; every rule respects reduced motion. */
+:root { --il-ease: cubic-bezier(.22, 1, .36, 1); }
+
+@keyframes ilRise { from { opacity: 0; translate: 0 8px; } }
+@keyframes ilFade { to { opacity: 0; translate: 0 4px; } }
+@keyframes ilCollapse { to { opacity: 0; translate: 0 6px; block-size: 0; padding-block: 0; margin-bottom: 0; } }
+@keyframes ilMenuOut { to { opacity: 0; translate: 0 -4px; } }
+@keyframes ilDockIn { from { opacity: 0; translate: 10px 0; } }
+
+/* The question / approval card and the hint callout */
+#window #approval-dialog:not([hidden]) { animation: ilRise .28s var(--il-ease) backwards; }
+#window #approval-dialog.is-leaving { interpolate-size: allow-keywords; overflow: hidden; pointer-events: none; animation: ilCollapse .22s ease-in forwards; }
+#window #approval-dialog.is-floating.is-leaving { animation: ilFade .18s ease-in forwards; }
+.hint-callout { animation: ilRise .26s var(--il-ease) backwards; }
+.hint-callout.is-leaving { pointer-events: none; animation: ilFade .16s ease-in forwards; }
+
+/* A pane slides in; the panes already there are not touched. */
+#window .dock-pane { animation: ilDockIn .28s var(--il-ease) backwards; }
+
+/* Dialogs and menus fade out instead of vanishing (engines without allow-discrete just close at once). */
+dialog { transition: opacity .18s var(--il-ease), translate .18s var(--il-ease), display .18s allow-discrete, overlay .18s allow-discrete; }
+dialog:not([open]) { opacity: 0; translate: 0 6px; }
+dialog::backdrop { transition: opacity .18s ease, display .18s allow-discrete, overlay .18s allow-discrete; }
+dialog:not([open])::backdrop { opacity: 0; }
+.popmenu { transition: display .13s allow-discrete; }
+.popmenu[hidden] { animation: ilMenuOut .13s ease-in forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  #window #approval-dialog, #window #approval-dialog.is-leaving, .hint-callout, .hint-callout.is-leaving, #window .dock-pane { animation: none; }
+  dialog, dialog::backdrop, .popmenu, .popmenu[hidden] { transition: none; animation: none; }
+}
