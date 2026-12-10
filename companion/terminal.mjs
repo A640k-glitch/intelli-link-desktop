@@ -68,6 +68,7 @@ export function createTerminals({
   home = homedir(),
   maxOutput = MAX_OUTPUT,
   env = process.env,
+  onChange = () => {},
   persistDir = '',
 } = {}) {
   const terminals = new Map();
@@ -131,7 +132,11 @@ export function createTerminals({
     archive(idle);
   }
 
-  function bump(term) { term.version += 1; return term.version; }
+  function bump(term) {
+    term.version += 1;
+    try { onChange(term.id); } catch {}
+    return term.version;
+  }
 
   function publicEntry(entry, since = 0) {
     return {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatStartAgents } from './chat-start.js';
+import { chatStartAgents, chatFolder, needsFreshChat, keepsSelection } from './chat-start.js';
 
 const providerOf = id => id.startsWith('claude') ? 'claude' : id.startsWith('opencode') ? 'opencode' : 'codex';
 const models = [
@@ -40,4 +40,51 @@ test('agents that are not ready or have no models are left out', () => {
   });
   assert.deepEqual(agents.map(a => a.id), ['codex']);
   assert.deepEqual(chatStartAgents({ providers, models: [], selectedModel: '', providerOf }), []);
+});
+
+test('an agent never starts on a model that is out of usage', () => {
+  const blocked = (provider, model) => provider === 'codex' || model === 'claude-sonnet-5-5';
+  const agents = chatStartAgents({ providers, models, selectedModel: 'claude-sonnet-5-5', providerOf, lastModel: { claude: 'claude-sonnet-5-5' }, blocked });
+  const claude = agents.find(a => a.id === 'claude');
+  assert.equal(claude.model, 'claude-opus-5-5');
+  assert.equal(claude.blocked, false);
+  // Every Codex model is out: the card stays, marked, so it is not picked by default.
+  assert.equal(agents.find(a => a.id === 'codex').blocked, true);
+});
+
+test('a new chat sends in the folder its composer shows', () => {
+  assert.equal(chatFolder({ chat: { cwd: null, threadId: null }, chatCwd: 'C:\work\app' }), 'C:\work\app');
+  assert.equal(chatFolder({ chat: { cwd: 'C:\other', threadId: null }, chatCwd: 'C:\work\app' }), 'C:\other');
+  // A chat that already exists never borrows the last folder.
+  assert.equal(chatFolder({ chat: { cwd: null, threadId: 't1' }, chatCwd: 'C:\work\app' }), '');
+  assert.equal(chatFolder({ chat: null, chatCwd: 'C:\work\app' }), 'C:\work\app');
+});
+
+test('a new chat with no last folder uses the obvious default instead of asking', () => {
+  assert.equal(chatFolder({ chat: { cwd: null, threadId: null }, chatCwd: '', defaultFolder: 'C:\\work\\app' }), 'C:\\work\\app');
+  assert.equal(chatFolder({ chat: { cwd: null, threadId: null }, chatCwd: 'C:\\last', defaultFolder: 'C:\\work\\app' }), 'C:\\last');
+  // An existing chat still never borrows a folder.
+  assert.equal(chatFolder({ chat: { cwd: null, threadId: 't1' }, chatCwd: '', defaultFolder: 'C:\\work\\app' }), '');
+});
+
+test('a chat with no thread yet is sent as a new chat, so the message never lands in another chat', () => {
+  // The companion may still have another chat selected; a chat that has no
+  // thread yet must say it is new instead of relying on that selection.
+  assert.equal(needsFreshChat({ chat: { cwd: null, threadId: null } }), true);
+  assert.equal(needsFreshChat({ chat: { cwd: 'C:/work/app', threadId: null } }), true);
+  assert.equal(needsFreshChat({ chat: null }), true);
+  // An existing chat keeps its thread; a pending fork carries its context on
+  // the companion's selected chat.
+  assert.equal(needsFreshChat({ chat: { cwd: 'C:/work/app', threadId: 't1' } }), false);
+  assert.equal(needsFreshChat({ chat: { cwd: 'C:/work/app', threadId: null, forkPending: true } }), false);
+});
+
+test('a chat that was just started stays selected until the session list catches up', () => {
+  const threads = [{ id: 'older' }];
+  // The new thread is not in the list yet, but it is the open chat: keep it.
+  assert.equal(keepsSelection({ selected: 'new1', threads, chat: { threadId: 'new1' } }), true);
+  assert.equal(keepsSelection({ selected: 'older', threads, chat: null }), true);
+  // A selection that is neither listed nor open falls back.
+  assert.equal(keepsSelection({ selected: 'gone', threads, chat: { threadId: 'other' } }), false);
+  assert.equal(keepsSelection({ selected: '', threads, chat: { threadId: '' } }), false);
 });

@@ -13,7 +13,7 @@ This checklist maps the proposals in `production-plan.md` into finishable steps.
 | 3 | Add Windows CI for tests, syntax, and Rust checks. Keep installer creation for the later release step, subject to explicit build authorization. | Workflow passes on the remote runner without producing an installer. | Complete |
 | 4 | Add a repeatable performance harness and record current baselines. | Cold start, theme/density, long transcript, stream frames, and memory results are reproducible. | Complete |
 | 5 | Add automated layout coverage across the current pages and pane/window states. | Screenshot suite runs in under five minutes and catches a known layout defect. | Pending |
-| 6 | Replace short UI polling with pushed events and one safety refresh. | Event contract and live behavior pass; no UI interval under 60 seconds remains. | Pending |
+| 6 | Replace short UI polling with pushed events and one safety refresh. | Event contract and live behavior pass; no UI interval under 60 seconds remains. | Complete locally |
 | 7 | Virtualize long transcripts and lists. | 2,000-message transcript meets the measured target without losing scroll or accessibility behavior. | Pending |
 | 8 | Move Markdown parsing/sanitizing off the main thread, then reduce off-screen rendering cost. | Content safety and rendering tests pass; measured frame cost improves. | Pending |
 | 9 | Consolidate theme and density state, then migrate styles page by page. | Existing themes and layout pass the visual suite; cascade debt falls without regressions. | Pending |
@@ -63,3 +63,15 @@ This checklist maps the proposals in `production-plan.md` into finishable steps.
 - The harness is local-only: it needs Google Chrome and the preview server, so it is not part of the Windows CI job.
 - The completed soak is saved in `checks/perf-results/soak-60min.log` and `baseline-2026-12-07T02-09-40-881Z.json` (both ignored generated results). It started before the final code-review fixes. It establishes a preview heap baseline, not a final-source leak test or native app memory measurement; future performance changes should compare a fresh run under the same conditions.
 - After seven review findings were fixed, the final checks reported 250 JavaScript tests passed, syntax checks passed, and the history paging, docked chat follow, split-width and split-drag browser checks passed. The current source was committed and pushed to `main` as `adddfb0`; no installer build was run. Live Claude account usage remains unverified because the real OAuth response was not exercised.
+
+## Step 5 pending evidence — 2026-12-07
+
+- The layout suite at `checks/layout-regression.mjs` covers 11 pages across 0–4 panes, two orientations, browser open/closed, sidebar expanded/collapsed, and four window sizes: 1,760 screenshot states. An injected collapsed pane failed the geometry check (0–1 px widths) and differed from its visual baseline by 4.5%. The local full comparison passed in 239.0 seconds.
+- The source and baselines were pushed to `main` as `ba7a923`. [Windows CI run 47792822524](https://github.com/A640k-glitch/intelli-link-desktop/actions/runs/47792822524) failed: 1,738 states completed in 637.6 seconds, two scenario navigations timed out, and the five-minute limit was missed. Step 5 remains pending; the owner asked to defer further layout work and proceed to Step 6 after this CI result.
+
+## Step 6 evidence — 2026-12-07
+
+- The only UI interval left is the 60-second safety refresh in `startPolling`. Runs, docked chats (`chat.updated`), Sessions activity, voice, dictation and the Terminal pane (`terminal.updated`) now refresh from pushed companion events. Browser previews use the authenticated `/events` stream; the desktop app uses the existing IPC events.
+- A ChatGPT sign-in finishes through its `codex-login` event. Its re-check runs at most once a minute and also lands when the sign-in expires, so the expiry is reported on time; a reconnect re-checks a pending sign-in in case its event was missed.
+- A run or Sessions refresh asked for while one is loading now runs once more afterwards, and a stale voice read no longer overwrites a newer one, so the final event of a turn is not lost.
+- 255 JavaScript tests pass. With a new companion, a three-second counting command streamed into the Terminal pane line by line, and `terminal.updated` events arrived on the `/events` stream. A live agent run and a docked chat following a real turn were not exercised.

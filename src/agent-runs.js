@@ -1,7 +1,8 @@
 import { marked } from './vendor/marked.esm.js';
 import DOMPurify from './vendor/purify.es.js';
 import { splitMemoryCitations } from './message-text.js';
-import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups, pickSelectedRun } from './runs-board.js';
+import { isLiveRun } from './work-state.js';
+import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups } from './runs-board.js';
 
 const PROVIDER_NAMES = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
 
@@ -48,6 +49,8 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   };
   const panels = new Map();
   let polling = false;
+  // A change that arrives during a refresh triggers one more refresh after it.
+  let refreshAgain = false;
   const providerField = get('run-provider');
   const modelField = get('run-model');
   const effortField = get('run-effort');
@@ -134,8 +137,10 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       if (aKey !== bKey) return aKey - bKey;
       return (a.displayName || a.id).localeCompare(b.displayName || b.id);
     });
+    // A provider or model that is out of usage is marked and never preselected.
+    const blocked = id => (state.usageBlocks || []).some(block => block.resetAt > Date.now() && block.provider === provider && (!block.model || block.key === provider || block.model === id));
     const options = models.map(model => {
-      const option = new Option(model.displayName, model.id);
+      const option = new Option(blocked(model.id) ? `${model.displayName} · out of usage` : model.displayName, model.id);
       option.dataset.provider = model.provider;
       if (model.isAgent) option.dataset.badge = 'agent';
       else if (model.isFree) option.dataset.badge = 'free';
@@ -143,7 +148,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       return option;
     });
     select.replaceChildren(new Option(defaultLabel, ''), ...options);
-    if (models.some(model => model.id === selected)) select.value = selected;
+    if (models.some(model => model.id === selected) && !blocked(selected)) select.value = selected;
     select.dispatchEvent(new Event('change', {bubbles:true}));
   }
   function fillReasoning(select, provider, modelId, defaultLabel, selected = '') {
@@ -452,27 +457,25 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     updateReasoning();
   });
   // Figma v2 "Agent runs" (24:1538): a list of rows grouped Active / Today /
-  // Earlier, and one detail panel beside it for the selected run.
-  const detailSlot = document.querySelector('#runs-section .run-detail-slot');
-  const detailEmpty = get('run-detail-empty');
+  // Earlier; the selected run's details open under its row.
   let selectedId = '';
   let runFilter = 'all';
   let lastRuns = [];
+  // A run's details open right under its row; clicking the row again closes them.
   function selectRun(id) {
-    selectedId = id;
+    selectedId = selectedId === id ? '' : id;
     renderSelection();
   }
   function renderSelection() {
     for (const [id, entry] of panels) {
       const on = id === selectedId;
       entry.row.classList.toggle('is-selected', on);
-      entry.row.setAttribute('aria-current', on ? 'true' : 'false');
+      entry.row.setAttribute('aria-expanded', on ? 'true' : 'false');
     }
+    for (const [id, entry] of panels) if (id !== selectedId) entry.body.remove();
     const entry = panels.get(selectedId);
-    if (!detailSlot) return;
-    if (entry) {
-      if (entry.body.parentElement !== detailSlot || detailSlot.children.length !== 1) detailSlot.replaceChildren(entry.body);
-    } else if (detailEmpty) detailSlot.replaceChildren(detailEmpty);
+    if (entry?.row.isConnected && entry.row.nextElementSibling !== entry.body) entry.row.after(entry.body);
+    else if (entry && !entry.row.isConnected) entry.body.remove();
   }
   function panel(run) {
     let entry = panels.get(run.id);
@@ -549,14 +552,21 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     // A run's own branch folder ("<repo>-agent-<id>") is named after its repo.
     const folder = String(run.cwd || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean).at(-1)?.replace(/-agent-[0-9a-f]{8}$/i, '') || '';
     const role = row.querySelector('.run-summary-copy small');
-    role.textContent = [assignment ? 'Worker' : reviewer ? 'Reviewer' : '', providerName, folder].filter(Boolean).join(' · ');
+    // Provider (logo) and folder live in the opened details; the row keeps only a team role.
+    role.textContent = assignment ? 'Worker' : reviewer ? 'Reviewer' : '';
     role.hidden = !role.textContent;
     const task = body.querySelector('.run-task');
     task.textContent = run.title;
     task.hidden = title === run.title;
     const status = row.querySelector('.run-state');
     const stateLabel = { running: run.state === 'starting' ? 'Starting' : 'Running', attention: 'Needs input', failed: 'Failed', done: run.state === 'interrupted' ? 'Stopped' : 'Done' }[group];
-    status.textContent = stateLabel;
+    // A live run keeps the working glyph beside its state until it ends.
+    const working = isLiveRun(run);
+    if (status.dataset.working !== String(working) || status.textContent !== stateLabel) {
+      status.innerHTML = working ? `<span class="work-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>${stateLabel}` : stateLabel;
+      status.dataset.working = String(working);
+    }
+    status.classList.toggle('is-working', working);
     status.dataset.group = group;
     const meta = body.querySelector('.run-meta');
     const access = run.policyVersion ? 'Scheduled policy' : run.role === 'Reviewer' ? 'Read-only' : {full:'Full access (no sandbox)',auto:'Approve for me',ask:'Ask for approval'}[run.permissionMode];
@@ -663,10 +673,12 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     }
     for (const run of lastRuns) panel(run);
     placeRows(lastRuns);
+    renderSelection();
   }
   for (const button of document.querySelectorAll('#runs-filter [data-runs-filter]')) button.addEventListener('click', () => setFilter(button.dataset.runsFilter));
   async function refresh() {
-    if ((state.currentView !== 'runs' && !state.dockedViews?.has('runs')) || polling) return;
+    if (state.currentView !== 'runs' && !state.dockedViews?.has('runs')) return;
+    if (polling) { refreshAgain = true; return; }
     const schedules = refreshSchedules();
     get('launch-run').disabled = !state.connected;
     get('launch-team').disabled = !state.connected;
@@ -687,7 +699,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       runs.forEach(panel);
       const inView = placeRows(runs);
       renderStats(runs);
-      selectedId = pickSelectedRun(runs, selectedId);
+      if (selectedId && !ids.has(selectedId)) selectedId = '';
       renderSelection();
       applyRunsLayout(runs.length);
       host.classList.remove('is-pending');
@@ -697,7 +709,10 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
         localStorage.setItem(RUNS_SPACE_KEY, String(runs.length ? get('runs-section').offsetHeight : 0));
       } catch {}
     } catch(error) { setNotice(error.message); }
-    finally { polling = false; }
+    finally {
+      polling = false;
+      if (refreshAgain) { refreshAgain = false; void refresh(); }
+    }
   }
   // "New run" opens a small menu: one task, or a team.
   const newRunButton = get('runs-new');
@@ -707,12 +722,26 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     event.stopPropagation();
     if (!newRunMenu) return;
     if (!newRunMenu.hidden) { closeNewRunMenu(); return; }
+    // A fixed menu inside a docked pane is positioned against that pane, not
+    // the window, so lift it to the window root before placing it.
+    const root = document.getElementById('window');
+    if (root && newRunMenu.parentElement !== root) root.append(newRunMenu);
     newRunMenu.hidden = false;
     newRunButton.setAttribute('aria-expanded', 'true');
-    const rect = newRunButton.getBoundingClientRect();
-    newRunMenu.style.top = `${rect.bottom + 6}px`;
-    newRunMenu.style.left = `${Math.max(8, Math.min(rect.right - newRunMenu.offsetWidth, window.innerWidth - newRunMenu.offsetWidth - 8))}px`;
+    placeNewRunMenu();
   });
+  // getBoundingClientRect is in zoomed pixels; fixed left/top are not.
+  function placeNewRunMenu() {
+    if (!newRunMenu || newRunMenu.hidden) return;
+    const zoom = parseFloat(document.body.style.zoom) || 1;
+    const rect = newRunButton.getBoundingClientRect();
+    const width = newRunMenu.offsetWidth;
+    const viewport = window.innerWidth / zoom;
+    newRunMenu.style.top = `${rect.bottom / zoom + 6}px`;
+    newRunMenu.style.left = `${Math.max(8, Math.min(rect.right / zoom - width, viewport - width - 8))}px`;
+  }
+  window.addEventListener('resize', placeNewRunMenu);
+  document.addEventListener('scroll', placeNewRunMenu, true);
   newRunMenu?.addEventListener('click', event => {
     const item = event.target.closest('[data-runs-new]');
     if (!item) return;
@@ -851,6 +880,5 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     } catch(error){ get('run-error').textContent = error.message; }
     finally { submit.disabled=false; }
   };
-  setInterval(()=>{if(!document.hidden) refresh();},1500);
   return {refresh,openTeam};
 }

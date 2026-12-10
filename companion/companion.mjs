@@ -20,8 +20,9 @@
 import http from 'node:http';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
-import { listRuns, launchRun, interruptRun, onRunEvent, disconnectRuns, startTeam, teamSnapshot, teamMessage, listTeams, reviewTeams, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
+import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, startTeam, teamSnapshot, teamMessage, listTeams, reviewTeams, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
 import { runAdmission } from './run-admission.mjs';
+import { createUsageGate } from './usage-gate.mjs';
 import { createRequestGate } from './request-gate.mjs';
 import { createTerminals } from './terminal.mjs';
 import { readableError } from './error-text.mjs';
@@ -44,7 +45,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve, relative, isAbsolute, extname, basename } from 'node:path';
 import { homedir, tmpdir, release as osRelease, version as osVersion } from 'node:os';
 import { readFile, writeFile, mkdir, mkdtemp, readdir, stat, open, rename, realpath, access, rm } from 'node:fs/promises';
-import { existsSync, constants } from 'node:fs';
+import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const VERSION = '2.0.0';
 const IPC = process.argv.includes('--ipc') || process.env.INTELLI_LINK_IPC === '1';
@@ -110,6 +111,74 @@ function emit(event, data) {
       for (const client of httpEventClients) client.write(frame);
     }
   } catch {}
+}
+
+// Providers or models that refused work for lack of usage: new runs and turns
+// on them are refused up front instead of starting and failing.
+const USAGE_BLOCKS_FILE = join(LIBRARY_DIR, 'usage-blocks.json');
+const usageGate = createUsageGate({
+  load: () => JSON.parse(readFileSync(USAGE_BLOCKS_FILE, 'utf8')),
+  save: list => { mkdirSync(LIBRARY_DIR, { recursive: true }); writeFileSync(USAGE_BLOCKS_FILE, JSON.stringify(list)); },
+});
+// Read Codex's rate limits before a Codex run so a full window refuses it up
+// front, rather than after the run starts and fails.
+async function refreshCodexUsage() {
+  if (!child) return;
+  const limits = await rpc('account/rateLimits/read', {}, 4000).catch(() => null);
+  if (limits) usageGate.observeRateLimits(limits);
+}
+function noteUsageLimit(provider, model, error) {
+  if (!error || !usageGate.record({ provider, model, error })) return false;
+  emit('provider-snapshot-invalidated', { provider, reason: 'usage-limit' });
+  return true;
+}
+function retryOnUsableModel(session) {
+  const entry = session.runId ? providerRuns.get(session.runId) : null;
+  if (!entry || !entry.defaultModel || entry.retried) return;
+  entry.retried = true;
+  // The failed default attempt is replaced by the retry, so it leaves the list.
+  providerRuns.delete(session.runId);
+  queueRunEvent(session.runId);
+  launchProviderRun({ ...entry.input, model: undefined }, entry.provider)
+    .then(snapshot => { if (snapshot?.id) queueRunEvent(snapshot.id); })
+    .catch(error => appendLog(`Retry on another model failed: ${error.message}`));
+}
+function usageBlocked(provider, model) {
+  const block = provider ? usageGate.check({ provider, model }) : null;
+  return block ? { status: 429, data: { error: block.error, code: 'usage-limit', provider, resetAt: block.resetAt } } : null;
+}
+
+const changedRunIds = new Set();
+let runChangeTimer = null;
+function queueRunEvent(id) {
+  changedRunIds.add(id);
+  if (runChangeTimer) return;
+  runChangeTimer = setTimeout(() => {
+    runChangeTimer = null;
+    emit('run.updated', { ids: [...changedRunIds] });
+    changedRunIds.clear();
+  }, 100);
+  runChangeTimer.unref?.();
+}
+onRunChange(({ id }) => {
+  queueRunEvent(id);
+  const run = listRuns().find(entry => entry.id === id);
+  if (run?.error) noteUsageLimit('codex', run.model, run.error);
+});
+
+// Chats other than the selected one (docked side chats) get a throttled
+// invalidation instead of full snapshots; the pane reloads its own tail.
+const changedChatIds = new Set();
+let chatChangeTimer = null;
+function queueChatEvent(threadId) {
+  changedChatIds.add(threadId);
+  if (chatChangeTimer) return;
+  chatChangeTimer = setTimeout(() => {
+    chatChangeTimer = null;
+    emit('chat.updated', { threadIds: [...changedChatIds] });
+    changedChatIds.clear();
+  }, 250);
+  chatChangeTimer.unref?.();
 }
 
 async function appendLog(text) {
@@ -617,9 +686,12 @@ function emitSelectedChat(session) {
     session.admissionGroup?.release();
     session.admissionRunId = null;
   }
+  if (session.error && session.provider && noteUsageLimit(session.provider, session.model, session.error)) retryOnUsableModel(session);
   const id = stateStore?.save(session, 'owned');
   if (session === chat && id) stateStore?.setSelectedChatId(id);
   if (session === chat) emit('chat', publicChat(session));
+  else if (session.threadId) queueChatEvent(session.threadId);
+  if (session.runId) queueRunEvent(session.runId);
 }
 
 function publicChat(session, limit = 160, before = null) {
@@ -854,14 +926,19 @@ function handleCodexLine(line) {
     modelsCache = { at: 0, data: null };
     if (params.success) void snapshotCodexAccount().then(() => emit('provider-snapshot-invalidated', { provider: 'codex', reason: 'account' })).catch(() => {});
     if (params.loginId) recordCodexLogin(params.loginId, params.success ? 'success' : 'failed', params.error);
+    if (params.success) usageGate.clear('codex');
     emit('codex-login', { loginId: params.loginId, success: Boolean(params.success), error: params.error || null });
     emit('provider-snapshot-invalidated', { provider: 'codex', reason: 'login' });
     return;
   }
   if (message.method === 'account/updated' || message.method === 'account/rateLimits/updated') {
+    if (message.method === 'account/updated') usageGate.clear('codex');
     accountCache = { at: 0, data: null };
     modelsCache = { at: 0, data: null };
-    if (message.method === 'account/rateLimits/updated') emit('codex-rate-limits', params.rateLimits || null);
+    if (message.method === 'account/rateLimits/updated') {
+      if (params.rateLimits) usageGate.observeRateLimits(params.rateLimits);
+      emit('codex-rate-limits', params.rateLimits || null);
+    }
     emit('provider-snapshot-invalidated', { provider: 'codex', reason: message.method });
     return;
   }
@@ -1364,6 +1441,7 @@ async function startClaudeLogin(mode = 'claudeai') {
       const cli = status.accounts.find(account => account.kind === 'cli');
       if (cli) await accountStore.setActive('claude', cli.id);
       claudeStatusCache = { at: 0, data: null };
+      usageGate.clear('claude');
       emit('claude-login', { status: 'success', detail: 'Signed in with your Claude subscription.' });
     } else if (Date.now() - startedAt > 8 * 60 * 1000) {
       clearInterval(claudeLoginWatch);
@@ -2651,6 +2729,7 @@ async function providerSummary(force = false) {
           : 'Starting the OpenCode background service. Models will appear when it is ready.',
     },
   ];
+  if (rateLimits) usageGate.observeRateLimits(rateLimits);
   const codexAccountSnapshot = {
     type: account?.account?.type || null,
     plan: account?.account?.planType || null,
@@ -2846,6 +2925,9 @@ async function sendChat(message, fromVoice = false, cwd = null, model = null, at
   session.reasoningEffortAt = session.reasoningEffort ? session.updatedAt : null;
   if (fromVoice) voiceSession = session;
   session.provider = provider;
+  // OpenCode reads the folder from the session when it creates its own
+  // session; Claude and Codex record it in their own start paths.
+  if (cwd && !session.cwd) session.cwd = cwd;
   if (provider !== 'codex' && !session.threadId) {
     session.threadId = randomUUID();
     ownedChats.set(session.threadId, session);
@@ -3188,7 +3270,10 @@ async function launchProviderRun(input, provider) {
   }
   const models = await modelsForProvider(provider);
   if (!models.length) throw Error(provider === 'opencode' ? 'OpenCode has no available models yet. Start OpenCode and wait for its models to load.' : `No ${provider} models are available.`);
-  const selectedModel = typeof input.model === 'string' && input.model.trim() ? input.model.trim() : models[0].id;
+  // With no model chosen, the default is the first model that still has usage.
+  const selectedModel = typeof input.model === 'string' && input.model.trim() ? input.model.trim() : (models.find(item => !usageGate.check({ provider, model: item.id })) || models[0]).id;
+  const blocked = usageGate.check({ provider, model: selectedModel });
+  if (blocked) throw Object.assign(new Error(blocked.error), { status: 429, code: 'usage-limit' });
   const model = models.find(item => item.id === selectedModel);
   if (!model || providerForModel(selectedModel) !== provider) throw Error(`Choose an available model from ${provider === 'codex' ? 'ChatGPT / Codex' : provider === 'claude' ? 'Claude' : 'OpenCode'}.`);
   if (input.effort && !model.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === input.effort)) {
@@ -3224,8 +3309,11 @@ async function launchProviderRun(input, provider) {
     error: null, cwd: runCwd, title: input.task.trim(), workType: 'agent', runId: id,
     createdAt: run.startedAt, updatedAt: run.startedAt,
   };
-  const entry = { run, session };
+  // A run that used the default model is retried once on the next model with
+  // usage if the default turns out to be out of usage.
+  const entry = { run, session, input: { ...input }, defaultModel: !(typeof input.model === 'string' && input.model.trim()), provider };
   providerRuns.set(id, entry);
+  queueRunEvent(id);
   reservation.activate(id);
   activeRunId = id;
   try {
@@ -3238,6 +3326,7 @@ async function launchProviderRun(input, provider) {
     run.error = error.message;
     runAdmission.finish(id);
   }
+  queueRunEvent(id);
   return providerRunSnapshot(entry);
   } catch (error) {
     if (activeRunId) runAdmission.finish(activeRunId);
@@ -3672,19 +3761,23 @@ function startVoiceCapture() {
       conversationActive = false;
       execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(New-Object Media.SoundPlayer 'C:\\Windows\\Media\\Windows Hardware Remove.wav').PlaySync()"], { windowsHide: true }, () => {});
     }
+    emit('voice.updated', {});
   });
   voiceCapture.stderr.on('data', chunk => {
     const text = String(chunk || '').trim();
     if (text) voiceError = `Speech capture: ${text.slice(0, 240)}`;
+    emit('voice.updated', {});
   });
   voiceCapture.on('error', () => {
     voiceError = 'Local speech capture could not start. Run setup-voice.cmd.';
     voiceCapture = null;
     conversationActive = false;
+    emit('voice.updated', {});
   });
   voiceCapture.on('exit', () => {
     voiceCapture = null;
     if (!voiceSession && chat.state !== 'working') conversationActive = false;
+    emit('voice.updated', {});
   });
 }
 
@@ -4111,7 +4204,19 @@ const requestGate = createRequestGate({ token, port: PORT, devPairing: DEV_PAIRI
 // merged with Object.assign or spread are dropped, and only objects are accepted.
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 // The Terminal pane's shells (terminal.mjs).
-const terminals = createTerminals({ persistDir: join(LIBRARY_DIR, 'terminals') });
+const changedTerminalIds = new Set();
+let terminalChangeTimer = null;
+function queueTerminalEvent(id) {
+  changedTerminalIds.add(id);
+  if (terminalChangeTimer) return;
+  terminalChangeTimer = setTimeout(() => {
+    terminalChangeTimer = null;
+    emit('terminal.updated', { ids: [...changedTerminalIds] });
+    changedTerminalIds.clear();
+  }, 100);
+  terminalChangeTimer.unref?.();
+}
+const terminals = createTerminals({ persistDir: join(LIBRARY_DIR, 'terminals'), onChange: queueTerminalEvent });
 
 async function terminalRoute(method, pathname, searchParams, bodyText) {
   const input = method === 'POST' ? parseBody(bodyText) : {};
@@ -4676,7 +4781,7 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   }
 
   if (method === 'GET' && pathname === '/providers') {
-    return { status: 200, data: await providerSummary(searchParams.get('refresh') === 'true') };
+    return { status: 200, data: { ...(await providerSummary(searchParams.get('refresh') === 'true')), usageBlocks: usageGate.list() } };
   }
 
   if (method === 'GET' && pathname === '/opencode/status') {
@@ -5023,9 +5128,16 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
       return { status: 409, data: { error: FULL_ACCESS_UNCONFIRMED, code: 'full-access-confirmation' } };
     }
     if (provider !== 'codex') {
+      const runModels = await modelsForProvider(provider).catch(() => []);
+      const runModel = typeof input.model === 'string' && input.model.trim() ? input.model.trim() : (runModels.find(item => !usageGate.check({ provider, model: item.id })) || runModels[0])?.id;
+      const providerBlocked = usageBlocked(provider, runModel);
+      if (providerBlocked) return providerBlocked;
       return { status: 200, data: await launchProviderRun(input, provider) };
     }
     if (!child) return {status:503,data:{error:codexExit || 'ChatGPT / Codex is offline.'}};
+    await refreshCodexUsage();
+    const codexBlocked = usageBlocked('codex', input.model);
+    if (codexBlocked) return codexBlocked;
     if (input.model != null || input.effort != null) {
       const model = (await codexModels()).find(entry => entry.id === input.model);
       if (!model || (input.effort != null && !model.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === input.effort))) {
@@ -5166,6 +5278,12 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     if (fileError) return { status: 400, data: { error: fileError } };
     if (typeof input.message !== 'string' || (!input.message.trim() && !files.length) || input.message.length > 16000) {
       return { status: 400, data: { error: 'Enter a message under 16,000 characters.' } };
+    }
+    {
+      const turnModel = typeof input.model === 'string' && input.model ? input.model : target.model;
+      const turnProvider = target.provider || (turnModel ? providerForModel(turnModel) : null);
+      const chatBlocked = usageBlocked(turnProvider, turnModel);
+      if (chatBlocked) return chatBlocked;
     }
     if (target.state === 'working') {
       if (target.provider === 'opencode' && target.sessionId) {
@@ -5491,12 +5609,14 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
       readline.createInterface({ input: proc.stdout }).on('line', line => {
         if (line === 'READY') dictationReady = true;
         if (line.startsWith('TRANSCRIPT:')) dictationQueue = `${dictationQueue} ${Buffer.from(line.slice(11), 'base64').toString('utf8').trim()}`.trim().slice(-8000);
+        if (line === 'READY' || line.startsWith('TRANSCRIPT:')) emit('voice.dictation.available', {});
       });
       let stderr = '';
       proc.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-2000); });
       proc.on('exit', code => {
         if (dictator === proc) { dictator = null; dictationReady = false; }
         if (code && !proc.stoppedByUser) dictationError = /recognizer/i.test(stderr) ? 'Windows speech recognition is not installed. Add an English speech pack in Windows Settings > Time & language > Speech.' : 'Dictation stopped. Check that a microphone is connected and allowed for desktop apps.';
+        emit('voice.dictation.available', {});
       });
       clearTimeout(chatDictationTimer);
       chatDictationTimer = setTimeout(() => { if (dictator === proc) { proc.stoppedByUser = true; proc.kill(); } }, 180000);
@@ -5549,19 +5669,23 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
         if (dictationBuffer) sendDictation();
         conversationActive = false;
       }
+      emit('voice.updated', {});
     });
     listener.stderr.on('data', () => {
       voiceError = 'Windows speech recognition could not start. Check microphone and speech permissions.';
+      emit('voice.updated', {});
     });
     listener.on('error', () => {
       voiceError = 'Unable to launch Windows speech recognition.';
       listening = false;
       listener = null;
+      emit('voice.updated', {});
     });
     listener.on('exit', code => {
       if (code && voiceError === null) voiceError = 'Wake listener stopped unexpectedly. Restart it from Voice.';
       listening = false;
       listener = null;
+      emit('voice.updated', {});
     });
     return { status: 200, data: { listening: false, state: 'starting' } };
   }

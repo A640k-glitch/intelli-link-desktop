@@ -18,6 +18,8 @@ companion/.venv/
 # Local agent and one-off check state
 .claude/
 /skills/
+/tools/voice-spike/.env
+/tools/voice-spike/token.json
 /src/summary
 /checks/.tmp-*
 /checks/perf-results/

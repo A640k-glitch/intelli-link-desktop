@@ -1,12 +1,9 @@
 // A chat shown in a side pane, next to the chat in the main view.
 //
-// The companion streams live updates only for the main view's chat, so a side
-// chat loads itself with /chat/open (which leaves the main selection alone),
-// sends to its own thread, and follows a running turn by asking for the
-// thread until the turn ends.
+// A side chat loads itself without changing the main selection. Companion
+// chat.updated events invalidate the shown thread as its turn progresses.
 
 const TAIL = 80;
-const FOLLOW_INTERVAL = 1200;
 const WORKING = new Set(['working', 'responding', 'running', 'starting']);
 
 export function isWorking(chat) {
@@ -22,9 +19,10 @@ function turnOptions({ model, effort, attachments } = {}) {
   };
 }
 
-export function createSideChat({ api, threadId, provider, cwd = () => '', onChange, onThread = () => {}, onError = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+export function createSideChat({ api, threadId, provider, cwd = () => '', onChange, onThread = () => {}, onError = () => {} }) {
   let chat = null;
-  let following = false;
+  let refreshing = null;
+  let refreshAgain = false;
   let disposed = false;
 
   function report(next) {
@@ -34,23 +32,16 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
   }
 
   async function refresh() {
-    report(await api(`/chat?threadId=${encodeURIComponent(threadId)}&tail=${TAIL}`));
-  }
-
-  async function follow() {
-    if (following) return;
-    following = true;
-    try {
+    if (refreshing) { refreshAgain = true; return refreshing; }
+    refreshing = (async () => {
       do {
-        await refresh();
-        if (!isWorking(chat)) break;
-        await wait(FOLLOW_INTERVAL);
-      } while (!disposed);
-    } catch (error) {
-      onError(error);
-    } finally {
-      following = false;
-    }
+        refreshAgain = false;
+        report(await api(`/chat?threadId=${encodeURIComponent(threadId)}&tail=${TAIL}`));
+      } while (refreshAgain && !disposed);
+    })();
+    try {
+      await refreshing;
+    } finally { refreshing = null; }
   }
 
   return {
@@ -62,14 +53,13 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
       // provider may be a function: the chat list can load after the pane does.
       const known = typeof provider === 'function' ? provider() : provider;
       report(await api('/chat/open', { method: 'POST', body: { threadId, provider: known, tail: TAIL } }));
-      if (isWorking(chat)) follow();
     },
 
     // options: { model, effort, attachments } for this turn only.
     async send(message, options) {
       if (!threadId) return this.startNew(message, options);
       await api('/chat', { method: 'POST', body: { threadId, message, ...turnOptions(options) } });
-      await follow();
+      await refresh();
     },
 
     // A conversation keeps its model, so another model means a new chat in the
@@ -81,19 +71,20 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
       threadId = started.threadId;
       chat = null;
       onThread(threadId);
-      await follow();
+      await refresh();
     },
 
     async interrupt() {
       await api('/chat/interrupt', { method: 'POST', body: { threadId } });
-      await follow();
+      await refresh();
     },
 
     // Another part of the app saw this thread start or stop working.
     activity(working) {
-      if (working) follow();
-      else refresh().catch(onError);
+      refresh().catch(onError);
     },
+
+    updated() { return refresh(); },
 
     refresh,
 

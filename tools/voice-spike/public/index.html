@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intelli-Link Voice Spike</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%233fb950'/></svg>">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Voice Spike</h1>
+      <p class="sub">Phase 0 · throwaway harness · not the app</p>
+    </div>
+    <span id="status" class="pill" data-state="idle">idle</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="banner">
+        <strong>Local only.</strong> The Gemini key stays in this machine's server process.
+        Microphone audio goes straight to Google over WSS. Use headphones, and do not
+        record anything sensitive.
+      </div>
+
+      <div class="grid four">
+        <label>Model
+          <select id="model">
+            <option value="gemini-3.8-live" selected>gemini-3.8-live</option>
+            <option value="gemini-4-live">gemini-4-live</option>
+            <option value="gemini-3.8-live-extended-thinking">gemini-3.8-live-extended-thinking</option>
+            <option value="gemini-3.1-flash-live-preview">gemini-3.1-flash-live-preview</option>
+          </select>
+        </label>
+        <label>Voice
+          <input id="voice" list="voice-list" value="Puck" autocomplete="off" spellcheck="false">
+        </label>
+        <label>Language
+          <input id="language" value="en-US" autocomplete="off" spellcheck="false">
+        </label>
+        <label>Answer patience
+          <select id="patience">
+            <option value="900">Patient (900 ms)</option>
+            <option value="700" selected>Balanced (700 ms)</option>
+            <option value="450">Snappy (450 ms)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row wrap">
+        <label class="check"><input type="checkbox" id="ptt"> Push-to-talk</label>
+        <label class="check"><input type="checkbox" id="proactive"> Proactive audio</label>
+        <span class="note">Model, voice and input mode apply on Connect.</span>
+      </div>
+
+      <div class="row">
+        <button id="connect" class="primary">Connect</button>
+        <button id="disconnect" disabled>Disconnect</button>
+        <button id="mute" disabled>Mute</button>
+        <button id="test-line" disabled>Say test line</button>
+      </div>
+      <p id="hint" class="hint">Checking local token service…</p>
+    </section>
+
+    <section class="grid two">
+      <div class="card">
+        <div class="row between">
+          <h2>Live</h2>
+          <span id="timer" class="mono">00:00</span>
+        </div>
+        <div class="meter-row"><span>Mic</span><div class="meter"><i id="in-level"></i></div></div>
+        <div class="meter-row"><span>Agent</span><div class="meter out"><i id="out-level"></i></div></div>
+
+        <div id="ptt-wrap" hidden>
+          <button id="ptt-button" class="ptt">Hold to talk</button>
+        </div>
+
+        <div class="captions">
+          <div>
+            <h3>You</h3>
+            <p id="you-transcript" class="transcript" aria-live="polite"></p>
+          </div>
+          <div>
+            <h3>Agent</h3>
+            <p id="agent-transcript" class="transcript" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div id="confirm-chip" class="chip" hidden>
+          <div>
+            <strong>Confirmation</strong>
+            <p id="confirm-text"></p>
+          </div>
+          <div class="row tight">
+            <button id="confirm-yes" class="primary small">Confirm</button>
+            <button id="confirm-no" class="small">Cancel</button>
+          </div>
+        </div>
+
+        <form id="text-form" class="row tight">
+          <input id="text-input" placeholder="Type to the model (mic fallback)" autocomplete="off">
+          <button type="submit" id="text-send" disabled>Send</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Mock app state</h2>
+        <p class="note">The spike has no real app access. These values are what <code>get_app_state</code> returns.</p>
+        <div class="grid two">
+          <label>View
+            <select id="fake-view">
+              <option>Home</option>
+              <option>Chat</option>
+              <option selected>Runs</option>
+              <option>Sessions</option>
+              <option>Settings</option>
+            </select>
+          </label>
+          <label>Active chat
+            <input id="fake-chat" value="auth-fix" autocomplete="off">
+          </label>
+          <label>Run
+            <select id="fake-run">
+              <option value="none">none</option>
+              <option value="running: Claude is editing the login test">running</option>
+              <option value="failed: login test timed out waiting for redirect" selected>failed</option>
+              <option value="completed: auth suite passed">completed</option>
+            </select>
+          </label>
+          <label>Theme
+            <select id="fake-theme">
+              <option value="dark" selected>dark</option>
+              <option value="light">light</option>
+            </select>
+          </label>
+        </div>
+        <p class="note">Last sent prompt: <span id="fake-sent">—</span></p>
+
+        <div class="row between">
+          <h2>Metrics</h2>
+          <button id="copy-metrics" class="small">Copy JSON</button>
+        </div>
+        <pre id="metrics" class="panel mono">waiting for a session…</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <h2>Event log</h2>
+        <div class="row tight">
+          <button id="clear-log" class="small">Clear</button>
+        </div>
+      </div>
+      <pre id="log" class="panel mono"></pre>
+    </section>
+  </main>
+
+  <footer>
+    <p>Phase 0 gate: a 10-minute call works end to end, p50 first audio under 1.2 s, barge-in works, pauses and self-corrections survive, and the key never reaches the page.</p>
+  </footer>
+
+  <datalist id="voice-list">
+    <option>Puck</option><option>Charon</option><option>Kore</option><option>Fenrir</option>
+    <option>Aoede</option><option>Leda</option><option>Orus</option><option>Zephyr</option>
+    <option>Autonoe</option><option>Enceladus</option><option>Iapetus</option><option>Umbriel</option>
+    <option>Algieba</option><option>Despina</option><option>Erinome</option><option>Algenib</option>
+    <option>Rasalgethi</option><option>Laomedeia</option><option>Achernar</option><option>Alnilam</option>
+    <option>Schedar</option><option>Gacrux</option><option>Pulcherrima</option><option>Achird</option>
+    <option>Zubenelgenubi</option><option>Vindemiatrix</option><option>Sadachbia</option>
+    <option>Sadaltager</option><option>Sulafat</option>
+  </datalist>
+
+  <script type="module" src="./spike.js"></script>
+</body>
+</html>

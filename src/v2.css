@@ -112,6 +112,37 @@ html:not(#_):not(#__):not(#___)[data-theme="pitch-black"] #window {
   --v2-inset: #080808;
   --v2-bubble: #1c1c1c;
 }
+/* Kryptonite: deep green frosted liquid glass. Every text token clears
+   WCAG AAA (7:1) on the darkest-to-lightest surface it sits on. */
+html:not(#_):not(#__):not(#___)[data-theme="kryptonite"],
+html:not(#_):not(#__):not(#___)[data-theme="kryptonite"] #window {
+  --v2-window: #03130b;
+  --v2-sheet: rgba(12, 44, 29, .72);
+  --v2-subtle: #153928; /* solid: nested fills must not stack into visible boxes */
+  --v2-raised: rgba(16, 52, 35, .9);
+  --v2-inset: #0a2418;
+  --v2-hover: rgba(170, 255, 205, .07);
+  --v2-selected: rgba(170, 255, 205, .1);
+  --v2-bubble: #164530; /* opaque so the collapsed-message fade blends into it */
+  --v2-code: rgba(170, 255, 205, .09);
+  --v2-hairline: rgba(190, 255, 215, .08);
+  --v2-control: rgba(190, 255, 215, .16);
+  --v2-text: #f0fff5;
+  --v2-text-2: #def7e8;
+  --v2-text-3: #cdeedb;
+  --v2-primary: #7dffb0;
+  --v2-on-primary: #02140b;
+  --v2-success: #9af5bd;
+  --v2-danger: #ffbcb0;
+  --v2-warn: #f7da95;
+  --v2-scrim: rgba(0, 10, 5, .55);
+  --v2-glass-edge: inset 0 1px 0 rgba(220, 255, 235, .1);
+  --v2-shadow-sheet: var(--v2-glass-edge), 0 8px 32px rgba(0, 0, 0, .35);
+  --v2-shadow-raised: var(--v2-glass-edge), 0 10px 28px rgba(0, 0, 0, .4);
+  --v2-shadow-pop: var(--v2-glass-edge), 0 14px 36px rgba(0, 0, 0, .5);
+  --v2-shadow-dialog: var(--v2-glass-edge), 0 28px 72px rgba(0, 0, 0, .6);
+  --accent: #7dffb0; --accent-2: #5be89a; --accent-rgb: 125, 255, 176; --accent-ink: #02140b;
+}
 
 /* ---------- window ---------- */
 html:not(#_):not(#__):not(#___),
@@ -909,7 +940,7 @@ html:not(#_):not(#__):not(#___) #window #view-runs .launch-option p { margin: 4p
 
 html:not(#_):not(#__):not(#___) #window #view-runs .runs-section { margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .runs-section-head { display: none !important; }
-html:not(#_):not(#__):not(#___) #window #view-runs .run-board { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+html:not(#_):not(#__):not(#___) #window #view-runs .run-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 html:not(#_):not(#__):not(#___) #window #view-runs #run-list { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 html:not(#_):not(#__):not(#___) #window #view-runs .run-group-caption { margin: 14px 12px 6px !important; font-size: 12px !important; font-weight: 500 !important; color: var(--v2-text-3) !important; letter-spacing: 0 !important; text-transform: none !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .run-group-caption:first-child { margin-top: 0 !important; }
@@ -933,7 +964,7 @@ html:not(#_):not(#__):not(#___) #window .run-state[data-group="failed"]::before 
 html:not(#_):not(#__):not(#___) #window .run-state[data-group="done"] { color: var(--v2-text-2) !important; }
 html:not(#_):not(#__):not(#___) #window .run-state[data-group="done"]::before { background: var(--v2-text-3) !important; }
 
-html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-slot { position: sticky; top: 16px; min-width: 0; padding: 20px !important; border: 0 !important; border-radius: 14px !important; background: var(--v2-subtle) !important; box-shadow: none !important; max-height: calc(100vh - 140px); overflow: auto; }
+html:not(#_):not(#__):not(#___) #window #view-runs .run-list-col .run-detail { min-width: 0; margin: 4px 0 10px; padding: 20px !important; border: 0 !important; border-radius: 14px !important; background: var(--v2-subtle) !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-empty { margin: 0; padding: 24px 0; text-align: center; font-size: 13px; color: var(--v2-text-3); }
 html:not(#_):not(#__):not(#___) #window .run-detail { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 html:not(#_):not(#__):not(#___) #window .run-detail-head { display: flex; align-items: center; gap: 12px; }
@@ -977,7 +1008,7 @@ html:not(#_):not(#__):not(#___) #window #view-runs #runs-clear { margin: 12px 0 
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-clear:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
 @media (max-width: 980px) {
   html:not(#_):not(#__):not(#___) #window #view-runs .run-board { grid-template-columns: minmax(0, 1fr); }
-  html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-slot { position: static; max-height: none; }
+  html:not(#_):not(#__):not(#___) #window #view-runs .run-list-col .run-detail { position: static; max-height: none; }
   html:not(#_):not(#__):not(#___) #window #view-runs .run-stats:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
@@ -1111,7 +1142,7 @@ html:not(#_):not(#__):not(#___) #window .agent-card-actions { margin-top: auto; 
   html:not(#_):not(#__):not(#___) #window .run-row .run-mark { width: 28px; height: 28px; border-radius: 7px; }
   html:not(#_):not(#__):not(#___) #window .run-row .run-summary-copy strong { font-size: 13px; }
   html:not(#_):not(#__):not(#___) #window .run-row .run-summary-copy small { font-size: 12px; }
-  html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-slot { padding: 16px !important; border-radius: 12px !important; }
+  html:not(#_):not(#__):not(#___) #window #view-runs .run-list-col .run-detail { padding: 16px !important; border-radius: 12px !important; }
   html:not(#_):not(#__):not(#___) #window .run-detail { gap: 12px; }
   html:not(#_):not(#__):not(#___) #window .run-detail-title { font-size: 13.5px; }
   html:not(#_):not(#__):not(#___) #window .agent-cards { gap: 12px; }
@@ -1818,9 +1849,98 @@ html:not(#_):not(#__):not(#___):not([data-theme="white"])[data-contrast="strong"
 }
 html:not(#_):not(#__):not(#___)[data-theme="pitch-black"][data-contrast="strong"],
 html:not(#_):not(#__):not(#___)[data-theme="pitch-black"][data-contrast="strong"] #window {
-  --v2-window: #000000; --v2-sheet: #0f0f0f; --v2-subtle: #1f1f1f; --v2-raised: #2a2a2a; --v2-inset: #050505; --v2-bubble: #262626;
+  --v2-window: #000000; --v2-sheet: #0a0a0a; --v2-subtle: #111111; --v2-raised: #161616; --v2-inset: #000000; --v2-bubble: #141414;
+  --v2-shadow-sheet: none; /* separate by tone; the strong ring drew lines in the gaps */
   --v2-text-2: #e4e4e4; --v2-text-3: #c6c6c6;
 }
+html:not(#_):not(#__):not(#___)[data-theme="kryptonite"][data-contrast="strong"],
+html:not(#_):not(#__):not(#___)[data-theme="kryptonite"][data-contrast="strong"] #window {
+  /* Strong = every surface darker than default (tables, cards, bubbles,
+     menus), with brighter text; only control outlines get stronger. */
+  --v2-window: #010804; --v2-sheet: rgba(3, 18, 10, .9); --v2-subtle: #0a1f14; --v2-raised: rgba(5, 24, 14, .97); --v2-inset: #020b06;
+  --v2-hover: rgba(170, 255, 205, .07); --v2-selected: rgba(170, 255, 205, .12); --v2-bubble: #0e2e1e; --v2-code: rgba(170, 255, 205, .1); --v2-control: rgba(190, 255, 215, .3);
+  --v2-text: #ffffff; --v2-text-2: #ecfff3; --v2-text-3: #dcf8e7; --v2-primary: #9dffc4; --v2-on-primary: #000000;
+}
+/* Kryptonite frost: a deep green field behind blurred, translucent sheets. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"],
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body {
+  background: radial-gradient(520px 420px at 72% 18%, #10482b 0%, transparent 70%), radial-gradient(640px 520px at 96% 92%, #0d3f25 0%, transparent 70%), radial-gradient(560px 420px at 50% 112%, #0b3820 0%, transparent 70%), #020c06 !important; background-attachment: fixed !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body { background: transparent !important; }
+/* Backdrop-filter on a container makes it the containing block for its
+   position:fixed menus, which then open off-screen. Containers get their
+   frost from a ::after layer instead; leaf popovers carry it directly. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .constellation-tip, .cmdk-panel, .cselect-menu, .target-popout, #app-tooltip, #session-flyout),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop {
+  backdrop-filter: blur(40px) saturate(1.9) brightness(1.05) !important; -webkit-backdrop-filter: blur(40px) saturate(1.9) brightness(1.05) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #view-settings .settings-layout { position: relative !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, #browser-sidebar:not([hidden]), #view-settings .settings-layout),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body dialog { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, #browser-sidebar:not([hidden]), #view-settings .settings-layout)::after,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body dialog::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  backdrop-filter: blur(40px) saturate(1.9) brightness(1.05); -webkit-backdrop-filter: blur(40px) saturate(1.9) brightness(1.05);
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #view-settings:not([hidden]),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(dialog, #cmdk.dialog.cmdk, #onboard-dialog)::backdrop {
+  background: var(--v2-scrim) !important; backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important;
+}
+/* Liquid glass: thin translucent fill, a specular sheen, a bright top rim
+   and a soft lower rim, so the blurred field shows through and the edge
+   catches light. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, #browser-sidebar:not([hidden])),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #view-settings .settings-layout,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body dialog {
+  background-color: rgba(34, 92, 62, .42) !important;
+  background-image: linear-gradient(135deg, rgba(220, 255, 235, .11) 0%, rgba(220, 255, 235, .03) 34%, rgba(220, 255, 235, 0) 55%, rgba(220, 255, 235, .05) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(235, 255, 243, .16), 0 6px 20px rgba(0, 0, 0, .3), 0 2px 6px rgba(0, 0, 0, .25) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop { background-color: rgba(8, 34, 21, .95) !important; }
+/* Inner controls are glass beads: a lighter frosted fill with a top glint. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.tb-search, .cselect-btn, #view-settings .theme-card[aria-checked="true"]) {
+  background-image: linear-gradient(180deg, rgba(220, 255, 235, .06), rgba(220, 255, 235, 0) 60%) !important;
+  box-shadow: inset 0 1px 0 rgba(235, 255, 243, .12) !important;
+}
+/* The browser drawer sits on the brightest glow; give it the sidebar's
+   deep green instead of clear glass. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar:not([hidden]) { background-color: #04160d !important; background-image: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar:not([hidden])::after { content: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar :is(.browser-stage, .browser-viewport, .browser-empty, .browser-body, .browser-frame-wrap) { background: #04160d !important; background-image: none !important; }
+/* Split view: the shell steps back and each pane becomes its own glass
+   sheet, so no outer rim or second fill shows in the gaps between panes. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body > .main:not(#_x):has(.main-split.has-panes) {
+  background: transparent !important; background-image: none !important; box-shadow: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body > .main:not(#_x):has(.main-split.has-panes)::after { content: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .main-split.has-panes:not(#_x) :is(.view-stack, .dock-pane) {
+  background-color: rgba(34, 92, 62, .42) !important;
+  background-image: linear-gradient(135deg, rgba(220, 255, 235, .11) 0%, rgba(220, 255, 235, .03) 34%, rgba(220, 255, 235, 0) 55%, rgba(220, 255, 235, .05) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(235, 255, 243, .16), 0 6px 20px rgba(0, 0, 0, .3) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .main-split.has-panes:not(#_x) :is(.view-stack, .dock-pane)::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  backdrop-filter: blur(40px) saturate(1.9) brightness(1.05); -webkit-backdrop-filter: blur(40px) saturate(1.9) brightness(1.05);
+}
+/* Inside a glass pane, large inner regions carry no fill of their own: a
+   solid block on frosted glass reads as a pasted-on square. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .chat-history-pane { background: rgba(0, 12, 6, .34) !important; box-shadow: none !important; } /* one tint layer: a darker column, not a pasted block */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry { background: rgba(0, 12, 6, .28) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry .term-line:not(summary) { background: transparent !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry summary { background: #04140b !important; box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .6) !important; } /* solid: sticky header must hide output scrolling under it */
+/* All themes. The scroller has 10px top padding; pin the header to the scroller's top
+   edge so no output line shows above it, and round the scroll area. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .terminal-pane .term-entry summary { top: -10px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .terminal-pane .term-scroll { border-radius: 10px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-input { background: rgba(0, 12, 6, .28) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-input * { background: transparent !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(select, select option) { background: #0c2c1d !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] img.pixel-chat { filter: hue-rotate(-20deg) saturate(1.1); }
 /* Strong contrast also thickens type a notch, so the change reads at a glance. */
 html:not(#_):not(#__):not(#___)[data-contrast="strong"] body { -webkit-font-smoothing: auto; }
 html:not(#_):not(#__):not(#___)[data-contrast="strong"] #window :is(p, span, small, li, dd, dt, td, label, .nav-item, .row-label small, .msg-body) { font-weight: 500; }
@@ -1852,7 +1972,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-head
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-head p { margin: 2px 0 0 !important; font-size: 14px !important; line-height: 22px; color: var(--v2-text-2) !important; }
 /* theme cards */
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .set-label { margin: 0 0 10px !important; font-size: 13px !important; font-weight: 600 !important; line-height: 19px; letter-spacing: 0 !important; text-transform: none !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 176px)); gap: 12px; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 176px)); gap: 12px; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-card { display: grid; gap: 10px; padding: 8px 8px 8px !important; border: 0 !important; border-radius: 12px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text-2) !important; text-align: left; cursor: pointer; font: inherit; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-card:hover { background: var(--v2-hover) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-card[aria-checked="true"] { background: var(--v2-raised) !important; box-shadow: var(--v2-shadow-raised) !important; color: var(--v2-text) !important; }
@@ -1875,6 +1995,8 @@ html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-preview
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-preview-glass .tp-sheet { background: #232322; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-preview-pitch-black { background: #000000; color: #7a7a7a; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-preview-pitch-black .tp-sheet { background: #111111; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-preview-kryptonite { background: radial-gradient(120% 90% at 0 0, #0f4a2c, #03130b 70%); color: #9fdcb8; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-preview-kryptonite .tp-sheet { background: rgba(170, 255, 205, .12); box-shadow: inset 0 1px 0 rgba(220, 255, 235, .18); backdrop-filter: blur(6px); }
 /* rows: title + hint left, control right; 36px tall, 24px apart */
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-top: 24px; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .set-row-copy { display: grid; min-width: 0; }
@@ -1915,7 +2037,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-pane
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs .nav-item { flex: none; gap: 6px !important; padding: 0 10px !important; font-size: 13px !important; white-space: nowrap; scroll-snap-align: start; }
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs .nav-item .ic { width: 14px !important; height: 14px !important; }
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-layout > .page { grid-column: 1; grid-row: 2; }
-  html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .set-row { flex-wrap: wrap; }
 }
 
@@ -2034,7 +2156,7 @@ html.il-switching *, html.il-switching *::before, html.il-switching *::after { t
 html:not(#_):not(#__):not(#___) #window .view-stack { container: v2-content-pane / inline-size; }
 @container v2-content-pane (max-width: 980px) {
   html:not(#_):not(#__):not(#___) #window #view-runs .run-board { grid-template-columns: minmax(0, 1fr); }
-  html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-slot { position: static; max-height: none; }
+  html:not(#_):not(#__):not(#___) #window #view-runs .run-list-col .run-detail { position: static; max-height: none; }
   html:not(#_):not(#__):not(#___) #window .tools-bar { flex-wrap: wrap; row-gap: 10px; margin-bottom: 16px; }
   html:not(#_):not(#__):not(#___) #window .tools-bar label.tools-search { order: 5; flex: 1 1 100%; width: auto; }
   html:not(#_):not(#__):not(#___) #window .feedback-layout { grid-template-columns: minmax(0, 1fr); }
@@ -2157,7 +2279,7 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-density
 /* Keep every view usable when the window or app zoom leaves less room than
    the panes need. The workspace scrolls as a unit; a pane never gets clipped
    behind its neighbour or compressed below its content-safe width. */
-html:not(#_):not(#__):not(#___):not(#____) #window .app-body > .main:has(.main-split.has-panes) { overflow: auto !important; overscroll-behavior: contain; }
+html:not(#_):not(#__):not(#___):not(#____) #window .app-body > .main:not(#_x):has(.main-split.has-panes) { overflow: auto !important; overscroll-behavior: contain; }
 html:not(#_):not(#__):not(#___):not(#____) #window .main-split.has-panes:not(.is-stacked) { width: 100%; }
 html:not(#_):not(#__):not(#___):not(#____) #window .main-split.has-panes:not(.is-stacked)[data-pane-count="1"] { min-width: 728px; }
 html:not(#_):not(#__):not(#___):not(#____) #window .main-split.has-panes:not(.is-stacked)[data-pane-count="2"] { min-width: 1096px; }
@@ -2176,7 +2298,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-st
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs #run-examples { display: none !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-header-actions { width: 100%; gap: 6px; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-board { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-detail-slot { position: static; max-height: none; }
+html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-list-col .run-detail { position: static; max-height: none; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-row { grid-template-columns: 24px minmax(0, 1fr) auto; min-height: 50px; gap: 8px; padding: 6px 8px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-row .run-time { display: none; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-row .run-mark { width: 24px; height: 24px; }
@@ -2271,7 +2393,7 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #
 html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window .guide-step { min-height: 50px !important; padding: 8px 14px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window #view-runs .run-stats:not([hidden]) { gap: 8px !important; margin-bottom: 16px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window #view-runs .run-stat { padding: 10px 12px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window #view-runs .run-detail-slot { padding: 14px 16px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window #view-runs .run-list-col .run-detail { padding: 14px 16px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window .run-detail { gap: 10px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window .run-row { min-height: 44px !important; }
 /* Forms */
@@ -2323,7 +2445,7 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #session-focus .a
    Every page-level scroller keeps its scrollbar lane reserved, so opening a
    detail, expanding a group or loading more rows never nudges the page
    sideways when a scrollbar appears or goes. */
-html:not(#_):not(#__):not(#___):not(#____) #window :is(.view-stack > .view, #session-list, .sessions-workspace, .side-scroll, .run-detail-slot, #session-focus .activity, .settings-layout > .page, .dock-pane-body .view) { scrollbar-gutter: stable; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(.view-stack > .view, #session-list, .sessions-workspace, .side-scroll, #session-focus .activity, .settings-layout > .page, .dock-pane-body .view) { scrollbar-gutter: stable; }
 
 /* Split menu: icons sit on the menu, no tiles (icon rule app-wide). */
 html:not(#_):not(#__):not(#___):not(#____) #window .split-menu .split-row-mark { background: transparent !important; box-shadow: none !important; border: 0 !important; width: 20px; color: var(--v2-text-2); }
@@ -2542,6 +2664,10 @@ html:not(#_):not(#__):not(#___) #window .term-entry { overflow: visible; }
 html:not(#_):not(#__):not(#___) #window .term-entry summary { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; min-height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--v2-subtle) 74%, black); }
 html:not(#_):not(#__):not(#___)[data-theme="white"] #window .term-entry summary { background: color-mix(in srgb, var(--v2-subtle) 88%, black); }
 html:not(#_):not(#__):not(#___) #window .term-entry summary::before { order: 4; flex: none; margin-left: auto; width: 18px; text-align: center; }
+/* A drawn chevron instead of the '›' glyph: the glyph's ink sits off its
+   box centre, so it looked low and drifted when rotated. */
+html:not(#_):not(#__):not(#___) #window .term-entry summary::before { content: '' !important; box-sizing: border-box; width: 7px !important; height: 7px; margin-right: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg) !important; }
+html:not(#_):not(#__):not(#___) #window .term-entry[open] summary::before { transform: translateY(-2px) rotate(45deg) !important; }
 html:not(#_):not(#__):not(#___) #window .term-entry-folder { order: 1; }
 html:not(#_):not(#__):not(#___) #window .term-command { order: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
 html:not(#_):not(#__):not(#___) #window .term-state { order: 3; }
@@ -2549,7 +2675,7 @@ html:not(#_):not(#__):not(#___) #window .term-entry[open] .term-entry-body { pad
 
 /* Agent run details fit a narrow split pane without losing the task or
    disguising a failed run as an unstructured paragraph. */
-html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-slot { padding: 18px !important; }
+html:not(#_):not(#__):not(#___) #window #view-runs .run-list-col .run-detail { padding: 18px !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .run-detail { gap: 14px; }
 html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-head { align-items: flex-start; padding-bottom: 14px; border-bottom: 1px solid color-mix(in srgb, var(--v2-text-3) 25%, transparent); }
 html:not(#_):not(#__):not(#___) #window #view-runs .run-detail-head .run-mark { flex: none; width: 28px; height: 28px; }
@@ -2679,7 +2805,7 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
    widths and heights above stay; only when neither orientation has room
    (a tiny window or a big zoom) do the panels share the room equally.
    ===================================================================== */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .app-body > .main:has(.main-split.has-panes) { overflow: hidden !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .app-body > .main:not(#_x):has(.main-split.has-panes) { overflow: hidden !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .main-split.has-panes[data-fit="squeeze"] { min-width: 0 !important; min-height: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .main-split[data-fit="squeeze"] :is(.view-stack, .pane-dock, .dock-pane) { min-width: 0 !important; min-height: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .main-split[data-fit="squeeze"]:not(.is-stacked) > :is(.view-stack, .pane-dock) { flex: 1 1 0 !important; }
@@ -2689,11 +2815,15 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .main-split[data-
 
 /* The docked browser column stops where the page would drop under 360px
    (app.js sets --browser-max); with no room for it, it floats instead. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.browser-open:not(.browser-float):is(:has(#view-chat:not([hidden])), :has(.main-split.has-panes)) > .app-body { grid-template-columns: var(--side-w) minmax(360px, 1fr) clamp(360px, var(--browser-w, 440px), var(--browser-max, 440px)) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window:is(.side-hidden, .side-narrow).browser-open:not(.browser-float):is(:has(#view-chat:not([hidden])), :has(.main-split.has-panes)) > .app-body { grid-template-columns: minmax(360px, 1fr) clamp(360px, var(--browser-w, 440px), var(--browser-max, 440px)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.browser-open:not(.browser-float) > .app-body { grid-template-columns: var(--side-w) minmax(360px, 1fr) clamp(360px, var(--browser-w, 440px), var(--browser-max, 440px)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window:is(.side-hidden, .side-narrow).browser-open:not(.browser-float) > .app-body { grid-template-columns: minmax(360px, 1fr) clamp(360px, var(--browser-w, 440px), var(--browser-max, 440px)) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.browser-open.browser-float > .app-body { grid-template-columns: var(--side-w) minmax(0, 1fr) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window:is(.side-hidden, .side-narrow).browser-open.browser-float > .app-body { grid-template-columns: minmax(0, 1fr) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window.browser-open.browser-float #browser-sidebar { position: fixed !important; top: calc(var(--tb-h, 40px) + 8px) !important; right: 8px !important; bottom: 8px !important; left: auto !important; width: min(max(360px, var(--browser-w, 440px)), calc(100% - 16px)) !important; max-width: calc(100% - 16px) !important; height: auto !important; margin: 0 !important; z-index: 420 !important; box-shadow: var(--v2-shadow-dialog) !important; }
+
+/* The browser always snaps into its own column, on every page and beside any
+   panes; it never floats over the workspace unless the window is too narrow. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window.browser-open:not(.browser-float):not(.browser-zoomed) #browser-sidebar { position: relative !important; top: auto !important; right: auto !important; bottom: auto !important; left: auto !important; width: calc(100% - 8px) !important; height: calc(100% - 8px) !important; margin: 0 8px 8px 0 !important; z-index: 20 !important; box-shadow: var(--v2-shadow-sheet) !important; }
 
 /* Settings is a dialog over everything, the browser and side panes included. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings:not([hidden]) { z-index: 1000 !important; }
@@ -2706,9 +2836,9 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #vie
    between the buttons. */
 html:not(#_):not(#__):not(#___) #window #browser-sidebar { container: browser-panel / inline-size; }
 @container browser-panel (max-width: 460px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #browser-sidebar .browser-toolbar { flex-wrap: wrap !important; row-gap: 6px !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #browser-sidebar .browser-nav-btns { flex: 1 1 auto; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #browser-sidebar .browser-url-form { order: 10; flex: 1 1 100% !important; margin: 0 !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-toolbar { flex-wrap: wrap !important; row-gap: 6px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-nav-btns { flex: 1 1 auto; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-url-form { order: 10; flex: 1 1 100% !important; margin: 0 !important; }
 }
 
 /* Scrollbars everywhere: thin, no arrow buttons, and invisible until the
@@ -2812,13 +2942,13 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero 
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero p { max-width: 52ch !important; margin: 0 !important; font-size: 14px !important; line-height: 1.5 !important; color: var(--v2-text-2) !important; }
 
 /* Theme cards: a fixed preview of each theme, a neutral fill and a check when chosen. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-themes { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 12px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme { position: relative !important; display: grid !important; gap: 10px !important; padding: 8px 8px 12px !important; border: 0 !important; border-radius: 14px !important; background: var(--v2-subtle) !important; color: var(--v2-text-2) !important; box-shadow: none !important; text-align: left !important; transform: none !important; transition: background-color .15s ease !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-themes { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 12px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme { position: relative !important; display: grid !important; min-width: 0 !important; grid-template-columns: minmax(0, 1fr) !important; gap: 10px !important; padding: 8px 8px 12px !important; border: 0 !important; border-radius: 14px !important; background: var(--v2-subtle) !important; color: var(--v2-text-2) !important; box-shadow: none !important; text-align: left !important; transform: none !important; transition: background-color .15s ease !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme:hover { background: var(--v2-hover) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme.active { background: var(--v2-selected) !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme.active::after { content: '✓'; position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--v2-primary); color: var(--v2-on-primary); font: 700 11px/1 var(--font, system-ui); }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-name { padding: 0 4px !important; font-size: 13px !important; font-weight: 600 !important; color: inherit !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview { position: relative !important; display: block !important; aspect-ratio: 16 / 10 !important; border-radius: 9px !important; overflow: hidden !important; border: 0 !important; box-shadow: inset 0 0 0 1px rgba(127,127,127,.18) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview { position: relative !important; display: block !important; width: 100% !important; min-width: 0 !important; height: auto !important; aspect-ratio: 16 / 10 !important; border-radius: 9px !important; overflow: hidden !important; border: 0 !important; box-shadow: inset 0 0 0 1px rgba(127,127,127,.18) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview i { position: absolute !important; inset: 0 auto 0 0 !important; width: 26% !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b { position: absolute !important; left: 34% !important; right: 10% !important; height: 8px !important; border-radius: 4px !important; opacity: 1 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b:first-of-type { top: 22% !important; right: 38% !important; }
@@ -2834,6 +2964,10 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-black { background: #000 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-black i { background: #0c0c0d !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-black b { background: #2a2a2c !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-kryptonite { background: radial-gradient(120% 90% at 0 0, #0f4a2c, #03130b 70%) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-kryptonite i { background: rgba(0, 14, 7, .5) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-kryptonite b { background: rgba(170, 255, 205, .2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-kryptonite b:last-of-type { background: rgba(170, 255, 205, .1) !important; box-shadow: inset 0 1px 0 rgba(220, 255, 235, .18) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-black b:last-of-type { background: #161617 !important; }
 
 /* This computer: four status cards with a coloured dot. */
@@ -2873,3 +3007,270 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .onboard-
 /* Keep long chat history navigable without rendering every row at once. */
 #view-chat .chat-history-pager { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 12px; color: var(--v2-text-3); font-size: 12px; }
 #view-chat .chat-history-pager .btn { min-width: 58px; }
+
+/* Compact browser: navigation, address, tools, full width and close share one
+   row; the tab strip shows only with two or more tabs; status goes to toasts. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-toolbar { flex-wrap: nowrap !important; gap: 2px !important; min-height: 44px !important; padding: 6px 6px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-url-form { flex: 1 1 auto; min-width: 80px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-tabs:not(:has(.browser-tab + .browser-tab)) { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-foot { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-frame-wrap { margin-top: 0 !important; }
+
+/* Docked views: the pane's title row carries the title, the view's controls
+   and close; the view's own big heading is not repeated under it. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .dock-pane .dock-pane-body .page-identity { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .dock-pane .dock-pane-body .run-header:not(:has(> :not(.page-identity))) { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head { container-type: inline-size; gap: 8px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head .dock-pane-title { flex: 0 1 auto; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head .dock-pane-actions { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions] { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; margin: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions] .seg { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions] .seg-btn { height: 26px !important; padding: 0 8px !important; font-size: 12px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) { height: 28px !important; padding: 0 10px !important; font-size: 12px !important; white-space: nowrap; }
+@container (max-width: 420px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) { font-size: 0 !important; padding: 0 7px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) .ic { margin: 0 !important; }
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .dock-pane .dock-pane-body :is(.v2-page-head, .sessions-heading) { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions].btn { flex: none; }
+/* Narrow panes keep the controls on one row: the title gives way first. */
+@container (max-width: 460px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head:has([data-dock-actions] .seg, .seg[data-dock-actions]) .dock-pane-title { display: none !important; }
+}
+/* Browser row: back and forward only while there is somewhere to go, and
+   smaller icons, so the address field keeps most of the row. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-toolbar .icon-btn { width: 26px !important; height: 28px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar :is(#browser-back, #browser-forward):disabled { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-url-form { min-width: 120px; margin: 0 2px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-url-form { order: 0 !important; flex-basis: auto !important; width: auto !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head .dock-pane-actions { justify-content: flex-start !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head .dock-pane-actions > [data-dock-close] { margin-left: auto !important; }
+/* Docked runs controls: the filter fills the row, New run is a tight square
+   matching the filter's height. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions] { flex: 1 1 auto; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions] .seg { flex: 1 1 auto; display: flex !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-actions] .seg .seg-btn { flex: 1 1 0; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head #runs-new { flex: none; width: 30px !important; height: 30px !important; min-width: 0 !important; padding: 0 !important; font-size: 0 !important; display: grid !important; place-items: center; border-radius: 8px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head #runs-new .ic { width: 14px !important; height: 14px !important; margin: 0 !important; }
+
+/* Icon-only controls in a narrow pane are even squares, icon centred, the
+   same height as the close button and filters beside them. */
+@container (max-width: 420px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) { width: 28px !important; height: 28px !important; min-width: 0 !important; padding: 0 !important; display: grid !important; place-items: center !important; gap: 0 !important; border-radius: 7px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) :is(.ic, svg) { width: 14px !important; height: 14px !important; margin: 0 !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) > span { display: none !important; }
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window .dock-pane-head [data-dock-close] { width: 28px !important; height: 28px !important; }
+
+/* Usage notice and toasts: compact, and never wider than the pane or window
+   they sit in; text wraps to a second line instead of being cut off. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .chat-limit-notice { max-width: calc(100% - 16px) !important; white-space: normal !important; border-radius: 10px !important; padding: 4px 6px 4px 10px !important; gap: 6px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .chat-limit-notice div { white-space: normal !important; overflow: visible !important; flex-wrap: wrap; gap: 0 6px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .chat-limit-notice p { white-space: normal !important; display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden !important; line-height: 1.3 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts { max-width: min(360px, calc(100vw - 24px)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast { max-width: 100% !important; padding: 8px 10px !important; gap: 8px !important; font-size: 12.5px !important; line-height: 1.35 !important; white-space: normal !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-frame-wrap { margin: 0 8px 8px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .chat-limit-notice { width: calc(100% - 16px) !important; max-width: none !important; left: 8px !important; right: 8px !important; transform: none !important; justify-content: space-between !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .chat-limit-notice div { flex: 1 1 auto; min-width: 0 !important; }
+/* Full width: the browser covers the whole workspace below the title bar,
+   with the same 8px inset as the panes; the toggle puts it back. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window.browser-open.browser-zoomed #browser-sidebar { position: fixed !important; top: calc(var(--tb-h, 40px) + 4px) !important; left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; height: auto !important; max-width: none !important; margin: 0 !important; z-index: 420 !important; }
+
+/* Pane title row system: every control is 28px tall and vertically centred.
+   Icon-only buttons centre their icon with flex (a hidden label is a zero-size
+   flex item, so it cannot push the icon off centre the way a grid row does). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head { min-height: 44px !important; height: 44px !important; padding: 0 8px 0 12px !important; align-items: center !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .seg { height: 28px !important; min-height: 28px !important; padding: 2px !important; align-items: stretch !important; box-sizing: border-box !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .seg .seg-btn { height: 24px !important; min-height: 24px !important; line-height: 24px !important; padding: 0 8px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head :is(.btn, .icon-btn) { height: 28px !important; min-height: 28px !important; box-sizing: border-box !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head :is(.icon-btn, #runs-new, [data-dock-close]) { width: 28px !important; padding: 0 !important; font-size: 0 !important; line-height: 0 !important; gap: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head :is(.btn, .icon-btn) :is(svg, .ic) { flex: none; width: 14px !important; height: 14px !important; margin: 0 !important; vertical-align: middle !important; }
+@container (max-width: 420px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head :is([data-dock-actions] .btn, .btn[data-dock-actions]) { width: 28px !important; padding: 0 !important; font-size: 0 !important; line-height: 0 !important; gap: 0 !important; display: inline-flex !important; }
+}
+
+/* Menus and select lists: a 2px space between neighbouring rows, so selected,
+   hovered and switched-on rows never touch. */
+html:not(#_):not(#__) :is(.popmenu-item, .cselect-opt, .chat-slash-item, .compose-plus-item) + :is(.popmenu-item, .cselect-opt, .chat-slash-item, .compose-plus-item) { margin-top: 2px; }
+html:not(#_):not(#__) :is(.runs-new-menu, .home-menu, .split-chats) { row-gap: 2px !important; }
+html:not(#_):not(#__) :is(.runs-new-menu, .home-menu, .split-chats, .chat-more-menu, .browser-history-popout) :is(.popmenu-item + .popmenu-item) { margin-top: 0; }
+
+/* Composers (Home, chat, docked chat): a minimal pill. Add, the message,
+   dictate and send share one row inside it; the folder and model sit under it
+   as plain text. The pill grows with the message, its buttons staying on the
+   last line. In a narrow composer the folder shows as its icon. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, form.chat-compose) { container: composer / inline-size; display: grid !important; position: relative !important; isolation: isolate; column-gap: 4px !important; row-gap: 0 !important; background: transparent !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick { padding: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose .compose-card { padding: 0 !important; background: transparent !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose { grid-template-columns: 6px 28px auto auto minmax(0, 1fr) auto 6px !important; grid-template-rows: 6px auto auto 6px auto auto !important; grid-template-areas: ". . . . . . ." ". files files files files files ." ". plus input input input act ." ". . . . . . ." "cwd cwd cwd acct model model model" "hint hint hint hint hint hint hint" !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose :is(.compose-card, .compose-meta) { display: contents !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose .chat-account-control { grid-area: acct !important; align-self: center; margin: 4px 0 0 2px !important; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose .chat-account-control .account-chip { height: 26px !important; padding: 0 6px !important; gap: 5px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; font-size: 12px !important; color: var(--v2-text-2) !important; border-radius: 6px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose .chat-account-control .account-chip:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick { grid-template-columns: 6px 28px minmax(0, 1fr) auto auto 6px !important; grid-template-rows: 6px auto 6px auto auto !important; grid-template-areas: ". . . . . ." ". plus input mic send ." ". . . . . ." "meta meta meta meta meta meta" "meta2 meta2 meta2 meta2 meta2 meta2" !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, form.chat-compose)::before { content: ''; grid-row: 1 / 5; grid-column: 1 / -1; z-index: -1; border-radius: 14px; background: var(--v2-raised); box-shadow: var(--v2-shadow-raised); pointer-events: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick::before { grid-row: 1 / 4; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick-foot, .chat-compose .compose-foot) { display: contents !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card #chat-files, html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card [data-ref="chat-files"] { grid-area: files !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card .chat-input-row { grid-area: input !important; align-self: center; min-width: 0; margin: 0 !important; padding: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.compose-plus-wrap, #home-plus) { grid-area: plus !important; align-self: end; display: flex; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card .chat-submit-actions { grid-area: act !important; align-self: end; display: inline-flex !important; align-items: center !important; gap: 4px !important; margin: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #home-mic { grid-area: mic !important; align-self: end; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #quick-send { grid-area: send !important; align-self: end; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"]) { grid-area: cwd !important; justify-self: start; max-width: 240px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #home-folder { grid-area: meta !important; justify-self: start; max-width: 58% !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card .chat-model-control { grid-area: model !important; justify-self: end; max-width: 100% !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #home-model { grid-area: meta !important; justify-self: end; max-width: 42% !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick .target-control { grid-area: meta2 !important; justify-self: start; max-width: 100% !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .compose-foot-grow { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card :is(#chat-error, [data-ref="chat-error"], .hint, #chat-model-hint, [data-ref="chat-model-hint"]) { grid-area: hint !important; }
+/* The message field: one line to start, growing with the text. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(#quick-input, .chat-input-row textarea) { grid-area: input; align-self: center; width: 100% !important; height: auto !important; min-height: 28px !important; max-height: 40vh !important; field-sizing: content; margin: 0 !important; padding: 4px 2px !important; line-height: 20px !important; font-size: 14px !important; background: transparent !important; border: 0 !important; resize: none !important; overflow-y: auto; }
+/* Round 28px buttons in the pill: add, dictate, send. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.composer-icon, .btn.primary) { flex: none !important; width: 28px !important; height: 28px !important; min-width: 28px !important; min-height: 28px !important; padding: 0 !important; margin: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 0 !important; line-height: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.composer-icon, .btn.primary) .ic { width: 16px !important; height: 16px !important; margin: 0 !important; }
+/* Under the pill: folder and model as plain text. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder, #home-model, .chat-model-control .cselect-btn, .target-control .home-chip) { height: 26px !important; min-height: 26px !important; margin: 4px 0 0 !important; padding: 0 6px !important; gap: 5px !important; display: inline-flex !important; align-items: center !important; min-width: 0 !important; box-sizing: border-box !important; border: 0 !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; font-size: 12px !important; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(#home-folder, #home-model, .chat-model-control .cselect-btn, .target-control .home-chip):hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .chat-model-control { margin: 0 !important; min-width: 0 !important; display: flex !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .chat-model-control .cselect-btn { max-width: 100% !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder, #home-model, .chat-model-control .cselect-btn, .target-control .home-chip) :is(svg, .ic) { flex: none; width: 13px !important; height: 13px !important; margin: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder, #home-model, .chat-model-control .cselect-btn, .target-control .home-chip) > span, html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .chat-model-control .cselect-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"]) .btn-link { display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: transparent !important; color: inherit !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .target-control { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .target-control .home-chip-clear { width: 22px !important; height: 22px !important; margin-top: 4px !important; padding: 0 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; }
+@container composer (max-width: 420px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder) > span { display: none !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder) { max-width: none !important; padding: 0 6px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #home-model { max-width: calc(100% - 40px) !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose .chat-account-control #chat-account-name { display: none; }
+}
+
+/* Pane title row: the title shortens with an ellipsis and the actions shrink
+   before the close button is ever pushed out of the pane. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .dock-pane-title { flex: 0 1 auto !important; min-width: 0 !important; overflow: hidden !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .dock-pane-title > :is(strong, small) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .dock-pane-actions { min-width: 0 !important; flex: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .dock-pane-actions:has([data-dock-actions]) { flex: 1 1 auto !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .dock-pane-actions > :is(.icon-btn, .btn, button) { flex: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head [data-dock-actions] { min-width: 0 !important; overflow: clip; overflow-clip-margin: 2px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head [data-dock-actions] .seg { overflow-x: auto !important; scrollbar-width: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head [data-dock-actions] .seg .seg-btn { flex: 1 0 auto !important; min-width: max-content !important; white-space: nowrap !important; }
+
+/* Browser address field matches the 28px buttons beside it. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #browser-sidebar .browser-url-form, html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #browser-sidebar .browser-url-form input { height: 28px !important; min-height: 28px !important; box-sizing: border-box !important; }
+
+/* Pages scale down with their panel: in a narrow panel or page the insets,
+   headings, buttons and filters all step down, so nothing looks oversized
+   beside the content. */
+@container v2-content-pane (max-width: 560px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 16px 14px 24px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head { margin-bottom: 14px !important; gap: 10px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head h1 { font-size: 20px !important; line-height: 26px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head p { font-size: 12.5px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .btn:not(.icon-btn) { height: 30px !important; min-height: 30px !important; padding: 0 12px !important; font-size: 12.5px !important; gap: 6px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .btn:not(.icon-btn) .ic { width: 14px !important; height: 14px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg { padding: 2px !important; min-height: 0 !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg .seg-btn { height: 26px !important; min-height: 26px !important; padding: 0 9px !important; font-size: 12.5px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner :is(input[type=text], input[type=search], input:not([type]), select, .cselect-btn) { min-height: 32px !important; height: 32px !important; font-size: 13px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .card { padding: 12px !important; }
+}
+@container v2-content-pane (max-width: 400px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 12px 10px 20px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head h1 { font-size: 18px !important; line-height: 24px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .btn:not(.icon-btn) { height: 28px !important; min-height: 28px !important; padding: 0 10px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg .seg-btn { padding: 0 8px !important; font-size: 12px !important; }
+}
+
+/* Tool rows: the name keeps its room; the kind drops under it when the row
+   is narrow instead of squeezing the name to a letter. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-tools .tool-name { display: flex !important; flex-wrap: wrap !important; align-items: baseline; column-gap: 6px !important; row-gap: 0 !important; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-tools .tool-name > strong { flex: 0 1 auto !important; min-width: 0 !important; max-width: 100% !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-tools .tool-name > small { flex: 0 1 auto !important; min-width: 0 !important; max-width: 100% !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Long words and paths in Guide text break instead of running out. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-guide :is(p, dd, li, code) { overflow-wrap: anywhere; }
+@container v2-content-pane (max-width: 560px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-guide .doc-keys dd { margin-left: 16px !important; }
+}
+
+/* Menus scroll without a scrollbar column, so their rows keep the same inset
+   on both sides (a long split menu still scrolls with the wheel or touch). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) :is(.popmenu, .cselect-menu, .chat-slash-menu) { scrollbar-width: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) :is(.popmenu, .cselect-menu, .chat-slash-menu)::-webkit-scrollbar { display: none; }
+
+/* Chat icon: the pixel logo. White (dark on the white theme) and still at
+   rest; in its own colours and moving while a chat works. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) img.pixel-chat { width: 16px !important; height: 16px !important; flex: none; object-fit: contain; image-rendering: pixelated; filter: grayscale(1) brightness(1.75) contrast(1.15); opacity: .92; transition: filter .2s ease, opacity .2s ease; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________)[data-theme="white"] img.pixel-chat { filter: grayscale(1) brightness(.32) contrast(1.2); }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) img.pixel-chat:not([data-pixel-still]) { filter: none !important; opacity: 1; }
+/* A live run row shows the working glyph instead of its dot. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .run-state.is-working::before { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .run-state.is-working { display: inline-flex !important; align-items: center; gap: 6px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-title strong > .work-mark, html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window [data-dock-title] > .work-mark { margin-right: 6px; vertical-align: middle; }
+
+/* Profile header: name and role edit in place as plain text, not filled
+   boxes. They size to their text so the pencil and "· Local profile" sit
+   right beside them. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window .profile-header :is(.profile-name-row, .profile-sub-row) { display: flex; align-items: center; gap: 6px; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window .profile-header :is(.name-input, .role-input) {
+  field-sizing: content; min-width: 2ch; max-width: 100%; height: auto; margin: 0 0 0 -4px; padding: 1px 4px; border: 0 !important; border-radius: 6px !important;
+  background: transparent !important; box-shadow: none !important; outline: 0 !important; color: var(--v2-text) !important; font-family: inherit;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window .profile-header .name-input { font-size: 18px !important; font-weight: 600 !important; line-height: 26px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window .profile-header .role-input { font-size: 13px !important; font-weight: 400 !important; line-height: 20px; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window .profile-header :is(.name-input, .role-input):is(:hover, :focus) { background: var(--v2-hover) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window .profile-header .profile-meta-line { font-size: 13px !important; line-height: 20px; color: var(--v2-text-2) !important; }
+/* All themes: an open block's header is square and the block clips it to
+   its rounded corners, so neither output nor the block tint shows beside it. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .terminal-pane .term-entry[open] summary { border-radius: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .terminal-pane .term-entry { overflow: clip !important; border-radius: 10px !important; } /* the block rounds its own header; a stuck header matches the block's cut edge */
+
+/* Ink + strong contrast: section headers sit on a grey bar so they stand
+   apart from near-black panels. White text on #1c1c1c is ~17:1. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="pitch-black"][data-contrast="strong"] :is(#window, dialog) :is(details.fix, details.doc-topic, details.claude-alt, details.launch-guide, details.model-catalog, details.run-history, details.schedule-history, details.chat-thinking) > summary,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="pitch-black"][data-contrast="strong"] #window:not(#_x) .terminal-pane .term-entry summary {
+  background: #1c1c1c !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="pitch-black"][data-contrast="strong"] :is(#window, dialog) :is(details.fix, details.doc-topic, details.claude-alt, details.launch-guide, details.model-catalog, details.run-history, details.schedule-history, details.chat-thinking) > summary:hover,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="pitch-black"][data-contrast="strong"] #window:not(#_x) .terminal-pane .term-entry summary:hover {
+  background: #262626 !important;
+}
+
+/* Chat list open/collapse: pixel arrows, crisp and centred, in the theme's
+   secondary text colour (primary on hover). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-history-collapse, #chat-history-expand) { display: inline-grid; place-items: center; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-history-collapse, #chat-history-expand)[hidden] { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-history-collapse, #chat-history-expand):hover { color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .px-arrow { width: 11px !important; height: 11px !important; fill: currentColor !important; stroke: none !important; shape-rendering: crispEdges; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .px-arrow * { fill: currentColor !important; stroke: none !important; }
+
+/* Kryptonite: collapsible headers (History, Run history, Thought process…)
+   sit on a dark bar so they stand apart from the frosted panel. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(#window, dialog) :is(details.fix, details.doc-topic, details.claude-alt, details.launch-guide, details.model-catalog, details.run-history, details.schedule-history, details.chat-thinking) > summary { background: rgba(0, 12, 6, .42) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(#window, dialog) :is(details.fix, details.doc-topic, details.claude-alt, details.launch-guide, details.model-catalog, details.run-history, details.schedule-history, details.chat-thinking) > summary:hover { background: rgba(0, 12, 6, .58) !important; }
+
+/* Kryptonite + strong contrast: the same glass, a notch darker throughout —
+   dimmer glow behind, deeper frost on the panels. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"],
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] body,
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window {
+  background: radial-gradient(520px 420px at 72% 18%, #0a2e1b 0%, transparent 70%), radial-gradient(640px 520px at 96% 92%, #082816 0%, transparent 70%), #010804 !important; background-attachment: fixed !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) :is(.app-body > .main:not(:has(.main-split.has-panes)), #view-settings .settings-layout, .main-split.has-panes .view-stack, .main-split.has-panes .dock-pane),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] body:not(#_x) dialog {
+  background-color: rgba(4, 20, 12, .72) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) .chat-history-pane { background: rgba(0, 8, 4, .45) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) #browser-sidebar:not([hidden]),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) #browser-sidebar :is(.browser-stage, .browser-viewport, .browser-empty, .browser-body, .browser-frame-wrap) { background: #020e07 !important; }
+/* Kryptonite strong: tables darken instead of lighten — a dark header band
+   and dark zebra rows, so strong reads deeper than default. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) table th { background: rgba(0, 6, 3, .55) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) table td { background: rgba(0, 6, 3, .25) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) table tr:nth-child(even) td { background: rgba(0, 6, 3, .4) !important; }
+
+/* Chat tables (all themes): compact — 2px under the message text, tighter
+   cells and line height. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .chat-bubble .message-table-scroll table :is(th, td) { font-size: calc(1em - 2px) !important; padding: 4px 10px !important; line-height: 1.4 !important; }

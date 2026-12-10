@@ -474,6 +474,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     // The companion came online: load the chat if it could not load before.
     reconnect() { if (!side.chat) side.open().catch(showError); },
     activity(active) { side.activity(active); },
+    updated() { side.updated().catch(showError); },
     get title() { return titleEl.textContent; },
     dispose() {
       listeners.abort();

@@ -99,8 +99,13 @@ test('stacked keeps its grid while every cell has room', () => {
   assert.deepEqual(fitLayout({ orientation: 'stacked', count: 4, width: 800, height: 700 }), { mode: 'stacked' });
 });
 
-test('with room for neither, the chosen layout shares the room and nothing scrolls', () => {
-  assert.deepEqual(fitLayout({ orientation: 'side', count: 4, width: 700, height: 500 }), { mode: 'side', squeeze: true });
+test('with room for neither, panels share the room in the grid, so none becomes a sliver', () => {
+  assert.deepEqual(fitLayout({ orientation: 'side', count: 4, width: 700, height: 500 }), { mode: 'stacked', squeeze: true });
+  assert.deepEqual(fitLayout({ orientation: 'side', count: 2, width: 716, height: 850 }), { mode: 'stacked', squeeze: true });
+});
+
+test('wide enough side by side but too short: side by side shares the height', () => {
+  assert.deepEqual(fitLayout({ orientation: 'side', count: 2, width: 1200, height: 150 }), { mode: 'side', squeeze: true });
 });
 
 test('a new pane opens only if every panel keeps its minimum size', () => {

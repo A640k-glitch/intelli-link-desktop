@@ -222,3 +222,18 @@ test('a command interrupted by a restart keeps its output and shows stopped', as
     assert.equal(read.entries[0].output, 'partial result\n');
   });
 });
+
+test('every change to a terminal is announced with its id, so readers need not poll', async () => {
+  await withFolder(async root => {
+    const { spawn, spawned } = fakeSpawner();
+    const changed = [];
+    const terminals = createTerminals({ spawn, platform: 'linux', home: root, onChange: id => changed.push(id) });
+    const term = await terminals.open({ cwd: root });
+    await terminals.run(term.id, 'npm test');
+    const before = changed.length;
+    assert.ok(before > 0);
+    spawned[0].child.stdout.emit('data', Buffer.from('ok\n'));
+    assert.ok(changed.length > before);
+    assert.ok(changed.every(id => id === term.id));
+  });
+});

@@ -101,6 +101,8 @@
         <rect x="3" y="4" width="18" height="16" rx="3" />
         <path d="M12 4v16" />
       </symbol>
+      <symbol id="i-px-left" viewBox="0 0 11 11"><g fill="currentColor" stroke="none" shape-rendering="crispEdges"><rect x="5" y="1" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="5" y="9" width="1" height="1"/><rect x="1" y="5" width="9" height="1"/></g></symbol>
+      <symbol id="i-px-right" viewBox="0 0 11 11"><g fill="currentColor" stroke="none" shape-rendering="crispEdges"><rect x="5" y="1" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="8" y="6" width="1" height="1"/><rect x="7" y="7" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="5" y="9" width="1" height="1"/><rect x="1" y="5" width="9" height="1"/></g></symbol>
       <symbol id="i-panel" viewBox="0 0 24 24">
         <rect x="3" y="4" width="18" height="16" rx="3.5" />
         <path d="M9.5 4v16" />
@@ -329,15 +331,13 @@
               data-view="home"><svg class="ic">
                 <use href="#i-home" />
               </svg><span>Home</span></a>
-            <a href="#chat" aria-label="Chat" class="nav-item" data-view="chat"><svg class="ic">
-                <use href="#i-chat" />
-              </svg><span>Chat</span><b class="nav-work" id="nav-chat-work" hidden></b></a>
+            <a href="#chat" aria-label="Chat" class="nav-item" data-view="chat"><img class="ic pixel-chat" src="mascot-pixel.png" alt="" aria-hidden="true" data-pixel-still><span>Chat</span><b class="nav-work" id="nav-chat-work" hidden></b></a>
             <a href="#runs" class="nav-item" data-view="runs" aria-label="Agent runs"><svg class="ic">
                 <use href="#i-activity" />
-              </svg><span>Agent runs</span></a>
+              </svg><span>Agent runs</span><b class="nav-work" id="nav-runs-work" hidden></b></a>
             <a href="#sessions" aria-label="Sessions" class="nav-item" data-view="sessions"><svg class="ic">
                 <use href="#i-sessions" />
-              </svg><span>Sessions</span><b class="nav-badge"
+              </svg><span>Sessions</span><b class="nav-work" id="nav-sessions-work" hidden></b><b class="nav-badge"
                 id="nav-sessions">0</b></a>
           </nav>
           <div class="side-caption">Harness</div>
@@ -500,7 +500,7 @@
                     <h1>Agent connections</h1>
                     <p>Connect the coding agents Intelli-Link can run for you.</p>
                   </div>
-                  <button type="button" class="btn" id="agents-check" data-provider-action="providers-refresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg>Check again</button>
+                  <button type="button" class="btn" id="agents-check" title="Check again" data-provider-action="providers-refresh" data-dock-actions><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg>Check again</button>
                 </header>
                 <div class="home-login-code" id="home-login-code-row" hidden role="status"><span>Enter this code on
                     the ChatGPT sign-in page: <code id="home-login-code"></code></span><button class="btn tiny"
@@ -527,14 +527,14 @@
                       <p>Everything your agents are doing, across every folder.</p>
                     </div>
                   </div>
-                  <div class="run-header-actions">
+                  <div class="run-header-actions" data-dock-actions>
                     <div class="seg" id="runs-filter" role="group" aria-label="Show runs">
                       <button type="button" class="seg-btn active" data-runs-filter="all" aria-pressed="true">All</button>
                       <button type="button" class="seg-btn" data-runs-filter="running" aria-pressed="false">Running</button>
                       <button type="button" class="seg-btn" data-runs-filter="done" aria-pressed="false">Done</button>
                       <button type="button" class="seg-btn" data-runs-filter="failed" aria-pressed="false">Failed</button>
                     </div>
-                    <button type="button" class="btn primary" id="runs-new" aria-haspopup="menu" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>New run</button>
+                    <button type="button" class="btn primary" id="runs-new" aria-haspopup="menu" aria-expanded="false" title="New run"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>New run</button>
                     <div class="popmenu runs-new-menu" id="runs-new-menu" role="menu" hidden>
                       <button type="button" class="popmenu-item" role="menuitem" data-runs-new="task"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg><span>Hand off one task</span></button>
                       <button type="button" class="popmenu-item" role="menuitem" data-runs-new="team"><svg class="ic" aria-hidden="true"><use href="#i-team" /></svg><span>Start a team</span></button>
@@ -567,7 +567,6 @@
                       <details class="run-history" id="run-history" hidden title="Finished runs past the latest five"><summary>History <small id="run-history-count"></small></summary><div id="run-history-list"></div></details>
                       <button type="button" class="btn tiny quiet" id="runs-clear" title="Their branches and folders stay on disk">Clear finished</button>
                     </div>
-                    <aside class="run-detail-slot" aria-label="Run details"><p class="run-detail-empty" id="run-detail-empty">Select a run to see its details.</p></aside>
                   </div>
                 </section>
                 <section class="scheduled-runs" aria-labelledby="scheduled-title">
@@ -607,7 +606,7 @@
                 <h1>Sessions</h1>
                 <p id="sessions-sub">Sessions from Claude Code, Codex and OpenCode on this machine.</p>
               </div>
-              <div class="head-actions">
+              <div class="head-actions" data-dock-actions>
                 <button class="btn" id="sessions-refresh" title="Import sessions from Claude Code, Codex and OpenCode on this machine"><svg
                     class="ic" aria-hidden="true">
                     <use href="#i-refresh" />
@@ -662,7 +661,7 @@
                     <h1>Tools &amp; Skills</h1>
                     <p>What your agents can use. Edits save straight to your library folders.</p>
                   </div>
-                  <button class="btn primary" id="tools-new" type="button"><svg class="ic">
+                  <button class="btn primary" id="tools-new" title="New capability" type="button" data-dock-actions><svg class="ic">
                       <use href="#i-plus" />
                     </svg>New capability</button>
                 </header>
@@ -745,17 +744,16 @@
             </div>
             <div class="chat-split-body" id="chat-split">
               <button type="button" class="session-list-tab-btn" id="chat-history-expand" aria-label="Open chat list"
-                aria-controls="chat-history-pane" data-tooltip="Show chat history" hidden>
-                <svg class="ic sess-ic" aria-hidden="true"><use href="#i-panel" /></svg>
+                aria-controls="chat-history-pane" hidden>
+                <svg class="ic px-arrow" aria-hidden="true"><use href="#i-px-right" /></svg>
               </button>
               <div class="chat-history-pane" id="chat-history-pane">
                 <div class="pane-tools">
                   <label class="search"><svg class="ic">
                       <use href="#i-search" />
                     </svg><input id="chat-history-search" placeholder="Search chats…" spellcheck="false" /></label>
-                  <button type="button" class="icon-btn pane-toggle-btn" id="chat-history-collapse" aria-label="Collapse chat history"
-                    data-tooltip="Collapse history"><svg class="ic">
-                      <use href="#i-panel" />
+                  <button type="button" class="icon-btn pane-toggle-btn" id="chat-history-collapse" aria-label="Collapse chat history"><svg class="ic px-arrow" aria-hidden="true">
+                      <use href="#i-px-left" />
                     </svg></button>
                 </div>
                 <div class="chat-history-actions">
@@ -823,7 +821,7 @@
                       </div>
                       <p class="hint" id="chat-error" role="status"></p>
                       <div id="chat-limit-notice" class="chat-limit-notice" hidden>
-                        <div><strong>Usage limit reported</strong>
+                        <div><strong>Out of usage</strong>
                           <p id="chat-limit-message" role="status"></p>
                         </div>
                         <button type="button" class="icon-btn" id="chat-limit-dismiss"
@@ -870,11 +868,11 @@
                     <h1>Voice</h1>
                     <p>Say “Intelli-Link”, then speak your request. It goes to the current chat and the reply is read aloud.</p>
                   </div>
-                  <div class="voice-head-actions">
-                    <button class="btn" type="button" id="voice-test"><svg class="ic">
+                  <div class="voice-head-actions" data-dock-actions>
+                    <button class="btn" type="button" id="voice-test" title="Play sample"><svg class="ic">
                         <use href="#i-play" />
                       </svg>Play sample</button>
-                    <button class="btn" type="button" id="voice-settings"><svg class="ic">
+                    <button class="btn" type="button" id="voice-settings" title="Voice settings"><svg class="ic">
                         <use href="#i-settings" />
                       </svg>Voice settings</button>
                   </div>
@@ -901,7 +899,7 @@
                     <button class="switch" type="button" id="voice-toggle" aria-label="Read replies aloud" role="switch" aria-checked="false"><i></i></button>
                   </div>
                   <div class="voice-card">
-                    <span class="voice-card-ic"><svg class="ic" aria-hidden="true"><use href="#i-chat" /></svg></span>
+                    <span class="voice-card-ic"><img class="ic pixel-chat" src="mascot-pixel.png" alt="" aria-hidden="true" data-pixel-still></span>
                     <div class="voice-card-copy"><small>Sends to</small><strong id="voice-target">Current chat</strong></div>
                   </div>
                 </div>
@@ -919,7 +917,7 @@
                     <h1>Feedback</h1>
                     <p id="feedback-sub">Tell us what is working and what is not. We read every note.</p>
                   </div>
-                  <div class="seg" id="feedback-mode" role="group" aria-label="Send feedback to">
+                  <div class="seg" id="feedback-mode" role="group" aria-label="Send feedback to" data-dock-actions>
                     <button type="button" class="seg-btn active" data-feedback-mode="team" aria-pressed="true">Intelli-Link team</button>
                     <button type="button" class="seg-btn" data-feedback-mode="session" aria-pressed="false">A session</button>
                   </div>
@@ -1023,6 +1021,7 @@
                         <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="white"><span class="theme-preview theme-preview-white" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Chalk</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
                         <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="glass"><span class="theme-preview theme-preview-glass" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Graphite</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
                         <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="pitch-black"><span class="theme-preview theme-preview-pitch-black" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Ink</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
+                        <button type="button" class="theme-card" role="radio" aria-checked="false" data-theme-val="kryptonite"><span class="theme-preview theme-preview-kryptonite" aria-hidden="true"><i class="tp-side"></i><i class="tp-sheet"><b></b><b></b></i></span><span class="theme-card-label"><span>Kryptonite</span><span class="theme-card-check" aria-hidden="true"><svg class="ic"><use href="#i-check" /></svg></span></span></button>
                       </div>
                     </section>
                     <div class="set-row">
@@ -1800,10 +1799,6 @@
         <div class="browser-resize-handle" id="browser-resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize browser sidebar"></div>
         <div class="browser-tabs" id="browser-tabs" role="tablist" aria-label="Browser tabs">
           <div class="browser-tabs-list" id="browser-tabs-list"></div>
-          <button type="button" class="icon-btn browser-zoom-btn" id="browser-zoom-btn" aria-label="Toggle full width" aria-pressed="false" title="Toggle full width">
-            <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <button type="button" class="icon-btn" id="browser-close" aria-label="Close browser" title="Close"><svg class="ic"><use href="#i-close" /></svg></button>
         </div>
         <div class="browser-toolbar">
           <div class="browser-nav-btns">
@@ -1825,6 +1820,10 @@
           </div>
           <button type="button" class="icon-btn" id="browser-external-btn" aria-label="Open in external browser" title="Open in external browser"><svg class="ic"><use href="#i-external" /></svg></button>
           <button type="button" class="icon-btn browser-tab-new" id="browser-tab-new" aria-label="New browser tab" title="New tab"><svg class="ic"><use href="#i-plus" /></svg></button>
+          <button type="button" class="icon-btn browser-zoom-btn" id="browser-zoom-btn" aria-label="Toggle full width" aria-pressed="false" title="Toggle full width">
+            <svg class="ic" aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="browser-close" aria-label="Close browser" title="Close"><svg class="ic"><use href="#i-close" /></svg></button>
         </div>
         <div class="browser-frame-wrap">
           <div class="browser-empty" id="browser-empty">
@@ -1884,6 +1883,10 @@
             <button type="button" class="ob-theme" data-theme-choice="pitch-black">
               <span class="ob-theme-preview ob-theme-black"><i></i><b></b><b></b></span>
               <span class="ob-theme-name">Ink</span>
+            </button>
+            <button type="button" class="ob-theme" data-theme-choice="kryptonite">
+              <span class="ob-theme-preview ob-theme-kryptonite"><i></i><b></b><b></b></span>
+              <span class="ob-theme-name">Kryptonite</span>
             </button>
           </div>
         </section>

@@ -36,7 +36,7 @@ test('a side chat that could not load names its provider when it is opened again
   assert.deepEqual(calls.at(-1), ['POST', '/chat/open', { threadId: 't-side', provider: 'claude', tail: 80 }]);
 });
 
-test('a message sent from the side pane goes to that chat, and its reply is followed until the turn ends', async () => {
+test('a message sent from the side pane updates when its companion event arrives', async () => {
   const { api, calls } = companion([
     { threadId: 't-side', state: 'idle', messages: [] },
     { accepted: true },
@@ -47,6 +47,8 @@ test('a message sent from the side pane goes to that chat, and its reply is foll
   const side = createSideChat({ api, threadId: 't-side', provider: 'codex', onChange: chat => seen.push(chat), wait: noWait });
   await side.open();
   await side.send('Run the tests');
+  assert.equal(seen.at(-1).state, 'working');
+  await side.updated();
   assert.deepEqual(calls.slice(1), [
     ['POST', '/chat', { threadId: 't-side', message: 'Run the tests' }],
     ['GET', '/chat?threadId=t-side&tail=80', undefined],

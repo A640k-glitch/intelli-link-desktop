@@ -136,7 +136,7 @@ async function runsCheck() {
   assert.equal(await first.locator('.run-state').getAttribute('data-group'), 'failed');
   assert.match(await first.locator('.run-summary-copy small').textContent(), / · shop$/, 'a run row shows its agent and repo');
   await first.click();
-  assert.match(await page.locator('#runs-section .run-detail-slot .run-meta').textContent(), /gpt-5-codex/, 'the selected run shows its model');
+  assert.match(await page.locator('#runs-section .run-list-col .run-detail .run-meta').textContent(), /gpt-5-codex/, 'the selected run shows its model');
   await shot(page, 'runs-1280');
   await context.close();
 }

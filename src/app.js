@@ -1,4 +1,5 @@
 import { wireRuns } from './agent-runs.js';
+import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
 import { syncChatUserMessageDisclosure } from './chat-message-disclosure.js';
 import { effortChoices, modelMenuMarkup } from './model-menu.js';
@@ -18,8 +19,10 @@ import { guideSteps } from './guide-steps.js';
 import { agentCard, cleanVersion } from './agent-cards.js';
 import { recordFeedback, feedbackItems } from './feedback-history.js';
 import { mattSkill, normalizeCapabilities } from './capabilities.js';
-import { chatStartAgents } from './chat-start.js';
+import { chatStartAgents, chatFolder, needsFreshChat, keepsSelection } from './chat-start.js';
 import { settingsSection, SETTINGS_SECTIONS, systemTheme, textSizeChoice } from './settings-sections.js';
+import { streamCompanionEvents } from './companion-events.js';
+import { codexLoginRecheckDelay } from './codex-login.js';
 let refreshRuns;
 // Side panes (pane-dock.js) and the main view's chat opener they hand back to.
 let paneDock = null;
@@ -611,6 +614,8 @@ const state = {
   sessionFocusExplicit: false,
   sessionStates: {},
   workingThreadIds: new Set(),
+  activeThreadIds: new Set(),
+  liveRuns: 0,
   capabilities: [],
   activity: null,
   activityKey: '',
@@ -665,7 +670,10 @@ const esc = (value = '') => String(value).replace(/[&<>"']/g, ch => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
 ));
 
-const icon = (name, cls = 'ic') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
+// The chat icon is the pixel logo: a still white mark at rest, the green
+// animated one while a chat works (updateSidebarWork drops data-pixel-still).
+const chatGlyph = (cls = 'ic') => `<img class="${cls} pixel-chat" src="mascot-pixel.png" alt="" aria-hidden="true" data-pixel-still>`;
+const icon = (name, cls = 'ic') => name === 'chat' ? chatGlyph(cls) : `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
 
 // Working indicator: a 2x2 pixel glyph whose cells light in turn, like the
 // pixel logo thinking. Not a spinner.
@@ -1023,6 +1031,10 @@ function setConnection(kind) {
   if (online && !wasConnected && !$('#pane-instructions').hidden) loadAgentInstructions();
   if (online && !wasConnected) paneDock?.reconnect();
   if ((state.currentView === 'runs' || state.dockedViews?.has('runs')) && (wasConnected !== online || previousStatus !== kind)) refreshRuns?.();
+  if (!isTauri) {
+    if (online) connectBrowserEvents();
+    else stopBrowserEvents();
+  }
 }
 function renderConnectionLabels() {
   const online = state.connected;
@@ -1183,7 +1195,7 @@ function threadById(id) {
 }
 
 function reconcileSelection() {
-  if (state.selected && state.threads.some(t => t.id === state.selected)) return;
+  if (keepsSelection({ selected: state.selected, threads: state.threads, chat: state.chat })) return;
   // A new chat has no thread yet. Keep the session selection empty so the
   // inventory poll does not pull the previous conversation back into Chat.
   if (state.chatDraft && state.currentView === 'chat' && !state.chat?.threadId) {
@@ -1221,12 +1233,38 @@ function chatIsWorking() {
   return state.connected && (state.chatBusy || ['working', 'responding', 'running'].includes(String(state.chat?.state || '').toLowerCase()));
 }
 
+// Chat icons animate while a chat works: the sidebar's Chat item while any
+// chat does, a docked chat's entry while its own chat does; others stay still.
+function syncChatGlyphs() {
+  for (const glyph of document.querySelectorAll('img.pixel-chat')) {
+    const nav = glyph.closest('a[data-view="chat"]');
+    const scope = glyph.closest('[data-split-focus^="chat:"]');
+    const on = nav ? nav.classList.contains('is-working') : scope ? state.activeThreadIds.has(scope.dataset.splitFocus.slice(5)) : false;
+    glyph.toggleAttribute('data-pixel-still', !on);
+  }
+}
+
 function updateSidebarWork() {
   const working = state.connected && (chatIsWorking() || state.workingThreadIds.size > 0 || state.threads.some(isActive));
   const badge = $('#nav-chat-work');
   writeActivityLabel(badge, working, working ? 'Working' : '');
   badge.hidden = !working;
   badge.closest('a').setAttribute('aria-label', working ? 'Chat, Working' : 'Chat');
+  badge.closest('a').classList.toggle('is-working', working);
+  const activeThreadIds = state.connected ? new Set([...state.workingThreadIds, ...state.threads.filter(isActive).map(thread => thread.id)]) : new Set();
+  if (state.connected && chatIsWorking() && state.chat?.threadId) activeThreadIds.add(state.chat.threadId);
+  state.activeThreadIds = activeThreadIds;
+  syncChatGlyphs();
+  const liveRuns = state.connected ? state.liveRuns || 0 : 0;
+  for (const [id, on, label] of [['#nav-runs-work', liveRuns > 0, 'Agent runs'], ['#nav-sessions-work', activeThreadIds.size > 0, 'Sessions']]) {
+    const mark = $(id);
+    if (!mark) continue;
+    writeActivityLabel(mark, on, on ? 'Working' : '');
+    mark.hidden = !on;
+    mark.closest('a')?.classList.toggle('is-working', on);
+    mark.closest('a')?.setAttribute('aria-label', on ? `${label}, Working` : label);
+  }
+  for (const { kind } of paneDock?.openPanes() || []) paneDock.setWorking?.(kind, paneIsWorking(kind, { liveRuns, activeThreadIds }));
   // With the sidebar hidden, its toggle carries the glyph and says how many
   // agents are working, so the state is never out of sight.
   const count = state.connected ? new Set([...state.workingThreadIds, ...state.threads.filter(isActive).map(thread => thread.id)]).size || (chatIsWorking() ? 1 : 0) : 0;
@@ -1881,9 +1919,9 @@ function wireUsage() {
 // closes on Escape or a click elsewhere. Used by the status bar meter and by
 // each docked chat's meter; signal removes the page-wide listeners.
 function wireUsagePopover(widget, button, pop, { signal } = {}) {
-  // The usage details show in full by default; folding them away is
-  // remembered. The usage popover stops clicks from reaching the document,
-  // so the toggle listens on the button itself.
+  // The usage details start folded on every visit, even after the user
+  // opened them last time. The usage popover stops clicks from reaching the
+  // document, so the toggle listens on the button itself.
   const detailsToggle = pop.querySelector('#usage-more-toggle, [data-ref="usage-more-toggle"]');
   const showDetails = open => {
     if (!detailsToggle) return;
@@ -1891,10 +1929,9 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
     detailsToggle.textContent = open ? 'Hide details' : 'Details';
     pop.classList.toggle('show-details', open);
   };
-  showDetails(store.get('il-usage-details', 'open') !== 'closed');
+  showDetails(false);
   detailsToggle?.addEventListener('click', event => {
     const open = event.currentTarget.getAttribute('aria-expanded') !== 'true';
-    store.set('il-usage-details', open ? 'open' : 'closed');
     showDetails(open);
   });
 
@@ -1935,6 +1972,7 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
   }, { signal });
   const showHoverPopup = (anchor, fromKeyboard = false) => {
     window.clearTimeout(hoverTimer);
+    if (!widget.matches('.hovered, .pinned')) showDetails(false);
     keyboardOpen = fromKeyboard;
     trigger = anchor;
     positionPopup();
@@ -1951,6 +1989,7 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
     }, 160);
   };
   const setPinned = pinned => {
+    if (pinned && !widget.matches('.hovered, .pinned')) showDetails(false);
     widget.classList.toggle('pinned', pinned);
     button.setAttribute('aria-expanded', String(pinned));
   };
@@ -2428,7 +2467,7 @@ function renderSidebarSessions() {
     const name = group.cwd ? String(group.cwd).split(/[\\/]/).filter(Boolean).at(-1) : 'No folder';
     const collapsed = collapsedProjects.has(key);
     return `<div class="recent-project${collapsed ? ' is-collapsed' : ''}">
-      <button type="button" class="recent-project-head" data-recent-project="${esc(key)}" aria-expanded="${!collapsed}" title="${esc(group.cwd || 'Chats without a folder')}"><svg class="ic recent-project-ic" aria-hidden="true"><use href="#i-${group.cwd ? 'folder' : 'chat'}"/></svg><span>${esc(name)}</span><svg class="recent-project-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="recent-project-head" data-recent-project="${esc(key)}" aria-expanded="${!collapsed}" title="${esc(group.cwd || 'Chats without a folder')}">${group.cwd ? '<svg class="ic recent-project-ic" aria-hidden="true"><use href="#i-folder"/></svg>' : chatGlyph('ic recent-project-ic')}<span>${esc(name)}</span><svg class="recent-project-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="recent-project-chats"${collapsed ? ' hidden' : ''}>${group.threads.map(renderRecentChat).join('')}${group.total > group.threads.length && group.cwd ? `<button type="button" class="recent-project-more" data-recent-project-all="${esc(group.cwd)}">See all ${group.total} chats</button>` : ''}</div></div>`;
   }).join('');
 }
@@ -2679,6 +2718,21 @@ function updateSessionDots() {
     writeActivityLabel(row.querySelector('[data-session-activity]'), active, active ? 'Working' : threadAgeLabel(thread));
   });
   updateSidebarWork();
+}
+
+// The Sessions view shows the selected thread's activity; companion chat
+// events invalidate it. A change during a load reloads once more after it.
+const activityReloads = new Set();
+function activityChanged(threadId) {
+  if (!threadId || state.currentView !== 'sessions' || state.selected !== threadId || document.hidden) return;
+  const pending = activityRequests.get(threadId);
+  if (!pending) { void loadActivity(threadId, true); return; }
+  if (activityReloads.has(threadId)) return;
+  activityReloads.add(threadId);
+  Promise.resolve(pending).catch(() => {}).finally(() => {
+    activityReloads.delete(threadId);
+    void loadActivity(threadId, true);
+  });
 }
 
 async function loadActivity(id, silent = false) {
@@ -3729,6 +3783,12 @@ function ensureSelectedModel() {
   return models.find(model => model.id === state.selectedModel) || models[0];
 }
 
+// A model the companion says is out of usage right now (Codex: every model;
+// Claude: per model, such as one that needs usage credits).
+function modelOutOfUsage(provider, model) {
+  return (state.usageBlocks || []).some(block => block.resetAt > Date.now() && block.provider === provider && (!block.model || block.key === provider || block.model === model));
+}
+
 function selectModel(id) {
   if (!id) return;
   state.selectedModel = id;
@@ -4167,6 +4227,12 @@ function renderLimitNotice() {
     store.del(limitKey(model));
     record = null;
   }
+  // The companion's own block (from a refused run or Codex's rate limits) is
+  // the freshest source; it arrives through provider snapshot events.
+  const serverBlock = (state.usageBlocks || []).find(block => block.resetAt > Date.now() && block.provider === provider && (!block.model || block.key === provider || block.model === model));
+  if (!record && serverBlock) {
+    record = { message: serverBlock.error, at: Date.now(), resetAt: serverBlock.resetAt, window: isCodex ? 'five' : 'provider', provider };
+  }
   if (!record && detected) {
     record = {
       message: detected.window === 'weekly'
@@ -4193,7 +4259,14 @@ function renderLimitNotice() {
 
   const notice = $('#chat-limit-notice');
   if (notice) notice.hidden = !active;
-  setText('#chat-limit-message', active ? [`${modelLabel} · ${active.message}`, resetMessage].filter(Boolean).join(' ') : '');
+  // Short and complete: what is out, and when it comes back. The provider's
+  // full wording stays in the tooltip.
+  const shortReason = /credits/i.test(active?.message || '') ? 'needs usage credits' : 'usage limit reached';
+  const resetShort = active?.resetAt && active.resetAt > Date.now()
+    ? `resets ${new Date(active.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+  setText('#chat-limit-message', active ? [`${modelLabel} ${shortReason}`, resetShort].filter(Boolean).join(' · ') : '');
+  const limitMessage = $('#chat-limit-message');
+  if (limitMessage) limitMessage.title = active ? [active.message, resetMessage].filter(Boolean).join(' ') : '';
 
   /* Banner removed — usage info is already in the composer notice */
   const banner = $('#chat-limit-banner');
@@ -4202,7 +4275,7 @@ function renderLimitNotice() {
 
 function recordUsageLimit(error, model) {
   const message = typeof error === 'string' ? error : error?.message;
-  if (!message || !(error?.status === 429 || /(?:rate|usage)[ _-]*limit|quota|too many requests|out of.*(?:messages|tokens)/i.test(message))) return false;
+  if (!message || !(error?.status === 429 || /(?:rate|usage)[ _-]*limit|quota|too many requests|out of.*(?:messages|tokens|credits)|requires (?:usage )?credits/i.test(message))) return false;
   const key = limitKey(model);
   const dismissKey = limitDismissKey(model);
   if (!key) return false;
@@ -4508,9 +4581,12 @@ function memorySourcesElement(citations) {
 }
 
 // Dictation into a composer through Windows speech recognition in the
+const dictationListeners = new Set();
 // companion: the main chat's and each docked chat's mic button.
 function wireDictation(micButton, input, form) {
-  let dictationPoll = null;
+  let dictating = false;
+  let dictationRequestPending = false;
+  let dictationUpdateQueued = false;
   function insertDictation(text) {
     if (!input || !text) return;
     const start = input.selectionStart ?? input.value.length;
@@ -4528,34 +4604,48 @@ function wireDictation(micButton, input, form) {
     if (micButton) micButton.title = label || (on ? 'Listening… click to stop' : 'Dictate');
   }
   async function stopDictation() {
-    clearInterval(dictationPoll);
-    dictationPoll = null;
+    if (!dictating) return;
+    dictating = false;
+    dictationListeners.delete(onDictationAvailable);
     setDictating(false);
     try { insertDictation((await api('/voice/dictate/stop', { method: 'POST', body: {} })).text); } catch { /* already stopped */ }
   }
+  async function onDictationAvailable() {
+    if (!dictating) return;
+    if (dictationRequestPending) { dictationUpdateQueued = true; return; }
+    dictationRequestPending = true;
+    try {
+      const status = await api('/voice/dictate');
+      insertDictation(status.text);
+      if (status.ready) setDictating(true);
+      if (status.error) { toast(status.error, 'err'); await stopDictation(); }
+      else if (!status.listening) await stopDictation();
+    } catch (error) { toast(errorMessage(error, 'Dictation stopped.'), 'err'); await stopDictation(); }
+    finally {
+      dictationRequestPending = false;
+      if (dictationUpdateQueued && dictating) {
+        dictationUpdateQueued = false;
+        void onDictationAvailable();
+      }
+    }
+  }
   micButton?.addEventListener('click', async () => {
-    if (dictationPoll) { await stopDictation(); return; }
+    if (dictating) { await stopDictation(); return; }
     if (!state.connected) { toast('Start the local service to use dictation.', 'info'); return; }
     try {
       await api('/voice/dictate/start', { method: 'POST', body: {} });
       store.set('il-voice-ready', '1');
       setDictating(true, 'Starting microphone…');
       input?.focus();
-      dictationPoll = setInterval(async () => {
-        try {
-          const status = await api('/voice/dictate');
-          insertDictation(status.text);
-          if (status.ready) setDictating(true);
-          if (status.error) { toast(status.error, 'err'); await stopDictation(); }
-          else if (!status.listening) await stopDictation();
-        } catch (error) { toast(errorMessage(error, 'Dictation stopped.'), 'err'); await stopDictation(); }
-      }, 600);
+      dictating = true;
+      dictationListeners.add(onDictationAvailable);
+      void onDictationAvailable();
     } catch (error) {
       toast(errorMessage(error, 'Dictation could not start.'), 'err');
       setDictating(false);
     }
   });
-  form?.addEventListener('submit', () => { if (dictationPoll) void stopDictation(); }, true);
+  form?.addEventListener('submit', () => { if (dictating) void stopDictation(); }, true);
 }
 
 // ---------- split view: open Agent runs or another chat beside the main view ----------
@@ -4580,7 +4670,7 @@ function dockedChatSurface() {
   return {
     markup: PRISTINE_MARKUP,
     api, store, toast, esc, errorMessage, navigate, icon,
-    cwd: () => state.chat?.cwd || state.chatCwd || state.runtime?.folder || '',
+    cwd: () => state.chat?.cwd || state.chatCwd || homeFolder() || state.runtime?.folder || '',
     connected: () => state.connected,
     models: () => allModels().filter(model => !model.addon),
     providerReady: providerModelsReady,
@@ -4615,9 +4705,9 @@ function dockedChatSurface() {
 }
 
 // The docked browser column: the user may drag it anywhere between its own
-// 360px minimum and the width that leaves the workspace 360px. When the open
-// panes cannot keep their minimum widths beside a 360px browser, it floats
-// over the workspace instead of squeezing them.
+// 360px minimum and the width that leaves the workspace 360px. It always
+// takes its own column on every page: side panes squeeze beside it rather
+// than being covered. Only a window too narrow for both minimums floats it.
 const BROWSER_MIN_WIDTH = 360;
 const WORKSPACE_MIN_WIDTH = 360;
 // Custom properties on <html> restyle the whole app, so set them only on change.
@@ -4635,10 +4725,7 @@ function fitBrowserColumn() {
   const room = getZoomedRect(body).width - (sideInFlow ? getZoomedRect(sidebar).width : 0);
   const max = Math.floor(room - WORKSPACE_MIN_WIDTH - 8);
   setRootSize('--browser-max', Math.max(BROWSER_MIN_WIDTH, max));
-  // The browser docks only while every pane keeps its minimum beside it;
-  // otherwise it floats over the workspace instead of squeezing the panes.
-  const panesNeed = paneDock?.openPanes().length ? (paneDock.minWidth?.() || WORKSPACE_MIN_WIDTH) : WORKSPACE_MIN_WIDTH;
-  shell.classList.toggle('browser-float', room - BROWSER_MIN_WIDTH - 8 < panesNeed);
+  shell.classList.toggle('browser-float', room - BROWSER_MIN_WIDTH - 8 < WORKSPACE_MIN_WIDTH);
   return room;
 }
 
@@ -4709,6 +4796,7 @@ function wireSplitView() {
     }),
     onLayoutChange: layout => {
       const count = layout.panes.length;
+      queueMicrotask(updateSidebarWork);
       const toggle = $('#tb-split-btn');
       toggle?.classList.toggle('has-panes', count > 0);
       toggle?.setAttribute('title', count ? `Split view · ${count} open (Ctrl+\\)` : 'Split view: open a page or chat beside this one (Ctrl+\\)');
@@ -4737,13 +4825,27 @@ function wireSplitView() {
     menu.hidden = true;
     button.setAttribute('aria-expanded', 'false');
   }
-  function showMenu(html, x, y) {
-    menu.innerHTML = html;
-    menu.hidden = false;
-    const box = menu.getBoundingClientRect();
+  // x and y are in zoomed CSS pixels (getZoomedRect / clientX ÷ zoom), so the
+  // menu lands on its trigger at every app zoom level.
+  function placeMenu(x, y) {
+    const box = getZoomedRect(menu);
+    const viewport = getZoomedViewport();
     menu.style.position = 'fixed';
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - box.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - box.height - 8))}px`;
+    menu.style.left = `${Math.max(8, Math.min(x, viewport.width - box.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(y, viewport.height - box.height - 8))}px`;
+  }
+  let menuAnchored = false;
+  registerFloatingReposition(() => {
+    if (menu.hidden || !menuAnchored) return;
+    const box = getZoomedRect(button);
+    placeMenu(box.right - 340, box.bottom + 6);
+  });
+  function showMenu(html, x, y, anchored = false) {
+    menu.innerHTML = html;
+    syncChatGlyphs();
+    menu.hidden = false;
+    menuAnchored = anchored;
+    placeMenu(x, y);
     menu.querySelector('.popmenu-item')?.focus();
   }
   const titleOf = thread => cleanPaletteTitle(thread.title, 'Untitled chat');
@@ -4785,7 +4887,7 @@ function wireSplitView() {
   function openSplitMenu() {
     const open = paneDock.openPanes();
     const orientation = paneDock.orientation();
-    const box = button.getBoundingClientRect();
+    const box = getZoomedRect(button);
     const layoutRow = (value, mark, title, note) => {
       const on = orientation === value;
       return `<button type="button" class="popmenu-item split-row split-choice${on ? ' is-selected' : ''}" role="menuitemradio" aria-checked="${on}" data-split-layout="${value}">
@@ -4819,7 +4921,7 @@ function wireSplitView() {
       <label class="split-search">${icon('search')}<input type="search" placeholder="Open another chat beside…" aria-label="Find a chat to open beside" data-split-search></label>
       <div class="split-chats" data-split-chats></div>
       <button type="button" class="popmenu-item split-close-all" role="menuitem" data-split-close-all${anything ? '' : ' aria-disabled="true"'}>
-        <span>Close split</span><kbd>Ctrl Shift \\</kbd></button>`, box.right - 340, box.bottom + 6);
+        <span>Close split</span><kbd>Ctrl Shift \\</kbd></button>`, box.right - 340, box.bottom + 6, true);
     renderChatChoices('');
     button.setAttribute('aria-expanded', 'true');
   }
@@ -4855,7 +4957,7 @@ function wireSplitView() {
     const id = item.dataset.chatId || item.dataset.recentChat;
     if (!id) return;
     event.preventDefault();
-    showMenu(`<button type="button" class="popmenu-item split-row" role="menuitem" data-split-chat="${esc(id)}"><span class="split-row-mark">${icon('split')}</span><span class="split-row-text"><strong>Open beside</strong><small>Show this chat next to the current page</small></span></button>`, event.clientX, event.clientY);
+    showMenu(`<button type="button" class="popmenu-item split-row" role="menuitem" data-split-chat="${esc(id)}"><span class="split-row-mark">${icon('split')}</span><span class="split-row-text"><strong>Open beside</strong><small>Show this chat next to the current page</small></span></button>`, event.clientX / getZoomFactor(), event.clientY / getZoomFactor());
   });
 
   menu.addEventListener('click', event => {
@@ -5621,7 +5723,9 @@ async function openChatHistoryPage(before) {
 
 function renderChat() {
   const perfStart = performance.now();
-  updateSidebarWork();
+  // Same source of truth as the Chats list just below: refresh the per-row
+  // Working marks in the Projects sidebar too (this also runs updateSidebarWork).
+  updateSessionDots();
   renderChatHistory();
   window.__perfTrace?.push({ name: 'renderChatHistory', ms: performance.now() - perfStart });
   const host = $('#chat-transcript');
@@ -5647,7 +5751,7 @@ function renderChat() {
   renderPersistentProcesses(data);
   const selectedThread = threadById(data?.threadId || state.selected);
   const hasExistingConversation = Boolean(data?.threadId || selectedThread);
-  const cwd = data?.cwd || selectedThread?.cwd || selectedThread?.workingDirectory || selectedThread?.directory || (!hasExistingConversation ? state.chatCwd : '') || '';
+  const cwd = data?.cwd || selectedThread?.cwd || selectedThread?.workingDirectory || selectedThread?.directory || (!hasExistingConversation ? chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() }) : '') || '';
   const cwdLabel = cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd || (hasExistingConversation ? 'Folder unavailable' : 'Choose a working folder');
   setText('#chat-active-cwd', cwdLabel);
   $('#chat-cwd-badge').title = cwd || cwdLabel;
@@ -5680,7 +5784,7 @@ function renderChat() {
   const error = $('#chat-error');
   if (error && mountedDraft === directDraft) {
     const model = data?.model || state.selectedModel || 'default';
-    const isLimit = /(?:rate|usage)[ _-]*limit|quota|too many requests|out of.*(?:messages|tokens)/i.test(data?.error || '');
+    const isLimit = /(?:rate|usage)[ _-]*limit|quota|too many requests|out of.*(?:messages|tokens|credits)|requires (?:usage )?credits/i.test(data?.error || '');
     const staleLimit = isLimit && modelProviderFromId(model) === 'codex'
       && (modelProviderFromId(model) !== String(data?.provider || 'codex') || hasAvailableCodexUsage());
     const message = staleLimit ? '' : data?.error || '';
@@ -5703,20 +5807,27 @@ function renderChat() {
     selectedModel: state.selectedModel,
     providerOf: modelProviderFromId,
     lastModel: Object.fromEntries(['claude', 'codex', 'opencode'].map(id => [id, store.get(`il-model-${id}`, '')])),
+    blocked: modelOutOfUsage,
   }) : [];
-  const emptyKey = 'empty:' + state.connected + ':' + (data?.cwd || '') + ':' + recentFolderChoices(3).join('|') + ':' + startAgents.map(a => a.model + a.selected).join('|');
+  // A new chat never starts on a model that is out of usage: the first agent
+  // that can still run is picked instead.
+  if (startAgents.length && state.selectedModel && modelOutOfUsage(modelProviderFromId(state.selectedModel), state.selectedModel)) {
+    const usable = startAgents.find(agent => !agent.blocked);
+    if (usable && usable.model !== state.selectedModel) { queueMicrotask(() => selectModel(usable.model)); }
+  }
+  const emptyKey = 'empty:' + state.connected + ':' + chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() }) + ':' + recentFolderChoices(3).join('|') + ':' + startAgents.map(a => a.model + a.selected + a.blocked).join('|');
   if (!messages.length && state.chatKey === emptyKey && host.querySelector('.chat-empty')) return;
   state.chatKey = messages.length ? '' : emptyKey;
 
   if (!messages.length && state.connected && !data?.threadId) {
     // Minimal start: three recent projects and a way to pick another folder.
-    const current = String(data?.cwd || '').replace(/[\\/]+$/, '').toLowerCase();
+    const current = String(chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() })).replace(/[\\/]+$/, '').toLowerCase();
     const folders = recentFolderChoices(3);
     const check = '<svg class="chat-start-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     host.innerHTML = `
       <div class="chat-empty chat-start">
         <div class="chat-start-head"><strong>New conversation</strong><p>${startAgents.length > 1 ? 'Pick an agent and a folder, then describe the task.' : 'Pick a folder, then describe the task.'}</p></div>
-        ${startAgents.length > 1 ? `<div class="chat-start-agents" role="radiogroup" aria-label="Agent">${startAgents.map(agent => `<button type="button" class="chat-start-agent${agent.selected ? ' is-selected' : ''}" role="radio" aria-checked="${agent.selected}" data-start-model="${esc(agent.model)}"><span class="chat-start-agent-logo">${providerLogoMarkup(agent.id)}</span><span class="chat-start-agent-copy"><strong>${esc(agent.name)}</strong><small>${esc(agent.label)}</small></span>${agent.selected ? check : ''}</button>`).join('')}</div>` : ''}
+        ${startAgents.length > 1 ? `<div class="chat-start-agents" role="radiogroup" aria-label="Agent">${startAgents.map(agent => `<button type="button" class="chat-start-agent${agent.selected ? ' is-selected' : ''}" role="radio" aria-checked="${agent.selected}" data-start-model="${esc(agent.model)}"><span class="chat-start-agent-logo">${providerLogoMarkup(agent.id)}</span><span class="chat-start-agent-copy"><strong>${esc(agent.name)}</strong><small>${esc(agent.label)}${agent.blocked ? ' · out of usage' : ''}</small></span>${agent.selected ? check : ''}</button>`).join('')}</div>` : ''}
         <div class="chat-start-card" role="group" aria-label="Project folder">
           ${folders.map(path => {
             const selected = path.replace(/[\\/]+$/, '').toLowerCase() === current;
@@ -6151,7 +6262,7 @@ async function submitChat() {
   setText('#chat-error', 'Sending to your agent…');
 
   try {
-    const cwdCandidate = (state.chat ? state.chat.cwd : state.chatCwd) || '';
+    const cwdCandidate = chatFolder({ chat: state.chat, chatCwd: state.chatCwd, defaultFolder: homeFolder() });
     const cwdVal = isCompanionWorkingFolder(cwdCandidate) ? undefined : cwdCandidate || undefined;
     if (!cwdVal && !state.chat?.threadId) {
       state.chatBusy = false;
@@ -6159,14 +6270,26 @@ async function submitChat() {
       input.value = text;
       autosizeTextarea(input);
       openNewChatDialog({ draft: text, preserveFiles: true });
+      // Say why nothing was sent: the chat needs a folder first.
+      setText('#chat-error', 'Choose a folder for this chat first.');
+      $('#chat-error')?.classList.add('error');
       return;
     }
+    const fresh = needsFreshChat({ chat: state.chat });
     const effort = chatEfforts[$('#chat-reasoning').valueAsNumber]?.value || undefined;
-    const started = await api('/chat', { method: 'POST', body: { message: sentText, attachments: files, cwd: cwdVal, model, effort, threadId: state.chat?.threadId || null, ...(skills.length ? { skills, skill: skills[0] } : {}) } });
+    const started = await api('/chat', { method: 'POST', body: { message: sentText, attachments: files, cwd: cwdVal, model, effort, threadId: fresh ? null : state.chat?.threadId || null, ...(fresh ? { newChat: true } : {}), ...(skills.length ? { skills, skill: skills[0] } : {}) } });
     if (started.threadId) {
       state.selected = started.threadId;
       state.chatDraft = false;
-      if (state.chat) state.chat.threadId = started.threadId;
+      if (state.chat) Object.assign(state.chat, { threadId: started.threadId, cwd: started.cwd || cwdVal || state.chat.cwd, provider: started.provider || state.chat.provider });
+      // The service streams live replies only for its selected chat: select
+      // the new one so its reply shows as it arrives, not on the next refresh.
+      if (fresh) {
+        const snapshot = await api('/chat/select', { method: 'POST', body: { threadId: started.threadId, tail: CHAT_VISIBLE_LIMIT } }).catch(() => null);
+        if (snapshot?.threadId === started.threadId && state.selected === started.threadId) state.chat = snapshot;
+        // List the new chat in the sidebar now rather than on the next refresh.
+        void refreshThreadInventory().catch(() => {});
+      }
     }
     recordSentMessage(sentText);
     for (const path of files) {
@@ -6452,6 +6575,7 @@ async function loadProviders(silent = true, force = false) {
       const nextAccount = snapshot.codexAccount || null;
       const oldIdentity = codexAccountIdentity();
       state.providers = nextProviders;
+      state.usageBlocks = Array.isArray(snapshot.usageBlocks) ? snapshot.usageBlocks : [];
       state.codexAccount = nextAccount;
       const nextIdentity = codexAccountIdentity();
       const reportedIdentity = String(snapshot.rateLimits?.accountId || '').trim().toLowerCase();
@@ -6849,7 +6973,9 @@ function pollCodexLogin() {
         if (account?.type) return finishCodexLogin(login, true);
       }
     } catch { /* transient connection failure */ }
-    if (state.codexLogin === login) codexLoginPollTimer = setTimeout(poll, 3000);
+    // codex-login events finish it sooner; this re-check also ends an expired
+    // sign-in on time rather than up to a minute late.
+    if (state.codexLogin === login) codexLoginPollTimer = setTimeout(poll, codexLoginRecheckDelay(login.at, Date.now(), LOGIN_TIMEOUT));
   };
   void poll();
 }
@@ -7116,6 +7242,7 @@ function handleCompanionEvent(payload) {
 
   if (name === 'chat-activity' && data?.threadId) {
     paneDock?.activity(data.threadId, Boolean(data.working));
+    activityChanged(data.threadId);
     if (data.working) state.workingThreadIds.add(data.threadId);
     else {
       state.workingThreadIds.delete(data.threadId);
@@ -7124,6 +7251,9 @@ function handleCompanionEvent(payload) {
     }
     renderSessions();
     renderChatHistory();
+    // The Projects sidebar shows the same Working mark; without this it kept
+    // "Working" after a turn ended until the next thread-list refresh.
+    renderSidebarSessions();
     return;
   }
 
@@ -7132,11 +7262,34 @@ function handleCompanionEvent(payload) {
     return;
   }
 
+  if (name === 'terminal.updated') {
+    paneDock?.terminalUpdated(data?.ids || []);
+    return;
+  }
+  if (name === 'chat.updated') {
+    for (const threadId of data?.threadIds || []) { paneDock?.updated(threadId); activityChanged(threadId); }
+    return;
+  }
+  if (name === 'run.updated') {
+    refreshRuns?.();
+    void refreshLiveRuns();
+    return;
+  }
+  if (name === 'voice.updated') {
+    if (state.currentView === 'voice') void refreshVoice(true);
+    return;
+  }
+  if (name === 'voice.dictation.available') {
+    for (const listener of dictationListeners) void listener();
+    return;
+  }
+
   if (name === 'chat') {
     const currentThreadId = state.chat?.threadId || '';
     const incomingThreadId = data?.threadId || '';
     // A chat locked by another Codex app continues in a copy with a new id.
     const movedToCopy = Boolean(currentThreadId && data?.forkedFrom?.threadId === currentThreadId && data?.notice);
+    activityChanged(incomingThreadId);
     if (currentThreadId && incomingThreadId && currentThreadId !== incomingThreadId && !movedToCopy) return;
     if (movedToCopy) {
       if (state.selected === currentThreadId) state.selected = incomingThreadId;
@@ -7286,13 +7439,57 @@ function scheduleChatRender() {
   });
 }
 
+const pendingCompanionEvents = [];
+let companionEventFrame = null;
+function queueCompanionEvent(payload) {
+  pendingCompanionEvents.push(payload);
+  if (companionEventFrame !== null) return;
+  companionEventFrame = requestAnimationFrame(() => {
+    companionEventFrame = null;
+    for (const event of pendingCompanionEvents.splice(0)) {
+      try { handleCompanionEvent(event); } catch (error) { console.warn('[event]', error); }
+    }
+  });
+}
+
 function wireCompanionEvents() {
   if (!isTauri) return;
   const events = window.__TAURI__?.event;
   if (!events?.listen) return;
   events.listen('companion-event', event => {
-    try { handleCompanionEvent(event.payload); } catch (error) { console.warn('[event]', error); }
+    queueCompanionEvent(event.payload);
   }).catch(error => console.warn('Could not subscribe to runtime events', error));
+}
+
+let browserEventAbort = null;
+let browserEventRetry = null;
+function stopBrowserEvents() {
+  browserEventAbort?.abort();
+  browserEventAbort = null;
+  clearTimeout(browserEventRetry);
+  browserEventRetry = null;
+}
+function connectBrowserEvents() {
+  if (isTauri || !state.connected || !state.token || browserEventAbort || browserEventRetry) return;
+  const controller = new AbortController();
+  browserEventAbort = controller;
+  void streamCompanionEvents({
+    url: `${normalizeBase(state.base)}/events`, token: state.token, signal: controller.signal,
+    onEvent: payload => {
+      if (payload.event === 'snapshot-required') void pollTick();
+      else queueCompanionEvent(payload);
+    },
+  }).catch(error => {
+    if (!controller.signal.aborted) console.warn('Companion event stream:', error);
+  }).finally(() => {
+    if (browserEventAbort !== controller) return;
+    browserEventAbort = null;
+    if (!state.connected) return;
+    browserEventRetry = setTimeout(() => {
+      browserEventRetry = null;
+      connectBrowserEvents();
+    }, 5000);
+  });
 }
 
 function closeDialog(selector) {
@@ -8250,10 +8447,14 @@ function renderVoice() {
   populateVoiceSelect();
 }
 
+let voiceReadSeq = 0;
 async function refreshVoice(silent = false) {
   if (!state.connected) { state.listening = false; renderVoice(); return; }
+  const seq = ++voiceReadSeq;
   try {
-    state.voice = normalizeVoice(await api('/voice'));
+    const voice = normalizeVoice(await api('/voice'));
+    if (seq !== voiceReadSeq) return; // a newer read is on its way
+    state.voice = voice;
     state.listening = state.voice.listening;
     renderVoice();
   } catch (err) {
@@ -8539,13 +8740,13 @@ function disconnectLocal(showToast = true) {
 
 function startPolling() {
   clearInterval(state.timers.poll);
-  state.timers.poll = setInterval(pollTick, 15_000);
+  state.timers.poll = setInterval(() => {
+    void pollTick();
+    updateClockLabels();
+    if (!document.hidden) renderLimitNotice();
+  }, 60_000);
   clearInterval(state.timers.threadInventory);
-  // The 15-second poll already reloads the session list; this only covers a
-  // poll that is busy. Live chat changes arrive as events in between.
-  state.timers.threadInventory = setInterval(() => {
-    if (state.connected && !document.hidden && !state.polling) void refreshThreadInventory().catch(() => {});
-  }, 30000);
+  state.timers.threadInventory = null;
 }
 
 let threadInventoryPending = null;
@@ -8573,13 +8774,32 @@ function refreshThreadInventory() {
   return threadInventoryPending;
 }
 
+// How many runs are live, for the sidebar and a docked runs pane, whether or
+// not the runs page is open. Coalesced: a run event during a read reads again.
+let liveRunsReading = false, liveRunsAgain = false;
+async function refreshLiveRuns() {
+  if (!canUseCompanion()) return;
+  if (liveRunsReading) { liveRunsAgain = true; return; }
+  liveRunsReading = true;
+  try {
+    const { runs = [] } = await api('/runs');
+    const live = runs.filter(isLiveRun).length;
+    if (live !== state.liveRuns) { state.liveRuns = live; updateSidebarWork(); }
+  } catch {}
+  finally {
+    liveRunsReading = false;
+    if (liveRunsAgain) { liveRunsAgain = false; void refreshLiveRuns(); }
+  }
+}
+
 async function pollTick() {
   if (!canUseCompanion() || state.polling) return;
+  void refreshLiveRuns();
   state.polling = true;
   try {
     await refreshThreadInventory();
     await loadCapabilities(true);
-    queueProviderRefresh();
+    queueProviderRefresh(true);
     setConnection('online');
     cancelReconnect();
     renderSessions();
@@ -8590,6 +8810,10 @@ async function pollTick() {
     if (state.selected && (state.currentView === 'sessions' || !state.activity)) await loadActivity(state.selected, true);
     if (state.currentView === 'chat') await loadChat(true);
     if (state.currentView === 'voice') await refreshVoice(true);
+    if (state.currentView === 'runs' || state.dockedViews?.has('runs')) await refreshRuns?.();
+    await syncApprovals();
+    // A codex-login event may have been missed while the connection was down.
+    if (state.codexLogin) pollCodexLogin();
   } catch (err) {
     if (err.status === 401) handleAuthError();
     else {
@@ -8611,33 +8835,7 @@ function startTimers() {
   clearInterval(state.timers.approvals);
   clearInterval(state.timers.providers);
 
-  state.timers.activity = setInterval(() => {
-    if (state.currentView === 'sessions' && state.connected && state.selected && !document.hidden) {
-      loadActivity(state.selected, true);
-    }
-  }, 7000);
-
-  state.timers.chat = setInterval(() => {
-    if ((state.currentView === 'chat' || (!isTauri && chatIsWorking())) && state.connected && !state.chatBusy && !document.hidden) loadChat(true);
-  }, 5000);
-
-  state.timers.voice = setInterval(() => {
-    if (state.currentView === 'voice' && state.connected && !document.hidden) refreshVoice(true);
-  }, 8000);
-
-  state.timers.clock = setInterval(updateClockLabels, 30000);
-
-  state.timers.limit = setInterval(() => {
-    if (!document.hidden) renderLimitNotice();
-  }, 30000);
-
-  state.timers.approvals = setInterval(syncApprovals, 1500);
   void syncApprovals();
-  // A forced provider check starts the Codex, Claude and OpenCode probes, so it
-  // runs once a minute; sign-ins and account changes refresh at once through events.
-  state.timers.providers = setInterval(() => {
-    if (state.connected && !document.hidden) loadProviders(true, true);
-  }, 60000);
   if (providerVisibilityRefresh) document.removeEventListener('visibilitychange', providerVisibilityRefresh);
   providerVisibilityRefresh = () => {
     if (!document.hidden && state.connected) {
@@ -8716,7 +8914,8 @@ function syncChatHistoryLayout() {
   toggle.setAttribute('aria-expanded', String(compact ? chatHistoryCompactOpen : !chatHistoryWideCollapsed));
   const closeLabel = compact && chatHistoryCompactOpen;
   toggle.setAttribute('aria-label', closeLabel ? 'Close chat list' : 'Open chat list');
-  toggle.dataset.tooltip = closeLabel ? 'Hide chat history' : 'Show chat history';
+  // Compact + open: the button closes the list, so the arrow points back left.
+  toggle.querySelector('use')?.setAttribute('href', closeLabel ? '#i-px-left' : '#i-px-right');
 }
 
 function setChatHistoryOpen(open) {
@@ -9657,12 +9856,18 @@ function wire() {
         wsMenu.style.left = r.left + 'px';
       }
     });
+    const closeWsMenu = () => {
+      if (wsMenu.hidden) return;
+      wsMenu.hidden = true;
+      wsBtn.setAttribute('aria-expanded', 'false');
+    };
+    // Choosing an item, clicking anywhere else, or Escape closes the menu.
+    // Capture, so a control that stops its click does not keep it open.
     document.addEventListener('click', e => {
-      if (!wsMenu.hidden && !wsMenu.contains(e.target) && e.target !== wsBtn) {
-        wsMenu.hidden = true;
-        wsBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
+      if (wsMenu.hidden || wsBtn.contains(e.target)) return;
+      if (!wsMenu.contains(e.target) || e.target.closest('button, a, [role="menuitem"]')) closeWsMenu();
+    }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeWsMenu(); });
   }
 
   // Setup guide button in top panel opens guide page
@@ -10861,7 +11066,7 @@ function initAppearanceSettings() {
       renderGuideSteps();
     }
   });
-  const THEME_NAMES = { white: 'Chalk', glass: 'Graphite', 'pitch-black': 'Ink' };
+  const THEME_NAMES = { white: 'Chalk', glass: 'Graphite', 'pitch-black': 'Ink', kryptonite: 'Kryptonite' };
   const systemToggle = $('#theme-system-toggle');
   const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
 
@@ -11017,6 +11222,10 @@ function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', 'pitch-black');
     document.documentElement.removeAttribute('data-finish');
     document.body.classList.add('theme-pitch-black');
+  } else if (theme === 'kryptonite') {
+    document.documentElement.setAttribute('data-theme', 'kryptonite');
+    document.documentElement.removeAttribute('data-finish');
+    document.body.classList.remove('theme-pitch-black');
   } else {
     if (theme === 'white' || theme === 'silver') {
       document.documentElement.dataset.theme = 'white';
@@ -11032,7 +11241,7 @@ function applyTheme(theme) {
 
 function currentTheme() {
   const theme = document.documentElement.dataset.theme;
-  return theme === 'pitch-black' ? 'pitch-black' : theme === 'white' ? 'white' : 'glass';
+  return theme === 'pitch-black' || theme === 'kryptonite' ? theme : theme === 'white' ? 'white' : 'glass';
 }
 
 function applyContrast(contrast) {

@@ -7,7 +7,8 @@
 // once per theme and pixel size and cached as a data URL, so many avatars cost
 // no more than one. The look follows html[data-theme] live; motion stops on a
 // still frame when the user prefers reduced motion; nothing runs while the
-// window is hidden. Without three.js or WebGL the original PNG stays, and it
+// window is hidden. An image with data-pixel-still holds a still frame until
+// the attribute goes (the chat icon animates only while a chat works). Without three.js or WebGL the original PNG stays, and it
 // comes back if the WebGL context is lost.
 import { SPRITES, DEPTH, LOOP, themeFromAttr, gridForSize, frameColors, poseAt } from './pixel-logo-model.js';
 
@@ -121,7 +122,8 @@ function paint() {
     if (!img.isConnected) { originals.delete(img); sizes.unobserve(img); continue; }
     const cssPx = Math.round(img.getBoundingClientRect().width);
     if (!cssPx) continue; // not on screen: no work until it shows (ResizeObserver calls back)
-    const url = frameUrl(theme, cssPx, index);
+    // data-pixel-still: an idle mark (a chat icon at rest) holds its first frame.
+    const url = frameUrl(theme, cssPx, img.hasAttribute('data-pixel-still') ? 'still' : index);
     if (img.getAttribute('src') !== url) img.setAttribute('src', url);
   }
 }

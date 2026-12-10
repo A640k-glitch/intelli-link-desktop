@@ -5,7 +5,8 @@
 // seen and get only what changed, which mergeTerminalRead folds in.
 
 export const MAX_SHOWN_OUTPUT = 256 * 1024;
-const POLL_RUNNING_MS = 300;
+// Output arrives through terminal.updated events; this is only a safety re-read.
+const SAFETY_READ_MS = 60_000;
 
 export function mergeTerminalRead(shown, read) {
   const base = read?.reset ? [] : shown.map(entry => ({ ...entry }));
@@ -208,7 +209,7 @@ export function createTerminalPane(host, actions, deps) {
       }
       // Offline for a moment: keep trying while a command runs.
     }
-    if (running && !disposed) timer = setTimeout(poll, POLL_RUNNING_MS);
+    if (running && !disposed) timer = setTimeout(poll, SAFETY_READ_MS);
   }
 
   async function run(command) {
@@ -284,6 +285,8 @@ export function createTerminalPane(host, actions, deps) {
     // The companion came back: a terminal from before it restarted is gone.
     reconnect() { if (terminal) poll(); else open().then(poll).catch(() => {}); },
     syncChat,
+    // The companion announced a change to these terminals.
+    updated(ids) { if (terminal && ids?.includes(terminal.id)) poll(); },
     dispose() {
       disposed = true;
       clearTimeout(timer);

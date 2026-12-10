@@ -106,6 +106,13 @@ export function wirePaneDock(deps) {
         el.querySelector('.dock-pane-body').append(view);
         view.hidden = false;
         pane.view = view;
+        // A view's own controls (filters, New run) join the pane's title row,
+        // so a docked view spends one row on its header instead of several.
+        const actions = view.querySelector('[data-dock-actions]');
+        if (actions) {
+          pane.actions = { el: actions, home: actions.parentElement, next: actions.nextSibling };
+          el.querySelector('.dock-pane-actions').prepend(actions);
+        }
       }
       // The main view would otherwise be left empty.
       if (state.currentView === kind) navigate('chat', { replace: true });
@@ -137,6 +144,7 @@ export function wirePaneDock(deps) {
   function removePane(pane) {
     pane.chat?.dispose();
     pane.built?.dispose();
+    if (pane.actions) pane.actions.home.insertBefore(pane.actions.el, pane.actions.next);
     if (pane.view) {
       stack.append(pane.view);
       pane.view.hidden = state.currentView !== pane.kind;
@@ -367,6 +375,16 @@ export function wirePaneDock(deps) {
   return {
     isDocked: isOpen,
     flash,
+    // The pane's title carries the working glyph while what it shows works.
+    setWorking(kind, on) {
+      const pane = panes.get(kind);
+      const title = pane?.el.querySelector('.dock-pane-title strong, [data-dock-title]');
+      if (!title) return;
+      pane.el.classList.toggle('is-working', on);
+      const mark = title.querySelector(':scope > .work-mark');
+      if (on && !mark) title.insertAdjacentHTML('afterbegin', '<span class="work-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
+      if (!on && mark) mark.remove();
+    },
     openPanes: () => layout.panes.map(({ kind }) => ({
       kind,
       title: VIEW_PANES[kind] || BUILT_PANES[kind] || panes.get(kind)?.chat?.title || 'Chat',
@@ -413,10 +431,12 @@ export function wirePaneDock(deps) {
     refit: () => { if (layout.panes.length) render(); },
     close(kind) { setLayout(closePane(layout, kind)); },
     activity(threadId, working) { panes.get(chatKind(threadId))?.chat?.activity(working); },
+    updated(threadId) { panes.get(chatKind(threadId))?.chat?.updated(); },
     // The companion came online: load docked chats that could not load before.
     reconnect() { for (const pane of panes.values()) { pane.chat?.reconnect(); pane.built?.reconnect?.(); } },
     // The chat list or the providers loaded: redraw names, models and menus.
     refreshTitles() { for (const pane of panes.values()) pane.chat?.render(); },
+    terminalUpdated(ids) { panes.get('terminal')?.built?.updated?.(ids); },
     syncTerminalChat() { panes.get('terminal')?.built?.syncChat?.(); },
     dockedChatIds: () => layout.panes.filter(pane => pane.kind.startsWith('chat:')).map(pane => pane.kind.slice(5)),
     // Close every pane; the chosen orientation stays for next time.

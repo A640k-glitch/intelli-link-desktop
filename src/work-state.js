@@ -1,0 +1,12 @@
+// What counts as "working" for the sidebar, list rows and docked pane titles.
+// A run is live while it starts or works; a docked pane works while anything
+// it shows does: any live run (runs), any active chat (sessions) or its own
+// chat (a docked chat).
+export const isLiveRun = run => ['starting', 'working'].includes(run?.state);
+
+export function paneIsWorking(kind, { liveRuns = 0, activeThreadIds = new Set() } = {}) {
+  if (kind === 'runs') return liveRuns > 0;
+  if (kind === 'sessions') return activeThreadIds.size > 0;
+  if (kind.startsWith('chat:')) return activeThreadIds.has(kind.slice(5));
+  return false;
+}

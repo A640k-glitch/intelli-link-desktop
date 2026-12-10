@@ -161,7 +161,10 @@ export function fitLayout({ orientation, count, width, height, gap = SPLIT_GAP }
   const other = preferred === 'side' ? 'stacked' : 'side';
   if (fitsAll(preferred, count, width, height, gap)) return { mode: preferred };
   if (fitsAll(other, count, width, height, gap)) return { mode: other };
-  return { mode: preferred, squeeze: true };
+  // Too narrow for side by side: the grid halves the width instead of
+  // cutting it into slivers, and the rows share the height.
+  const sideWidth = MIN_MAIN_WIDTH + count * (MIN_PANE_WIDTH + gap);
+  return { mode: width < sideWidth ? 'stacked' : 'side', squeeze: true };
 }
 
 // A pane may open only when every panel will still have its minimum size.

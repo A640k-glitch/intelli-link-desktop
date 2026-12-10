@@ -10,6 +10,14 @@ import { readableError } from './error-text.mjs';
 const git = promisify(execFile);
 const runs = new Map();
 const threads = new Map();
+const runChangeListeners = new Set();
+export function onRunChange(listener) {
+  runChangeListeners.add(listener);
+  return () => runChangeListeners.delete(listener);
+}
+function notifyRunChange(run) {
+  for (const listener of runChangeListeners) listener({ id: run.id, threadId: run.threadId });
+}
 // Run folders still held by another process when their run was cleaned up;
 // they are deleted on a later attempt.
 const pendingFolders = new Set();
@@ -91,6 +99,7 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
       origin: typeof input.origin === 'string' ? input.origin.slice(0, 120) : null,
       messages: [], state: 'starting', model: null, commands: [], answer: '', error: null, startedAt: new Date().toISOString() };
     runs.set(id, run);
+    notifyRunChange(run);
     if (input.worktree === true) {
       const options = { windowsHide: true, timeout: 60000 };
       const {stdout} = await git('git',['-C',cwd,'rev-parse','--show-toplevel'],options);
@@ -132,6 +141,7 @@ export async function launchRun(input, rpc, instructions, role = null, reservati
   } finally {
     if (ownsGroup) group.release();
   }
+  if (run) notifyRunChange(run);
   return run;
 }
 
@@ -233,6 +243,7 @@ export function onRunEvent(method, params) {
     run.state = params.turn.status; run.error = params.turn.error?.message ? readableError(params.turn.error.message) : null;
     runAdmission.finish(run.id);
   }
+  notifyRunChange(run);
 }
 
 export function disconnectRuns(message) {
