@@ -31,6 +31,7 @@ import { readableError } from './error-text.mjs';
 import { readSecret, writeSecret } from './secret-file.mjs';
 import { createAccountStore } from './accounts.mjs';
 import { openCodeUsage } from './opencode-usage.mjs';
+import { createChatDictation } from './chat-dictation.mjs';
 import { createClaudeRoutes } from './claude-routes.mjs';
 import { createAccountRoutes } from './account-routes.mjs';
 import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
@@ -2542,8 +2543,13 @@ let wakeCount = 0;
 let conversationActive = false;
 let transcript = '';
 let voiceCapture = null;
-let dictator = null, dictationQueue = '', dictationError = null, dictationReady = false, chatDictationTimer = null;
-process.on('exit', () => { try { dictator?.kill(); } catch {} });
+const chatDictation = createChatDictation({
+  spawn,
+  readLines: (input, onLine) => readline.createInterface({ input }).on('line', onLine),
+  emit: (type, payload) => emit(type, payload),
+  script: join(ROOT, 'dictate.ps1'),
+});
+process.on('exit', () => chatDictation.kill());
 let listener = null;
 
 function providerForModel(model) {
@@ -5032,41 +5038,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { status: 200, data: { records } };
   }
 
-  // Chat dictation: the composer's microphone. Text is collected here and
-  // read by the window while it records.
-  if (method === 'POST' && pathname === '/voice/dictate/start') {
-    if (!dictator) {
-      dictationQueue = ''; dictationError = null; dictationReady = false;
-      dictator = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(ROOT, 'dictate.ps1')], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      const proc = dictator;
-      readline.createInterface({ input: proc.stdout }).on('line', line => {
-        if (line === 'READY') dictationReady = true;
-        if (line.startsWith('TRANSCRIPT:')) dictationQueue = `${dictationQueue} ${Buffer.from(line.slice(11), 'base64').toString('utf8').trim()}`.trim().slice(-8000);
-        if (line === 'READY' || line.startsWith('TRANSCRIPT:')) emit('voice.dictation.available', {});
-      });
-      let stderr = '';
-      proc.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-2000); });
-      proc.on('exit', code => {
-        if (dictator === proc) { dictator = null; dictationReady = false; }
-        if (code && !proc.stoppedByUser) dictationError = /recognizer/i.test(stderr) ? 'Windows speech recognition is not installed. Add an English speech pack in Windows Settings > Time & language > Speech.' : 'Dictation stopped. Check that a microphone is connected and allowed for desktop apps.';
-        emit('voice.dictation.available', {});
-      });
-      clearTimeout(chatDictationTimer);
-      chatDictationTimer = setTimeout(() => { if (dictator === proc) { proc.stoppedByUser = true; proc.kill(); } }, 180000);
-    }
-    return { status: 200, data: { listening: true, ready: dictationReady } };
-  }
-  if (method === 'POST' && pathname === '/voice/dictate/stop') {
-    if (dictator) { dictator.stoppedByUser = true; dictator.kill(); dictator = null; }
-    clearTimeout(chatDictationTimer);
-    const text = dictationQueue; dictationQueue = '';
-    return { status: 200, data: { listening: false, text } };
-  }
-  if (method === 'GET' && pathname === '/voice/dictate') {
-    const text = dictationQueue; dictationQueue = '';
-    const error = dictationError; dictationError = null;
-    return { status: 200, data: { listening: Boolean(dictator), ready: dictationReady, text, error } };
-  }
+  const dictationResult = chatDictation.handle(method, pathname);
+  if (dictationResult) return dictationResult;
   if (method === 'POST' && pathname === '/voice/start') {
     if (listener) return { status: 200, data: { listening, state: listening ? 'listening' : 'starting' } };
     voiceError = null;
