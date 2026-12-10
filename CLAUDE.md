@@ -23,7 +23,7 @@ Windows desktop app (Tauri shell, vanilla JS UI, local Node "companion" service)
 
 - Follow `docs/production-progress.md`: one numbered step at a time; record evidence there only when a check really passed.
 - Tests beside source (`x.mjs` + `x.test.mjs`); test first for behavior changes. Refactors keep behavior identical and stay green at every commit.
-- New or split files must pass `npm run lint`. Legacy files are exempt via the `!` entries in `biome.json` (`app.js`, `companion.mjs`, `agent-runs.js`); do not mass-reformat them, and remove the entry when a file is split or cleaned.
+- New or split files must pass `npm run lint`. Legacy files are exempt via the `!` entries in `biome.json` (`app.js`, `companion.mjs`, `agent-runs.js`, `checks/chat-regressions.mjs`); do not mass-reformat them, and remove the entry when a file is split or cleaned.
 - Run `npm run lint` after committing, not before: it only sees committed changes.
 - Treat the companion service as an attack surface: localhost only, token required, validate every request body and path.
 - No new dependency without a stated reason; pin exact versions.
