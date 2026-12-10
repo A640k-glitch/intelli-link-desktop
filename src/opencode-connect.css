@@ -6,5 +6,5 @@ html:not(#_):not(#__) #window .opencode-connect [hidden] { display: none !import
 /* The "not signed in" OpenCode Console row uses the same name type as an account name. */
 html:not(#_):not(#__) #window .account-name-static { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 26px; }
 /* The OpenCode Console explanation wraps instead of being cut off, and the second heading matches the first. */
-html:not(#_):not(#__) #window .account-main .account-name-static + small { white-space: normal; overflow: visible; text-overflow: clip; }
+html:not(#_):not(#__):not(#___):not(#____) #window .account-main > .account-name-static + small { white-space: normal; overflow: visible; text-overflow: clip; }
 html:not(#_):not(#__) #window .account-group h4.account-subgroup { margin: 12px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
