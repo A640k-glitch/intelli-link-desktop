@@ -1,6 +1,7 @@
 import { wireRuns } from './agent-runs.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
+import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
@@ -2391,7 +2392,7 @@ function renderSessions() {
       if (!count) return `<div class="session-monitor-group">${renderRow(thread)}</div>`;
       // Teams fold their subagents away until opened.
       const collapsed = !expandedTeams.has(thread.id);
-      return `<div class="session-monitor-group${collapsed ? ' is-collapsed' : ''}">${renderRow(thread)}<button type="button" class="session-agents-toggle" data-toggle-agents="${esc(thread.id)}" aria-expanded="${!collapsed}">${collapsed ? `Show ${count} subagent${count === 1 ? '' : 's'}` : 'Hide subagents'}</button><div class="session-monitor-agents" aria-label="Team assignments"${collapsed ? ' hidden' : ''}>${rosterRows}${childRows}</div></div>`;
+      return `<div class="session-monitor-group${collapsed ? ' is-collapsed' : ''}">${renderRow(thread)}<button type="button" class="session-agents-toggle" data-toggle-agents="${esc(thread.id)}" aria-expanded="${!collapsed}">${collapsed ? `Show ${count} subagent${count === 1 ? '' : 's'}${runningSummary(roster)}` : 'Hide subagents'}</button><div class="session-monitor-agents" aria-label="Team assignments"${collapsed ? ' hidden' : ''}>${rosterRows}${childRows}</div></div>`;
     };
     // Figma v2 Sessions: a table grouped by day — Today, Yesterday, Previous 7 days…
     const when = thread => toDate(thread.lastActivity || thread.updated || thread.created);
@@ -5468,6 +5469,14 @@ function initChatHistoryScrollbar() {
 function renderTeamStatus(team) {
   const host = $('#chat-team-status');
   if (!host) return;
+  if (!host.dataset.wired) {
+    host.dataset.wired = '1';
+    // A subagent row opening is the moment to read what it ran.
+    host.addEventListener('toggle', event => {
+      const row = event.target;
+      if (row.matches?.('details.team-agent[open][data-agent-thread]')) loadTeamActivity(row.dataset.agentThread);
+    }, true);
+  }
   if (!team?.id || !Array.isArray(team.members)) {
     host.hidden = true;
     host.replaceChildren();
@@ -5498,15 +5507,32 @@ function renderTeamStatus(team) {
   const emptyTeamMessage = team.error ? 'The team could not start. Open the chat for details.'
     : team.state === 'completed' ? 'The lead completed the task without starting teammates.'
       : 'The lead is splitting the work and choosing who to involve.';
-  list.innerHTML = team.members.length ? team.members.map(member => {
-    const model = member.actualModel || member.model || 'Lead chooses';
-    const reasoning = member.actualEffort || member.effort || 'Lead chooses';
-    const color = /^#[0-9a-f]{6}$/i.test(member.color || '') ? member.color : '#a7e163';
-    const stateLabel = String(member.state || 'Ready').replace(/([a-z])([A-Z])/g, '$1 $2');
-    return `<article class="chat-team-member" style="--agent-color:${color}">
-      <span class="chat-team-dot" aria-hidden="true"></span><div class="chat-team-member-copy"><strong>${esc(member.name)}</strong><span>${esc(member.task)}</span>
-      <small>${esc(stateLabel)} · ${esc(model)} · ${esc(reasoning)}</small>${member.report ? `<small class="chat-team-report">${esc(member.report)}</small>` : ''}</div></article>`;
-  }).join('') : `<p class="chat-team-planning">${esc(emptyTeamMessage)}</p>`;
+  const open = new Set([...list.querySelectorAll('details.team-agent[open]')].map(row => row.dataset.memberKey));
+  list.innerHTML = team.members.length ? teamMembersMarkup(team.members, { esc, open, activityFor: teamActivityFor })
+    : `<p class="chat-team-planning">${esc(emptyTeamMessage)}</p>`;
+  for (const row of list.querySelectorAll('details.team-agent[open][data-agent-thread]')) loadTeamActivity(row.dataset.agentThread);
+}
+
+// What a subagent ran, read from its own thread and shown inside its row.
+function teamActivityFor(member) {
+  const cached = member.agentThreadId ? memberActivity.get(member.agentThreadId) : null;
+  return activityMarkup(cached?.messages, { esc, loading: Boolean(cached?.loading), error: cached?.error || '' });
+}
+
+function loadTeamActivity(id) {
+  const cached = memberActivity.get(id);
+  if (!id || !state.connected || cached?.loading || (cached?.messages && Date.now() - cached.at < 4000)) return;
+  memberActivity.set(id, { ...(cached || {}), loading: true, at: cached?.at || 0 });
+  const paint = () => {
+    const body = [...$$('[data-activity-for]')].find(el => el.dataset.activityFor === id);
+    const member = state.chat?.team?.members?.find(item => item.agentThreadId === id);
+    if (body && member) body.innerHTML = teamActivityFor(member);
+  };
+  paint();
+  api(`/live?id=${encodeURIComponent(id)}`)
+    .then(payload => memberActivity.set(id, { messages: normalizeMessages(payload), at: Date.now() }))
+    .catch(error => memberActivity.set(id, { error: errorMessage(error, "This subagent's activity could not be read."), at: Date.now() }))
+    .finally(paint);
 }
 
 function renderPersistentProcesses(data) {
