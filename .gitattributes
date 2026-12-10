@@ -1,0 +1,1 @@
+release/*.msi filter=lfs diff=lfs merge=lfs -text

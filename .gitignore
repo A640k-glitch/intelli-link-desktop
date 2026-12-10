@@ -13,7 +13,8 @@ src-tauri/target/
 Microsoft/
 investigation.cany/investigation/update.lock
 companion/.venv/
-/release/
+/release/*
+!/release/*.msi
 
 # Local agent and one-off check state
 # Claude Code: share settings, hooks and rules; keep personal state local
