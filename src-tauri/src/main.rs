@@ -777,20 +777,22 @@ async fn pick_folder(title: Option<String>, start: Option<String>) -> Result<Opt
     Ok(result.map(|path| path.display().to_string()))
 }
 
+// These take a Window, not a WebviewWindow: once the browser pane adds a child webview the main window has
+// two webviews, and Tauri then refuses a WebviewWindow argument ("current webview is not a WebviewWindow").
 #[tauri::command]
-fn return_from_sign_in(window: tauri::WebviewWindow) -> Result<(), String> {
+fn return_from_sign_in(window: tauri::Window) -> Result<(), String> {
     window.unminimize().map_err(|error| error.to_string())?;
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-fn win_minimize(window: tauri::WebviewWindow) -> Result<(), String> {
+fn win_minimize(window: tauri::Window) -> Result<(), String> {
     window.minimize().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-fn win_toggle_maximize(window: tauri::WebviewWindow) -> Result<bool, String> {
+fn win_toggle_maximize(window: tauri::Window) -> Result<bool, String> {
     let maximized = window.is_maximized().map_err(|error| error.to_string())?;
     if maximized {
         window.unmaximize().map_err(|error| error.to_string())?;
@@ -801,7 +803,7 @@ fn win_toggle_maximize(window: tauri::WebviewWindow) -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn win_is_maximized(window: tauri::WebviewWindow) -> Result<bool, String> {
+fn win_is_maximized(window: tauri::Window) -> Result<bool, String> {
     window.is_maximized().map_err(|error| error.to_string())
 }
 
@@ -873,13 +875,13 @@ fn save_window_state(window: &tauri::Window) {
 // App zoom uses the webview's own zoom, so every page reflows like browser
 // zoom instead of being scaled with CSS.
 #[tauri::command]
-fn set_ui_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), String> {
+fn set_ui_zoom(window: tauri::Webview, factor: f64) -> Result<(), String> {
     let factor = if factor.is_finite() { factor.clamp(0.6, 1.6) } else { 1.0 };
     window.set_zoom(factor).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-fn win_close(window: tauri::WebviewWindow) -> Result<(), String> {
+fn win_close(window: tauri::Window) -> Result<(), String> {
     window.close().map_err(|error| error.to_string())
 }
 
