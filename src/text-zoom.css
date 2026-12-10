@@ -1,0 +1,16 @@
+/* Text size (Settings > Appearance) for every page, not only the chat transcript.
+   --font-scale is set by app.js (0.75 to 1.4). The chat view already scales its own text, and the sidebar,
+   the chat history list and the Settings sheet keep their fixed size, so they are left out here. */
+html:not(#_):not(#__) #window .view:not(#view-chat):not(#view-settings) {
+  zoom: var(--font-scale, 1);
+}
+
+/* Side panes (terminal, browser, split chats): the pane keeps the width the user dragged it to, only its contents scale. */
+html:not(#_):not(#__) #pane-dock .dock-pane > * {
+  zoom: var(--font-scale, 1);
+}
+
+/* Search (Ctrl K): the dialog keeps its place and width, its contents scale. */
+html:not(#_):not(#__) #cmdk > * {
+  zoom: var(--font-scale, 1);
+}
