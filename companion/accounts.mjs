@@ -17,8 +17,8 @@ export function createAccountStore(dir) {
   async function load() {
     try {
       const data = JSON.parse(await readFile(file, 'utf8'));
-      return { accounts: Array.isArray(data.accounts) ? data.accounts : [], active: data.active || {} };
-    } catch { return { accounts: [], active: {} }; }
+      return { accounts: Array.isArray(data.accounts) ? data.accounts : [], active: data.active || {}, colours: data.colours && typeof data.colours === 'object' ? data.colours : {} };
+    } catch { return { accounts: [], active: {}, colours: {} }; }
   }
   async function save(data) {
     await mkdir(dir, { recursive: true });
@@ -102,6 +102,13 @@ export function createAccountStore(dir) {
       }
       await save(data);
       await rm(secretFile(id), { force: true });
+    },
+    // Colours for accounts another program owns (OpenCode credentials), keyed by their id.
+    async colours() { return (await load()).colours; },
+    async saveColours(colours) {
+      const data = await load();
+      data.colours = colours;
+      await save(data);
     },
     secret(id) { return readSecret(secretFile(id)); },
     palette: PALETTE,
