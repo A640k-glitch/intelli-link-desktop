@@ -5,6 +5,7 @@ import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activi
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
+import { isInPageLink } from './answer-links.js';
 import { syncChatUserMessageDisclosure, syncChatUserMessageDisclosures } from './chat-message-disclosure.js';
 import { effortChoices, modelMenuMarkup } from './model-menu.js';
 import { fitUiScale } from './ui-scale.js';
@@ -12115,6 +12116,7 @@ window.addEventListener('resize', () => {
     const link = event.target?.closest?.('a[href]');
     if (!link || link.closest('#browser-sidebar') || link.dataset.external === 'true') return;
     const href = link.getAttribute('href') || '';
+    if (isInPageLink(href) && link.closest('.run-answer, .message-prose, .chat-bubble')) { event.preventDefault(); return; }
     if (!/^https?:\/\//i.test(href)) return;
     event.preventDefault();
     window.openInAppBrowser(href);
