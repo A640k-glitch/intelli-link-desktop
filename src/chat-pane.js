@@ -21,19 +21,28 @@
 //   autosize(textarea), placePopover(menu, anchor, options), askNewChat(model, title)
 //   syncDisclosure(row, bubble), writeActivityLabel(element, active, label)
 
-import { createSideChat, isWorking } from './side-chat.js';
+import { effortChoices, modelMenuMarkup, needsNewChat } from './model-menu.js';
 import { scopeIds } from './scoped-markup.js';
 import { shareIdStyles } from './scoped-styles.js';
-import { effortChoices, modelMenuMarkup, needsNewChat } from './model-menu.js';
+import { createSideChat, isWorking } from './side-chat.js';
 
 let paneCount = 0;
 let stylesShared = false;
-const idsOf = html => [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+const idsOf = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
 // The pane's wrapper, scroller and status line stand in for the chat view's.
-const SHARED_VIEW_IDS = ['view-chat', 'chat-messages', 'chat-transcript', 'chat-working', 'chat-sub', 'chat-context-indicator', 'chat-cwd-badge', 'chat-active-cwd'];
-const modelKey = threadId => `il-pane-model-${encodeURIComponent(threadId)}`;
+const SHARED_VIEW_IDS = [
+  'view-chat',
+  'chat-messages',
+  'chat-transcript',
+  'chat-working',
+  'chat-sub',
+  'chat-context-indicator',
+  'chat-cwd-badge',
+  'chat-active-cwd',
+];
+const modelKey = (threadId) => `il-pane-model-${encodeURIComponent(threadId)}`;
 // The same per-thread key the main chat uses, so a thread keeps one effort.
-const effortKey = threadId => `il-effort-chat-${encodeURIComponent(threadId)}`;
+const effortKey = (threadId) => `il-effort-chat-${encodeURIComponent(threadId)}`;
 
 // The round send button: send, send into the running turn, or stop it.
 export function sendButtonState({ connected, threadId, working, hasDraft, stopPending = false }) {
@@ -57,7 +66,10 @@ function fragment(html) {
 export function createChatPane(el, { threadId, surface, onThread = () => {}, describeThread, providerLabel }) {
   const prefix = `dock${++paneCount}`;
   if (!stylesShared) {
-    shareIdStyles(document, new Set([...idsOf(surface.markup.composer), ...idsOf(surface.markup.usage), ...SHARED_VIEW_IDS]));
+    shareIdStyles(
+      document,
+      new Set([...idsOf(surface.markup.composer), ...idsOf(surface.markup.usage), ...SHARED_VIEW_IDS]),
+    );
     stylesShared = true;
   }
   const listeners = new AbortController();
@@ -106,7 +118,8 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
   ring.dataset.ref = 'chat-context-indicator';
   ring.setAttribute('aria-label', 'Context and usage of this chat');
   ring.setAttribute('aria-haspopup', 'dialog');
-  ring.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle class="context-arc" cx="12" cy="12" r="9" pathLength="100"></circle></svg><span>Context —</span>';
+  ring.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle class="context-arc" cx="12" cy="12" r="9" pathLength="100"></circle></svg><span>Context —</span>';
   usage.prepend(ring);
   view.querySelector('.chat-head-right').prepend(usage);
   el.append(view);
@@ -143,7 +156,8 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
   }
 
   // The copy starts clean, whatever the main composer showed when it was made.
-  for (const name of ['chat-files', 'chat-slash-menu', 'chat-model-rows', 'chat-account-menu']) ref(name)?.replaceChildren();
+  for (const name of ['chat-files', 'chat-slash-menu', 'chat-model-rows', 'chat-account-menu'])
+    ref(name)?.replaceChildren();
   ref('chat-slash-menu').hidden = true;
   ref('chat-inline-command').hidden = true;
   ref('chat-limit-notice').hidden = true;
@@ -161,8 +175,11 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     threadId,
     cwd: surface.cwd,
     provider: () => describeThread(side?.threadId || threadId).provider,
-    onChange: () => { if (!busy) sendError = ''; render(); },
-    onThread: next => {
+    onChange: () => {
+      if (!busy) sendError = '';
+      render();
+    },
+    onThread: (next) => {
       const picked = surface.store.get(modelKey(threadId), '');
       const effort = surface.store.get(effortKey(threadId), null);
       if (picked) surface.store.set(modelKey(next), picked);
@@ -184,13 +201,27 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
   }
 
   // ---------- model and effort ----------
-  function chatModel() { return surface.recordedModel(side.chat, threadId); }
-  function pickedModel() { return surface.store.get(modelKey(threadId), '') || chatModel(); }
+  function chatModel() {
+    return surface.recordedModel(side.chat, threadId);
+  }
+  function pickedModel() {
+    return surface.store.get(modelKey(threadId), '') || chatModel();
+  }
 
   function selectedModel(models) {
     const id = pickedModel();
-    return models.find(model => model.id === id)
-      || (id ? { id, displayName: surface.modelLabel(id), provider: surface.groupOf({ id }), reasoning: [], defaultReasoning: '' } : null);
+    return (
+      models.find((model) => model.id === id) ||
+      (id
+        ? {
+            id,
+            displayName: surface.modelLabel(id),
+            provider: surface.groupOf({ id }),
+            reasoning: [],
+            defaultReasoning: '',
+          }
+        : null)
+    );
   }
 
   function renderPicker() {
@@ -202,8 +233,11 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     trigger.classList.toggle('no-models', !models.length);
     const label = selected?.displayName || (models.length ? 'Choose model' : 'Connect account');
     ref('chat-model-name').textContent = label;
-    trigger.title = !models.length ? 'Connect a provider to choose a model'
-      : fresh ? `${label} · Starts a new chat with this model` : `${label} · Used by this chat`;
+    trigger.title = !models.length
+      ? 'Connect a provider to choose a model'
+      : fresh
+        ? `${label} · Starts a new chat with this model`
+        : `${label} · Used by this chat`;
     trigger.setAttribute('aria-label', 'Model used in this chat');
 
     const { options, defaultReasoning } = surface.reasoningFor(selected, models);
@@ -213,26 +247,45 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
       efforts = effortChoices(options, defaultReasoning);
       reasoning.max = String(efforts.length - 1);
       const saved = surface.store.get(effortKey(threadId), '');
-      reasoning.value = String(Math.max(0, efforts.findIndex(option => option.value === saved)));
+      reasoning.value = String(
+        Math.max(
+          0,
+          efforts.findIndex((option) => option.value === saved),
+        ),
+      );
       const control = reasoning.closest('.chat-reasoning-control');
       control.hidden = !selected;
       control.classList.toggle('fixed', !options.length);
       control.querySelector('.reasoning-stops').replaceChildren(...efforts.map(() => document.createElement('span')));
-      control.querySelector('.effort-chips').replaceChildren(...(options.length ? efforts.map((option, index) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'effort-chip';
-        chip.dataset.index = String(index);
-        chip.setAttribute('role', 'radio');
-        chip.textContent = index === 0 ? 'Auto' : option.label;
-        chip.title = index === 0 ? option.accessibleLabel : `Reasoning: ${option.label}`;
-        return chip;
-      }) : [Object.assign(document.createElement('span'), { className: 'effort-fixed', textContent: 'Fixed by this model' })]));
+      control.querySelector('.effort-chips').replaceChildren(
+        ...(options.length
+          ? efforts.map((option, index) => {
+              const chip = document.createElement('button');
+              chip.type = 'button';
+              chip.className = 'effort-chip';
+              chip.dataset.index = String(index);
+              chip.setAttribute('role', 'radio');
+              chip.textContent = index === 0 ? 'Auto' : option.label;
+              chip.title = index === 0 ? option.accessibleLabel : `Reasoning: ${option.label}`;
+              return chip;
+            })
+          : [
+              Object.assign(document.createElement('span'), {
+                className: 'effort-fixed',
+                textContent: 'Fixed by this model',
+              }),
+            ]),
+      );
       syncEffort();
     }
 
     const rows = modelMenuMarkup(models, {
-      selectedId: selected?.id, ready: surface.providerReady, logo: surface.logo, tag: surface.tag, esc: surface.esc, groupOf: surface.groupOf,
+      selectedId: selected?.id,
+      ready: surface.providerReady,
+      logo: surface.logo,
+      tag: surface.tag,
+      esc: surface.esc,
+      groupOf: surface.groupOf,
     });
     if (rowsHost.dataset.rows !== rows) {
       rowsHost.innerHTML = rows;
@@ -245,9 +298,11 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     const option = efforts[index];
     const control = reasoning.closest('.chat-reasoning-control');
     ref('chat-reasoning-value').textContent = option?.label || '';
-    ref('chat-model-effort').textContent = control.hidden || control.classList.contains('fixed') ? '' : option?.label || '';
+    ref('chat-model-effort').textContent =
+      control.hidden || control.classList.contains('fixed') ? '' : option?.label || '';
     control.dataset.effort = option?.value || '';
-    for (const [i, stop] of [...control.querySelectorAll('.reasoning-stops span')].entries()) stop.classList.toggle('active', i <= index);
+    for (const [i, stop] of [...control.querySelectorAll('.reasoning-stops span')].entries())
+      stop.classList.toggle('active', i <= index);
     for (const chip of control.querySelectorAll('.effort-chip')) {
       const on = Number(chip.dataset.index) === index;
       chip.classList.toggle('active', on);
@@ -260,7 +315,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     return control.hidden ? undefined : efforts[reasoning.valueAsNumber || 0]?.value || undefined;
   }
 
-  modelMenu.addEventListener('click', event => {
+  modelMenu.addEventListener('click', (event) => {
     const chip = event.target.closest('.effort-chip');
     if (chip) {
       event.stopPropagation();
@@ -278,50 +333,67 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     render();
     trigger.focus();
   });
-  modelMenu.addEventListener('beforetoggle', event => {
+  modelMenu.addEventListener('beforetoggle', (event) => {
     if (event.newState === 'open') surface.placePopover(modelMenu, trigger, { width: 320, align: 'right' });
   });
-  plusMenu.addEventListener('beforetoggle', event => {
+  plusMenu.addEventListener('beforetoggle', (event) => {
     if (event.newState === 'open') surface.placePopover(plusMenu, ref('chat-plus'), { align: 'left' });
   });
-  plusMenu.addEventListener('click', event => { if (event.target.closest('.compose-plus-item')) plusMenu.hidePopover(); });
-  trigger.addEventListener('click', event => {
+  plusMenu.addEventListener('click', (event) => {
+    if (event.target.closest('.compose-plus-item')) plusMenu.hidePopover();
+  });
+  trigger.addEventListener('click', (event) => {
     if (!event.currentTarget.hasAttribute('popovertarget')) surface.navigate?.('settings/providers');
   });
 
   // ---------- files ----------
   function renderFiles() {
-    ref('chat-files').replaceChildren(...draft.files.map(path => {
-      const name = path.split(/[\\/]/).pop();
-      const item = document.createElement('div');
-      item.className = 'attachment-item';
-      const title = Object.assign(document.createElement('span'), { className: 'attachment-name', textContent: name });
-      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn tiny attachment-remove', textContent: '×' });
-      remove.setAttribute('aria-label', `Remove ${name}`);
-      remove.onclick = () => {
-        draft.files.splice(draft.files.indexOf(path), 1);
-        renderFiles();
-        input.focus();
-      };
-      item.append(title, remove);
-      return item;
-    }));
+    ref('chat-files').replaceChildren(
+      ...draft.files.map((path) => {
+        const name = path.split(/[\\/]/).pop();
+        const item = document.createElement('div');
+        item.className = 'attachment-item';
+        const title = Object.assign(document.createElement('span'), {
+          className: 'attachment-name',
+          textContent: name,
+        });
+        const remove = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'btn tiny attachment-remove',
+          textContent: '×',
+        });
+        remove.setAttribute('aria-label', `Remove ${name}`);
+        remove.onclick = () => {
+          draft.files.splice(draft.files.indexOf(path), 1);
+          renderFiles();
+          input.focus();
+        };
+        item.append(title, remove);
+        return item;
+      }),
+    );
   }
   ref('chat-attach').addEventListener('click', () => surface.files?.pick(draft, renderFiles));
   ref('chat-screen').addEventListener('click', () => surface.files?.screen(draft, renderFiles));
-  input.addEventListener('paste', event => {
+  input.addEventListener('paste', (event) => {
     const files = Array.from(event.clipboardData?.files || []);
     if (!files.length || !surface.files) return;
     event.preventDefault();
-    surface.files.stage(files, draft).then(renderFiles).catch(error => surface.toast(surface.errorMessage(error), 'err'));
+    surface.files
+      .stage(files, draft)
+      .then(renderFiles)
+      .catch((error) => surface.toast(surface.errorMessage(error), 'err'));
   });
   surface.wireDictation(ref('chat-mic'), input, form);
 
   // ---------- sending ----------
   function renderSend() {
     const state = sendButtonState({
-      connected: surface.connected(), threadId, working: isWorking(side.chat) || busy,
-      hasDraft: Boolean(input.value.trim()), stopPending,
+      connected: surface.connected(),
+      threadId,
+      working: isWorking(side.chat) || busy,
+      hasDraft: Boolean(input.value.trim()),
+      stopPending,
     });
     send.type = state.type;
     send.disabled = state.disabled;
@@ -338,16 +410,27 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     if (stopPending) return;
     stopPending = true;
     renderSend();
-    try { await side.interrupt(); }
-    catch (error) { surface.toast(error?.message || 'Could not stop this chat.', 'err'); }
-    finally { stopPending = false; renderSend(); }
+    try {
+      await side.interrupt();
+    } catch (error) {
+      surface.toast(error?.message || 'Could not stop this chat.', 'err');
+    } finally {
+      stopPending = false;
+      renderSend();
+    }
   }
 
   async function submit() {
     const text = input.value.trim();
     const files = draft.files.slice();
-    if (!text && !files.length) { input.focus(); return; }
-    if (!surface.connected()) { surface.toast('Start the local service to send this message.', 'info'); return; }
+    if (!text && !files.length) {
+      input.focus();
+      return;
+    }
+    if (!surface.connected()) {
+      surface.toast('Start the local service to send this message.', 'info');
+      return;
+    }
     if (busy) return;
     const model = pickedModel();
     const options = { model, effort: chosenEffort(), attachments: files };
@@ -361,7 +444,10 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     renderSend();
     try {
       if (fresh) {
-        if (!side.chat?.cwd) throw Error('This chat has no working folder, so a new chat cannot start from it. Open it in the main view instead.');
+        if (!side.chat?.cwd)
+          throw Error(
+            'This chat has no working folder, so a new chat cannot start from it. Open it in the main view instead.',
+          );
         await side.startNew(text, options);
       } else {
         await side.send(text, options);
@@ -379,25 +465,32 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     }
   }
 
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (send.type !== 'submit') return;
     submit();
   });
-  send.addEventListener('click', event => {
+  send.addEventListener('click', (event) => {
     if (send.type !== 'button') return;
     event.preventDefault();
     stop();
   });
-  input.addEventListener('keydown', event => {
+  input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       form.requestSubmit();
     }
   });
-  input.addEventListener('input', () => { surface.autosize(input); renderSend(); });
+  input.addEventListener('input', () => {
+    surface.autosize(input);
+    renderSend();
+  });
   input.addEventListener('keydown', () => {
-    if (sendError) { sendError = ''; errorLine.textContent = ''; errorLine.classList.remove('error'); }
+    if (sendError) {
+      sendError = '';
+      errorLine.textContent = '';
+      errorLine.classList.remove('error');
+    }
   });
 
   // ---------- context meter ----------
@@ -405,7 +498,8 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
 
   // Long messages fold behind "Show more"; refold when the pane's width changes.
   function refold() {
-    for (const bubble of transcript.querySelectorAll('.chat-msg.me .chat-bubble')) surface.syncDisclosure(bubble.closest('.chat-msg'), bubble);
+    for (const bubble of transcript.querySelectorAll('.chat-msg.me .chat-bubble'))
+      surface.syncDisclosure(bubble.closest('.chat-msg'), bubble);
   }
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(refold);
@@ -426,7 +520,9 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     sub.querySelector('.chat-session-model').textContent = model ? surface.compactModelLabel(model) : '';
     sub.querySelector('.chat-session-effort').textContent = effortText;
     const provider = chat?.provider || known.provider;
-    sub.title = [provider && providerLabel(provider), model && surface.modelLabel(model), effortText].filter(Boolean).join(' · ');
+    sub.title = [provider && providerLabel(provider), model && surface.modelLabel(model), effortText]
+      .filter(Boolean)
+      .join(' · ');
     const cwd = chat?.cwd || known.cwd || '';
     cwdBadge.hidden = !cwd;
     cwdBadge.title = cwd;
@@ -441,8 +537,10 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     el.classList.toggle('is-working', active);
     const messages = chat ? surface.normalizeMessages(chat) : [];
     const latest = messages.at(-1);
-    const activity = latest?.role === 'tool' && (latest.status === 'Running' || String(latest.text).endsWith(' started'))
-      ? String(latest.text).replace(/ started$/, '') : '';
+    const activity =
+      latest?.role === 'tool' && (latest.status === 'Running' || String(latest.text).endsWith(' started'))
+        ? String(latest.text).replace(/ started$/, '')
+        : '';
     working.hidden = !active;
     surface.writeActivityLabel(working, active, activity ? `Working · ${activity}` : 'Working…');
     if (chat) {
@@ -459,7 +557,10 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     const snapshot = surface.usageSnapshot(chat || { threadId });
     surface.fillUsagePanel(usage, snapshot);
     surface.fillContextRing(ring, snapshot.contextPct);
-    surface.accounts?.renderChipFor({ chip: ref('chat-account-select'), menu: ref('chat-account-menu'), name: ref('chat-account-name') }, chat || { threadId });
+    surface.accounts?.renderChipFor(
+      { chip: ref('chat-account-select'), menu: ref('chat-account-menu'), name: ref('chat-account-name') },
+      chat || { threadId },
+    );
     renderSend();
   }
 
@@ -468,14 +569,26 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
 
   return {
     side,
-    get threadId() { return threadId; },
+    get threadId() {
+      return threadId;
+    },
     render,
-    focus() { input.focus(); },
+    focus() {
+      input.focus();
+    },
     // The companion came online: load the chat if it could not load before.
-    reconnect() { if (!side.chat) side.open().catch(showError); },
-    activity(active) { side.activity(active); },
-    updated() { side.updated().catch(showError); },
-    get title() { return titleEl.textContent; },
+    reconnect() {
+      if (!side.chat) side.open().catch(showError);
+    },
+    activity(active) {
+      side.activity(active);
+    },
+    updated() {
+      side.updated().catch(showError);
+    },
+    get title() {
+      return titleEl.textContent;
+    },
     dispose() {
       listeners.abort();
       side.dispose();

@@ -1,14 +1,19 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { normalizeCapabilities } from './capabilities.js';
 
 test('companion capability status preserves disabled and enabled records', () => {
-  const records = normalizeCapabilities({ capabilities: [
-    { name: 'Inactive MCP server', type: 'tool', active: false },
-    { name: 'Inactive plugin', type: 'plugin', active: false },
-    { name: 'Available skill', type: 'skill', active: true },
-  ] });
-  assert.deepEqual(records.map(({ active }) => active), [false, false, true]);
+  const records = normalizeCapabilities({
+    capabilities: [
+      { name: 'Inactive MCP server', type: 'tool', active: false },
+      { name: 'Inactive plugin', type: 'plugin', active: false },
+      { name: 'Available skill', type: 'skill', active: true },
+    ],
+  });
+  assert.deepEqual(
+    records.map(({ active }) => active),
+    [false, false, true],
+  );
 });
 
 test('legacy capability status formats remain supported', () => {
@@ -18,5 +23,8 @@ test('legacy capability status formats remain supported', () => {
     { name: 'Disconnected', status: 'disconnected' },
     { name: 'Unspecified' },
   ]);
-  assert.deepEqual(records.map(({ active }) => active), [false, true, false, true]);
+  assert.deepEqual(
+    records.map(({ active }) => active),
+    [false, true, false, true],
+  );
 });

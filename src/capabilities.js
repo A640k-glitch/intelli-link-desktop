@@ -1,6 +1,9 @@
 export function mattSkill(item) {
-  return item?.type === 'skill' && (item.source === 'Matt Pocock skills' ||
-    /(?:intelli-link-desktop[\\/]\.agents[\\/]skills|runtime[\\/]matt-skills)[\\/]/i.test(item.path || ''));
+  return (
+    item?.type === 'skill' &&
+    (item.source === 'Matt Pocock skills' ||
+      /(?:intelli-link-desktop[\\/]\.agents[\\/]skills|runtime[\\/]matt-skills)[\\/]/i.test(item.path || ''))
+  );
 }
 
 export function normalizeCapabilities(payload) {
@@ -17,7 +20,12 @@ export function normalizeCapabilities(payload) {
       version: c?.version || '',
       path: c?.path || '',
       modelInvocable: c?.modelInvocable !== false,
-      active: typeof c?.active === 'boolean' ? c.active : c?.status ? ['active', 'connected', 'ready', 'enabled'].includes(String(c.status).toLowerCase()) : c?.enabled !== false,
+      active:
+        typeof c?.active === 'boolean'
+          ? c.active
+          : c?.status
+            ? ['active', 'connected', 'ready', 'enabled'].includes(String(c.status).toLowerCase())
+            : c?.enabled !== false,
       builtin: false,
       raw: c,
     };
