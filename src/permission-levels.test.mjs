@@ -30,3 +30,9 @@ test('the menu marks the current level', () => {
   assert.match(html, /data-level="auto"[^>]*aria-checked="true"/);
   assert.match(html, /data-level="ask"[^>]*aria-checked="false"/);
 });
+
+test('a level set outside the app is shown as it is, not as the default', async () => {
+  const { currentLevel } = await import('./permission-levels.js');
+  assert.equal(currentLevel('claude', 'dontAsk').label, 'dontAsk');
+  assert.equal(currentLevel('claude', undefined).value, 'acceptEdits');
+});

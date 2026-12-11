@@ -41,3 +41,11 @@ test('the summary written by a compaction does not set the context; the reply be
   assert.equal(justCompacted.last_token_usage.input_tokens, 0);
   assert.equal(justCompacted.total_token_usage.input_tokens, 610_000);
 });
+
+test('a completed compaction row sets the context to 0 until the next reply', () => {
+  const rows = [
+    { input: 4, output: 9, cache: { read: 170_000, write: 0 } },
+    { input: 4129, output: 800, cache: { read: 167_168 }, summary: true },
+  ];
+  assert.equal(openCodeUsage(rows, 1_000_000).last_token_usage.input_tokens, 0);
+});

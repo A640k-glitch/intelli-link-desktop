@@ -163,3 +163,33 @@ test('auto mode only answers for sessions this app drove; others still ask', asy
   assert.equal(calls.length, 1);
   assert.match(calls[0][0], /driven\/permission\/p2/);
 });
+
+test('a recover that listed a request before it was auto-approved does not add it back', async () => {
+  let release;
+  const gate = new Promise((r) => {
+    release = r;
+  });
+  const calls = [];
+  const emitted = [];
+  const bridge = openCodePermissions(
+    async (path) => {
+      if (path === '/api/permission/request') {
+        await gate;
+        return { data: [{ id: 'p1', sessionID: 's' }] };
+      }
+      calls.push(path);
+      return {};
+    },
+    () => true,
+    (type) => emitted.push(type),
+    () => 'auto',
+  );
+  const recovering = bridge.recover('s');
+  bridge.event({ type: 'permission.asked', data: { id: 'p1', sessionID: 's', action: 'bash' } });
+  await new Promise((r) => setTimeout(r, 5));
+  release();
+  await recovering;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(emitted, []);
+});

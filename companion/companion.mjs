@@ -2042,6 +2042,8 @@ async function syncOpenCodeSession(session, { quick = false } = {}) {
         model,
         at: openCodeIsoTime(time.created),
       });
+      // The compaction is a model call with its own tokens; its size is not the context the chat holds now.
+      if (compactionStatus === 'completed' && row.tokens) replyTokenRows.push({ ...row.tokens, summary: true });
       session.compaction = {
         active: compactionStatus === 'running',
         reason: row.reason || 'auto',
@@ -2109,8 +2111,7 @@ async function syncOpenCodeSession(session, { quick = false } = {}) {
       });
     }
 
-    const replyTokenInfo = info.tokens || row.tokens;
-    replyTokenRows.push(replyTokenInfo && info.summary === true ? { ...replyTokenInfo, summary: true } : replyTokenInfo);
+    replyTokenRows.push(info.tokens || row.tokens);
   }
 
   // The inbox owns messages that have not been delivered yet. Keeping a local
@@ -3999,7 +4000,12 @@ async function loadChatThread(input) {
         selected.historyTruncated = transcript.historyTruncated;
       }
       // The transcript has every call of the chat, so the meter is right after a restart and after compactions.
-      if (transcript?.usage) selected.usage = transcript.usage;
+      // A chat with live usage keeps its cost and totals; the transcript only corrects the context.
+      if (transcript?.usage) {
+        selected.usage = selected.usage
+          ? { ...selected.usage, last: transcript.usage.last, context_window: transcript.usage.context_window }
+          : transcript.usage;
+      }
       ownedChats.set(selected.threadId, selected);
     }
   }

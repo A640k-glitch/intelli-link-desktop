@@ -48,6 +48,7 @@ export function openCodePermissions(request, attached, emit, mode = () => 'ask',
           body: JSON.stringify({ decision: 'once' }),
         },
       );
+      revision++; // a recover() that listed this request before the reply must not add it back
       pending.delete(id);
     } catch {
       entry.auto = false;

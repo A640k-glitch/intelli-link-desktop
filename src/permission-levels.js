@@ -27,9 +27,11 @@ export const permissionLevels = (provider) => LEVELS[provider] || [];
 
 export function currentLevel(provider, value) {
   const levels = permissionLevels(provider);
-  return (
-    levels.find((level) => level.value === value) || levels.find((level) => level.value === DEFAULTS[provider]) || null
-  );
+  const found = levels.find((level) => level.value === value);
+  if (found) return found;
+  // A value the menu does not list (set outside the app) is shown as it is, never as the default.
+  if (value && value !== 'default' && levels.length) return { value: String(value), label: String(value), hint: 'Set outside the app' };
+  return levels.find((level) => level.value === DEFAULTS[provider]) || null;
 }
 
 export function permissionMenuMarkup(provider, value, esc) {
