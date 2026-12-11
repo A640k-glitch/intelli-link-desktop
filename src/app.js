@@ -2,6 +2,7 @@ import { wireRuns } from './agent-runs.js';
 import { chatHistoryFolds as foldsAt } from './chat-history-fold.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
+import { TOOL_APPROVAL_METHOD, toolApprovalDetail, toolApprovalTitle } from './tool-approval-text.js';
 import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
 import { openOpenCodeConnect } from './opencode-connect.js';
 import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
@@ -7999,6 +8000,7 @@ function placeActiveApproval() {
 
 function approvalTitle(approval) {
   if (isAgentQuestion(approval)) return approval.params?.title || 'The agent has a question';
+  if (approval.method === TOOL_APPROVAL_METHOD) return toolApprovalTitle(approval.params);
   if (approval.method === 'mcpServer/elicitation/request') return 'An MCP server needs input';
   if (approval.kind === 'permissions') return 'Grant additional access?';
   if (approval.method === 'item/fileChange/requestApproval') return 'Apply these file changes?';
@@ -8007,6 +8009,7 @@ function approvalTitle(approval) {
 
 function approvalDetail(approval) {
   const params = approval.params || {};
+  if (approval.method === TOOL_APPROVAL_METHOD) return toolApprovalDetail(params);
   if (approval.method === 'item/commandExecution/requestApproval') {
     return [params.command || 'A command is waiting for approval.', params.cwd ? `Working folder: ${params.cwd}` : ''].filter(Boolean).join('\n\n');
   }

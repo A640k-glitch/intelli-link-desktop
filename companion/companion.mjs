@@ -74,6 +74,7 @@ import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeCo
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
 import { reasoningOf, trimReasoning } from './chat-snapshot.mjs';
 import { createCapabilityRoutes } from './capability-routes.mjs';
+import { claudeUserLine, createClaudePermissions } from './claude-permissions.mjs';
 import { completeRows as completeOpenCodeRows, createRowCache, readRows as readOpenCodeRows } from './opencode-rows.mjs';
 import { isLibrarySecret } from './path-guard.mjs';
 import { unsafeExtraRoot } from './root-guard.mjs';
@@ -662,6 +663,7 @@ function resolveApproval(id, input = {}) {
   if (!entry) throw new Error('That approval request has already been answered.');
   approvals.delete(key);
   clearTimeout(entry.timer);
+  if (typeof entry.answer === 'function') return entry.answer(input);
 
   const decision = String(input.decision || '').toLowerCase();
   const approved = decision === 'accept' || decision === 'approved' || decision === 'session' || decision === 'acceptforsession';
@@ -1264,11 +1266,14 @@ function claudeSpawn(model, cwd, permissionMode, oauthToken, apiKey, sessionId, 
   if (sessionId && !/^[0-9a-f-]{36}$/i.test(String(sessionId))) throw new Error('This Claude session id is not valid.');
   const args = [
     '-p',
+    '--input-format', 'stream-json',
     '--output-format', 'stream-json',
     '--verbose',
     '--include-partial-messages',
     '--permission-mode', permissionMode,
-    '--permission-prompts', 'none',
+    // Permission requests come back on stdout as control_requests; the composer card answers them.
+    '--permission-prompts', 'host',
+    '--permission-prompt-tool', 'stdio',
   ];
   const modelArg = claudeModelArg(model);
   if (modelArg) args.push('--model', modelArg);
@@ -1498,9 +1503,17 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   let stderr = '';
   let sawResult = false;
   let sawDelta = false;
+  const permissions = createClaudePermissions({
+    approvals,
+    emit,
+    write: line => proc.stdin.write(line),
+    threadId: session.threadId || session.sessionId,
+    cwd: session.cwd,
+  });
 
   const handleEvent = event => {
     if (!event || typeof event !== 'object') return;
+    if (permissions.handle(event)) return;
     if (event.type === 'system' && event.subtype === 'init') {
       if (event.session_id) session.sessionId = event.session_id;
       if (event.model) session.model = event.model;
@@ -1614,6 +1627,8 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
         session.usage.provider_total_cost_usd = event.total_cost_usd != null ? Number(event.total_cost_usd) : null;
       }
       if (event.session_id) session.sessionId = event.session_id;
+      permissions.dispose();
+      proc.stdin.end();
       if (event.is_error || (event.subtype && event.subtype !== 'success')) {
         settle('failed', String(event.result || event.subtype || 'Claude returned an error.'));
       } else {
@@ -1634,6 +1649,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   });
   proc.on('error', error => settle('failed', `Could not start Claude Code: ${error.message}`));
   proc.on('close', code => {
+    permissions.dispose();
     if (!settled) {
       if (session.interruptRequested) settle('interrupted');
       else if (sawResult || assistantItem.text) settle('completed');
@@ -1646,8 +1662,8 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   });
 
   try {
-    proc.stdin.write(message);
-    proc.stdin.end();
+    // Stdin stays open until the result event so permission answers can reach Claude.
+    proc.stdin.write(claudeUserLine(message));
   } catch (error) {
     settle('failed', `Could not send the message to Claude: ${error.message}`);
   }
