@@ -7689,6 +7689,11 @@ async function pickPermissionLevel(provider, value) {
 async function saveOpenCodePermissionMode() {
   const select = $('#opencode-permission-mode');
   const mode = select?.value === 'auto' ? 'auto' : 'ask';
+  if (mode === 'auto' && !window.confirm('Let OpenCode run without asking?\n\nOpenCode will run commands and change files in chats you send from here without asking first. Each agent run will still ask you to confirm.')) {
+    if (select) select.value = state.openCodePermissionMode || 'ask';
+    renderPermissionChips();
+    return;
+  }
   try {
     const result = await api('/opencode/config', { method: 'POST', body: { permissionMode: mode } });
     state.openCodePermissionMode = result.permissionMode || mode;

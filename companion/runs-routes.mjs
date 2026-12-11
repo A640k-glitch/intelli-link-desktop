@@ -17,6 +17,7 @@ export function createRunsRoutes(deps) {
       launchRun,
       listRuns,
       modelsForProvider,
+      openCodePermissionMode,
       parseBody,
       persistRuns,
       providerForModel,
@@ -44,7 +45,9 @@ export function createRunsRoutes(deps) {
       const fullAccess =
         provider === 'codex'
           ? codexPermissionMode(await readLibraryConfig()) === 'full'
-          : provider === 'claude' && (await readClaudePermissionMode()) === 'bypassPermissions';
+          : provider === 'claude'
+            ? (await readClaudePermissionMode()) === 'bypassPermissions'
+            : provider === 'opencode' && openCodePermissionMode(await readLibraryConfig()) === 'auto';
       if (fullAccess && input.confirmedFullAccess !== true) {
         return { status: 409, data: { error: FULL_ACCESS_UNCONFIRMED, code: 'full-access-confirmation' } };
       }

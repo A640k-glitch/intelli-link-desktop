@@ -1964,7 +1964,9 @@ async function getOpenCodeModels() {
 // OpenCode sessions this companion owns, keyed by OpenCode session id.
 const openCodeSessions = new Map();
 const openForms = openCodeQuestions(opencodeFetch, id => openCodeSessions.has(id), emit);
-const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit, () => openCodePermissionMode(libraryCache));
+// Sessions this companion sent a message to since it started: only these are auto-approved.
+const drivenOpenCodeSessions = new Set();
+const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit, () => openCodePermissionMode(libraryCache), id => drivenOpenCodeSessions.has(String(id)));
 const openCodeSyncTimers = new Map();
 let openCodeEventController = null;
 let openCodeEventRetry = null;
@@ -2354,6 +2356,7 @@ async function startOpenCodeEvents() {
 async function deliverOpenCodeInput(session, message, delivery = 'steer') {
   if (!session?.sessionId) throw new Error('This chat has no OpenCode session yet.');
   const endpoint = '/api/session/' + encodeURIComponent(session.sessionId);
+  drivenOpenCodeSessions.add(String(session.sessionId));
   const result = await opencodeFetch(endpoint + '/prompt', {
     method: 'POST',
     body: JSON.stringify({ text: message, delivery }),
@@ -3296,6 +3299,7 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
     name: basename(path),
   }));
   const text = byPath.length ? [message, '', 'Attached files (open each one before answering):', ...byPath.map(path => `- ${path}`)].join('\n') : message;
+  drivenOpenCodeSessions.add(String(session.sessionId));
   await opencodeFetch(endpoint + '/prompt', {
     method: 'POST',
     body: JSON.stringify({ text, ...(files.length ? { files } : {}) }),
@@ -4380,6 +4384,7 @@ const runsRoutes = createRunsRoutes(() => ({
   listRuns,
   loadedCodexThreads,
   modelsForProvider,
+  openCodePermissionMode,
   parseBody,
   persistRuns,
   providerForModel,

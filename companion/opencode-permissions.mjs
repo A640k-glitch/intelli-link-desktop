@@ -4,8 +4,9 @@
 const METHOD = 'opencode/permission';
 const REPLY = { accept: 'once', session: 'always' };
 
-// mode() is 'auto' when the user chose to approve OpenCode requests automatically.
-export function openCodePermissions(request, attached, emit, mode = () => 'ask') {
+// mode() is 'auto' when the user chose to approve OpenCode requests automatically. That only applies to a session
+// this app sent a message to (driven(id)): a session merely opened, or run from another OpenCode client, still asks.
+export function openCodePermissions(request, attached, emit, mode = () => 'ask', driven = () => true) {
   const pending = new Map();
   let revision = 0;
   const key = (session, id) => `opencode-permission:${session}:${id}`;
@@ -22,13 +23,13 @@ export function openCodePermissions(request, attached, emit, mode = () => 'ask')
         provider: 'opencode',
         threadId: permission.sessionID,
         tool: String(permission.action || 'tool'),
-        command: (permission.resources || []).join('\n'),
+        command: Array.isArray(permission.resources) ? permission.resources.map(String).join('\n') : '',
         description: String(permission.message || ''),
       },
     };
     const entry = { permission, approval };
     pending.set(id, entry);
-    if (mode() === 'auto') {
+    if (mode() === 'auto' && driven(permission.sessionID)) {
       entry.auto = true;
       void autoApprove(id, entry);
       return;

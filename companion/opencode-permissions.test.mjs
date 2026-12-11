@@ -136,3 +136,30 @@ test('auto mode falls back to the card when the reply fails', async () => {
   assert.equal(emitted.length, 1);
   assert.equal(bridge.list().length, 1);
 });
+
+test('auto mode only answers for sessions this app drove; others still ask', async () => {
+  const calls = [];
+  const emitted = [];
+  const bridge = openCodePermissions(
+    async (path, init) => {
+      calls.push([path, init?.body]);
+      return {};
+    },
+    () => true,
+    (type, data) => emitted.push(type),
+    () => 'auto',
+    (id) => id === 'driven',
+  );
+  bridge.event({
+    type: 'permission.asked',
+    data: { id: 'p1', sessionID: 'viewed', action: 'bash', resources: 'not-an-array' },
+  });
+  bridge.event({
+    type: 'permission.asked',
+    data: { id: 'p2', sessionID: 'driven', action: 'bash', resources: ['ls'] },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(emitted, ['approval']);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0], /driven\/permission\/p2/);
+});
