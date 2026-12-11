@@ -3,9 +3,18 @@ import { test } from 'node:test';
 import { currentLevel, permissionLevels, permissionMenuMarkup } from './permission-levels.js';
 
 test('each provider offers its own levels, safest first', () => {
-  assert.deepEqual(permissionLevels('claude').map((l) => l.value), ['manual', 'acceptEdits', 'auto', 'bypassPermissions', 'plan']);
-  assert.deepEqual(permissionLevels('codex').map((l) => l.value), ['ask', 'auto', 'full']);
-  assert.deepEqual(permissionLevels('opencode').map((l) => l.value), ['ask', 'auto']);
+  assert.deepEqual(
+    permissionLevels('claude').map((l) => l.value),
+    ['manual', 'acceptEdits', 'auto', 'bypassPermissions', 'plan'],
+  );
+  assert.deepEqual(
+    permissionLevels('codex').map((l) => l.value),
+    ['ask', 'auto', 'full'],
+  );
+  assert.deepEqual(
+    permissionLevels('opencode').map((l) => l.value),
+    ['ask', 'auto'],
+  );
   assert.deepEqual(permissionLevels('other'), []);
 });
 

@@ -40,10 +40,13 @@ export function openCodePermissions(request, attached, emit, mode = () => 'ask')
   async function autoApprove(id, entry) {
     const { permission } = entry;
     try {
-      await request(`/api/session/${encodeURIComponent(permission.sessionID)}/permission/${encodeURIComponent(permission.id)}/reply`, {
-        method: 'POST',
-        body: JSON.stringify({ decision: 'once' }),
-      });
+      await request(
+        `/api/session/${encodeURIComponent(permission.sessionID)}/permission/${encodeURIComponent(permission.id)}/reply`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ decision: 'once' }),
+        },
+      );
       pending.delete(id);
     } catch {
       entry.auto = false;
@@ -101,5 +104,10 @@ export function openCodePermissions(request, attached, emit, mode = () => 'ask')
     }
   }
 
-  return { list: () => [...pending.values()].filter((entry) => !entry.auto).map((entry) => entry.approval), event, recover, resolve };
+  return {
+    list: () => [...pending.values()].filter((entry) => !entry.auto).map((entry) => entry.approval),
+    event,
+    recover,
+    resolve,
+  };
 }

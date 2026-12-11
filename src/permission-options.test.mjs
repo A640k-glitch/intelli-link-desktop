@@ -12,7 +12,10 @@ function optionValues(id) {
 }
 
 test('every Claude permission option is a mode the companion accepts', () => {
-  const accepted = routes.match(/PERMISSION_MODES = \[([^\]]+)\]/)[1].match(/'([^']+)'/g).map((v) => v.slice(1, -1));
+  const accepted = routes
+    .match(/PERMISSION_MODES = \[([^\]]+)\]/)[1]
+    .match(/'([^']+)'/g)
+    .map((v) => v.slice(1, -1));
   const options = optionValues('claude-permission');
   assert.ok(options.length >= 4);
   for (const value of options) assert.ok(accepted.includes(value), `${value} is accepted`);

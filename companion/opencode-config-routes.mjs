@@ -12,7 +12,8 @@ export function createOpenCodeConfigRoutes({ parseBody, readConfig, writeConfig 
     if (method === 'GET') return { status: 200, data: { permissionMode: openCodePermissionMode(await readConfig()) } };
     if (method !== 'POST') return null;
     const mode = String(parseBody(bodyText).permissionMode || '');
-    if (!MODES.includes(mode)) return { status: 400, data: { error: 'Choose Ask for approval or Approve automatically.' } };
+    if (!MODES.includes(mode))
+      return { status: 400, data: { error: 'Choose Ask for approval or Approve automatically.' } };
     await writeConfig({ opencodePermissionMode: mode });
     return { status: 200, data: { saved: true, permissionMode: mode } };
   }

@@ -27,7 +27,9 @@ export const permissionLevels = (provider) => LEVELS[provider] || [];
 
 export function currentLevel(provider, value) {
   const levels = permissionLevels(provider);
-  return levels.find((level) => level.value === value) || levels.find((level) => level.value === DEFAULTS[provider]) || null;
+  return (
+    levels.find((level) => level.value === value) || levels.find((level) => level.value === DEFAULTS[provider]) || null
+  );
 }
 
 export function permissionMenuMarkup(provider, value, esc) {
