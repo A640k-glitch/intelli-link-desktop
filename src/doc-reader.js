@@ -6,7 +6,19 @@ const MAX_CANVAS_PIXELS = 12_000_000;
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 3.5;
 
-const PREVIEW_EXTS = new Set(['.pdf', '.docx', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp', '.avif', '.ico']);
+const PREVIEW_EXTS = new Set([
+  '.pdf',
+  '.docx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.bmp',
+  '.avif',
+  '.ico',
+]);
 const TEXT_EXTS = new Set(['.md', '.markdown', '.txt']);
 
 export function isReadableDocPath(path) {
@@ -19,7 +31,9 @@ export function isReadableDocPath(path) {
 }
 
 function fileExtension(path) {
-  const clean = String(path || '').trim().replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/i, '');
+  const clean = String(path || '')
+    .trim()
+    .replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/i, '');
   const dot = clean.lastIndexOf('.');
   return dot >= 0 ? clean.slice(dot).toLowerCase() : '';
 }
@@ -112,9 +126,32 @@ function renderMarkdownSheet(text) {
   if (rawHtml && typeof DOMPurify?.sanitize === 'function') {
     sheet.innerHTML = DOMPurify.sanitize(rawHtml, {
       ALLOWED_TAGS: [
-        'p', 'br', 'a', 'strong', 'em', 'del', 'u', 'code', 'pre', 'blockquote',
-        'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-        'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr',
+        'p',
+        'br',
+        'a',
+        'strong',
+        'em',
+        'del',
+        'u',
+        'code',
+        'pre',
+        'blockquote',
+        'ul',
+        'ol',
+        'li',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'table',
+        'thead',
+        'tbody',
+        'tr',
+        'th',
+        'td',
+        'hr',
       ],
       ALLOWED_ATTR: ['href', 'title', 'start'],
     });
@@ -214,7 +251,8 @@ function createReaderDialog() {
   closeBtn.type = 'button';
   closeBtn.className = 'doc-reader-close';
   closeBtn.setAttribute('aria-label', 'Close document');
-  closeBtn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>';
+  closeBtn.innerHTML =
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5"/></svg>';
 
   frame.append(content, closeBtn);
   viewport.append(frame);
@@ -444,7 +482,8 @@ function createReaderDialog() {
           const query = new URLSearchParams({ cwd, path });
           const data = await api(`/workspace/file?${query.toString()}`);
           if (signal.aborted) return;
-          const text = typeof data?.content === 'string' ? data.content : typeof data?.text === 'string' ? data.text : '';
+          const text =
+            typeof data?.content === 'string' ? data.content : typeof data?.text === 'string' ? data.text : '';
           content.replaceChildren(ext === '.txt' ? renderPlainSheet(text) : renderMarkdownSheet(text));
           return;
         }
