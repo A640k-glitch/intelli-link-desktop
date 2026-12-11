@@ -1,6 +1,6 @@
 # Engineering workspace plan: speed, history, code review and editing
 
-Status: proposed 2026-12-11. Phase 1 is in progress; later phases wait for the owner's go-ahead and, where they add UI, for Figma frames.
+Status as of 2026-12-11. Phase 1 is committed as `d600ba3d`. Phase 2 is implemented and checked in source. See `production-progress.md` for the verification record.
 
 ## What the app is for
 
@@ -40,10 +40,17 @@ Each phase is one numbered step in `production-progress.md`, finished and checke
 4. **Per-agent review.** For a run on its own worktree, diff its branch against its base. Actions: discard (existing worktree removal), send a review note back as the agent's next prompt, and merge, which waits for step 13's serialized merge queue.
 5. **Edit.** A project file tree and an editable CodeMirror view with the same save guards. Editing a worktree while its agent is working is refused, not raced.
 
+## Phase 2 execution plan
+
+1. Trace the readers of stored messages through the state snapshot, chat selection, docked chats, and transcript paging.
+2. Store titles and session metadata. Keep messages needed for recovery and for chats owned only by this app. Read other transcripts from their providers when a chat opens.
+3. Test the SQLite migration on a disposable database. Verify the backup can still read the old messages, the migration can run again safely, and the compacted database retains chat metadata.
+4. Limit the Sessions and Chat history lists to 30 days by default. Keep active work and the open chat visible. Keep search across the full index and add “Show older” to browse older matches.
+5. Verify restart, reopen, and paging through the existing store and route interfaces and the browser preview. Record the results in `production-progress.md`.
+
 ## Open decisions for the owner
 
 - Figma frames for the Changes pane and the editor (the app matches Figma exactly).
-- The default history window: 30 days, or a count such as the last 200 sessions.
 - Whether phases 3–5 go through `/to-spec` first, as `AGENTS.md` asks for work larger than one session.
 
 ## Sources

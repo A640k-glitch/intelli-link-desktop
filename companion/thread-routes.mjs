@@ -26,15 +26,21 @@ export function createThreadRoutes(deps) {
       } catch (error) {
         refreshError = error.message || 'Provider thread refresh failed.';
       }
+      const eventCursor = d.eventSequence;
       const selectedChatId = d.stateStore?.selectedChatId() || null;
       const chats = d.stateStore?.list() || [];
-      // The list leaves out message bodies; the selected chat is read whole.
-      const selectedChat = selectedChatId ? d.stateStore?.getChat(selectedChatId) || null : null;
+      // The list leaves out message bodies. The selected chat comes from memory, where it has its
+      // messages, or else whole from the store (which keeps messages only for chats no provider keeps).
+      const liveChat = selectedChatId
+        ? [...ownedChats.values()].find((item) => item.canonicalId === selectedChatId)
+        : null;
+      const selectedChat = liveChat || (selectedChatId ? d.stateStore?.getChat(selectedChatId) || null : null);
+      if (selectedChat?.threadId && !selectedChat.messages?.length) await d.refreshChatHistory(selectedChat);
       return {
         status: 200,
         data: {
           schemaVersion: 1,
-          eventCursor: d.eventSequence,
+          eventCursor,
           snapshotAt: new Date().toISOString(),
           refreshError,
           selectedChatId,

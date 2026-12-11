@@ -1,18 +1,28 @@
 // Display rules shared by the sidebar's Recent list, the chat history pane
 // and Sessions. Pure functions: no DOM, no app state.
 
-const lastPathPart = path => String(path).replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean).at(-1) || '';
+const lastPathPart = (path) =>
+  String(path)
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .filter(Boolean)
+    .at(-1) || '';
 
 function siteName(url) {
-  try { return new URL(url).hostname.replace(/^www\./i, ''); }
-  catch { return url; }
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '');
+  } catch {
+    return url;
+  }
 }
 
 // A chat's title is usually its first prompt, so it can start with file
 // mentions, pasted-content wrappers, links or the harness's attachment
 // header. Show what the user asked for, in one line.
 export function cleanChatTitle(text, fallback = 'Untitled chat') {
-  let cleaned = String(text || '').replace(/\r?\n+/g, ' ').trim();
+  let cleaned = String(text || '')
+    .replace(/\r?\n+/g, ' ')
+    .trim();
   if (!cleaned) return fallback;
   const requestMatch = cleaned.match(/##\s*My request:\s*(.+)$/i);
   if (requestMatch && requestMatch[1].trim()) {
@@ -51,12 +61,17 @@ function recencyLabel(date, now) {
   return 'Older';
 }
 
+export function historyWindow(items, dateOf, { keep, showOlder = false, now = new Date() }) {
+  const recent = items.filter((item) => recencyLabel(dateOf(item), now) !== 'Older' || keep(item));
+  return { items: showOlder ? items : recent, hasOlder: recent.length < items.length };
+}
+
 // Groups items (already sorted newest first) under Today, Yesterday,
 // Previous 7 days, Previous 30 days and Older; empty groups are left out.
 export function groupByRecency(items, dateOf, now = new Date()) {
-  const buckets = new Map(RECENCY_GROUPS.map(label => [label, []]));
+  const buckets = new Map(RECENCY_GROUPS.map((label) => [label, []]));
   for (const item of items) buckets.get(recencyLabel(dateOf(item), now)).push(item);
-  return RECENCY_GROUPS.map(label => ({ label, items: buckets.get(label) })).filter(group => group.items.length);
+  return RECENCY_GROUPS.map((label) => ({ label, items: buckets.get(label) })).filter((group) => group.items.length);
 }
 
 // Tracked work (an agent task or team) that has stopped is finished; a plain

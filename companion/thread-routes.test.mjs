@@ -92,3 +92,22 @@ test('state reports the selected chat and survives a failed refresh', async () =
   assert.equal(data.selectedChat.public, true);
   assert.deepEqual(data.selectedChat.messages, [1], 'the selected chat keeps its messages');
 });
+
+test('state prefers the selected chat held in memory, which has its messages', async () => {
+  const live = { canonicalId: 'a', messages: [2], title: 'A' };
+  const t = setup({ ownedChats: new Map([['thread-a', live]]) });
+  const { data } = await t.call('GET', '/state');
+  assert.deepEqual(data.selectedChat.messages, [2]);
+});
+
+test('state hydration preserves the starting event cursor so the client can replay intervening updates', async () => {
+  const live = { canonicalId: 'a', threadId: 'thread-a', messages: [], title: 'A' };
+  const t = setup({ ownedChats: new Map([['thread-a', live]]) });
+  t.deps.refreshChatHistory = async (chat) => {
+    t.deps.eventSequence += 1;
+    chat.messages = [2];
+  };
+  const { data } = await t.call('GET', '/state');
+  assert.equal(data.eventCursor, 7);
+  assert.deepEqual(data.selectedChat.messages, [2]);
+});

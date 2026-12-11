@@ -5,6 +5,8 @@ const base = process.env.INTELLI_LINK_BASE || 'http://127.0.0.1:8899/';
 const companion = 'http://127.0.0.1:4174';
 const threadId = '11111111-1111-4111-8111-111111111111';
 const otherThreadId = '22222222-2222-4222-8222-222222222222';
+const recent = new Date().toISOString();
+const older = new Date(Date.now() - 60 * 86_400_000).toISOString();
 const messages = Array.from({ length: 2000 }, (_, index) => ({
   id: `message-${index}`, role: index % 2 ? 'assistant' : 'user',
   text: `History message ${index + 1}`, at: '2026-01-01T00:00:00.000Z',
@@ -26,8 +28,8 @@ try {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (url.pathname === '/threads') return route.fulfill({ json: { data: [
-      { id: otherThreadId, provider: 'codex', name: 'Other chat' },
-      { id: threadId, provider: 'codex', name: 'History fixture' },
+      { id: otherThreadId, provider: 'codex', name: 'Other chat', updatedAt: older },
+      { id: threadId, provider: 'codex', name: 'History fixture', updatedAt: recent },
     ] }, headers });
     if (url.pathname === '/chat' || url.pathname === '/chat/select') {
       const selectedId = url.pathname === '/chat/select' ? request.postDataJSON().threadId : url.searchParams.get('threadId') || threadId;
@@ -63,7 +65,10 @@ try {
     window.dispatchEvent(new Event('resize'));
   });
   assert.equal(await page.locator('#chat-split').evaluate(el => el.classList.contains('history-compact')), false);
-  await page.locator(`#chat-history-list [data-chat-id="${otherThreadId}"]`).evaluate(button => button.click());
+  const oldChat = page.locator(`#chat-history-list [data-chat-id="${otherThreadId}"]`);
+  assert.equal(await oldChat.count(), 0, 'chat history hides older rows by default');
+  await page.locator('#chat-show-older').click();
+  await oldChat.evaluate(button => button.click());
   await page.waitForFunction(id => localStorage.getItem('il-session') === id, otherThreadId);
   await page.waitForFunction(() => document.querySelector('#chat-transcript .chat-msg')?.textContent.includes('Other conversation'));
   await page.locator(`#chat-history-list [data-chat-id="${threadId}"]`).evaluate(button => button.click());
@@ -107,7 +112,10 @@ try {
     const el = document.querySelector('#chat-messages');
     return el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
   }, null, { timeout: 5_000 }).catch(() => assert.fail('returning to the bottom follows the newest output'));
-  await page.locator(`#session-list [data-session="${otherThreadId}"]`).evaluate(button => button.click());
+  const oldSession = page.locator(`#session-list [data-session="${otherThreadId}"]`);
+  assert.equal(await oldSession.count(), 0, 'Sessions hides older rows by default');
+  await page.locator('#sessions-show-older').click();
+  await oldSession.evaluate(button => button.click());
   await page.locator('#detail-open').evaluate(button => button.click());
   await page.waitForFunction(id => localStorage.getItem('il-session') === id, otherThreadId);
   await page.waitForFunction(() => document.querySelector('#chat-transcript .chat-msg')?.textContent.includes('Other conversation'));

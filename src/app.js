@@ -6,7 +6,7 @@ import { openOpenCodeConnect } from './opencode-connect.js';
 import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
 import { isLiveRun, paneIsWorking } from './work-state.js';
-import { cleanChatTitle, groupByRecency, readableToolOutput, sessionStateLabel } from './chat-list.js';
+import { cleanChatTitle, groupByRecency, historyWindow, readableToolOutput, sessionStateLabel } from './chat-list.js';
 import { isInPageLink } from './answer-links.js';
 import { createSharedGets } from './shared-get.js';
 import { syncChatUserMessageDisclosure, syncChatUserMessageDisclosures } from './chat-message-disclosure.js';
@@ -2233,6 +2233,18 @@ function visibleThreads() {
 // its subagents) instead of in a column far below the list. Wide: it keeps its
 // own column. The detail is parked back before the list is rebuilt.
 const SESSIONS_INLINE_MAX = 980; // matches the Sessions @container (max-width: 980px) in v2.css
+let showOlderSessions = false;
+let showOlderChats = false;
+const historyDate = thread => toDate(thread.lastActivity || thread.updated || thread.created);
+
+function renderHistoryToggle(id, hasOlder, expanded) {
+  const button = $(id);
+  if (!button) return;
+  button.hidden = !hasOlder;
+  button.textContent = expanded ? 'Hide older' : 'Show older';
+  button.setAttribute('aria-expanded', String(expanded));
+}
+
 function parkSessionFocus() {
   const dock = $('#session-focus-dock');
   const workspace = $('#view-sessions .sessions-workspace');
@@ -2260,21 +2272,29 @@ function renderSessions() {
   if (!list) return;
   parkSessionFocus();
   const shown = visibleThreads();
-  const shownIds = new Set(shown.map(thread => thread.id));
   // Subagent runs of a team (relay teams on another provider) show under
   // their team, not as cards of their own.
   const teamMemberThreads = new Set(state.threads.flatMap(thread => (thread.teamMembers || []).map(member => member.agentThreadId).filter(Boolean)));
-  const parentThreads = shown.filter(thread => (!thread.parentThreadId || !shownIds.has(thread.parentThreadId)) && !teamMemberThreads.has(thread.id));
-  const childrenFor = thread => state.threads.filter(child => child.parentThreadId === thread.id && shownIds.has(child.id));
+  const focusedId = state.sessionFocusExplicit ? sessionsId() : null;
+  const searching = Boolean(state.query.trim());
+  const keep = thread => thread.id === focusedId || isActive(thread) || needsAttention(thread);
+  const windowOptions = { keep, showOlder: showOlderSessions || searching };
+  const { items: recent, hasOlder } = historyWindow(shown, historyDate, windowOptions);
+  const recentIds = new Set(recent.map(thread => thread.id));
+  const shownIds = new Set(shown.map(thread => thread.id));
+  const childrenByParent = new Map();
+  for (const child of recent) {
+    if (!child.parentThreadId) continue;
+    const siblings = childrenByParent.get(child.parentThreadId) || [];
+    siblings.push(child);
+    childrenByParent.set(child.parentThreadId, siblings);
+  }
+  const childrenFor = thread => childrenByParent.get(thread.id) || [];
   const groupActive = thread => isActive(thread) || childrenFor(thread).some(isActive);
-  const groupNeedsAttention = thread => needsAttention(thread) || childrenFor(thread).some(needsAttention);
-  parentThreads.sort((a, b) => {
-    const activeOrder = Number(groupActive(b)) - Number(groupActive(a));
-    if (activeOrder) return activeOrder;
-    const aTime = toDate(a.lastActivity || a.created)?.getTime() || 0;
-    const bTime = toDate(b.lastActivity || b.created)?.getTime() || 0;
-    return bTime - aTime;
-  });
+  const parentThreads = shown.filter(thread =>
+    (recentIds.has(thread.id) || childrenByParent.has(thread.id)) &&
+    (!thread.parentThreadId || !shownIds.has(thread.parentThreadId)) && !teamMemberThreads.has(thread.id));
+  renderHistoryToggle('#sessions-show-older', hasOlder && !searching, showOlderSessions);
   // Header counts are tasks and teams, as listed below; a team's subagents
   // are part of the team, not tasks of their own.
   const monitored = monitorThreads(false).filter(thread => !thread.parentThreadId && !teamMemberThreads.has(thread.id));
@@ -2301,12 +2321,12 @@ function renderSessions() {
         <strong>No work to monitor yet</strong>
         ${emptyCopy}
       </div>`;
-  } else if (!shown.length) {
+  } else if (!parentThreads.length) {
     list.innerHTML = `
       <div class="empty mini">
         ${icon('search')}
-        <strong>No work matches this view</strong>
-        <p>Try another search or filter.</p>
+        <strong>${hasOlder ? 'No sessions in the last 30 days' : 'No work matches this view'}</strong>
+        <p>${hasOlder ? 'Show older sessions to see more.' : 'Try another search or filter.'}</p>
       </div>`;
   } else {
     const renderRow = (thread, child = false) => {
@@ -2362,7 +2382,7 @@ function renderSessions() {
       return `<div class="session-monitor-group${collapsed ? ' is-collapsed' : ''}">${renderRow(thread)}<button type="button" class="session-agents-toggle" data-toggle-agents="${esc(thread.id)}" aria-expanded="${!collapsed}">${collapsed ? `Show ${count} subagent${count === 1 ? '' : 's'}${runningSummary(roster)}` : 'Hide subagents'}</button><div class="session-monitor-agents" aria-label="Team assignments"${collapsed ? ' hidden' : ''}>${rosterRows}${childRows}</div></div>`;
     };
     // Figma v2 Sessions: a table grouped by day — Today, Yesterday, Previous 7 days…
-    const when = thread => toDate(thread.lastActivity || thread.updated || thread.created);
+    const when = historyDate;
     const byDate = [...parentThreads].sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
     const hasCounts = byDate.some(thread => Number.isFinite(thread.raw?.messageCount));
     list.classList.toggle('has-counts', hasCounts);
@@ -3287,6 +3307,10 @@ function wireTargets() {
     composerDraft = '';
     preserveComposerDraft = false;
     void executeNewChat(button.dataset.folderNewChat, true);
+  });
+  $('#sessions-show-older')?.addEventListener('click', () => {
+    showOlderSessions = !showOlderSessions;
+    renderSessions();
   });
 
   $('#chat-new-btn')?.addEventListener('click', () => {
@@ -5277,7 +5301,7 @@ function renderChatHistory() {
   const filter = $('#chat-history-filter .seg-btn.active')?.dataset.chatFilter || 'all';
 
   const currentId = state.chat?.threadId;
-  const threads = state.threads.filter(thread => {
+  const matches = state.threads.filter(thread => {
     if (isSubagentThread(thread) && thread.id !== currentId) return false;
     if (filter === 'active' && !isActive(thread)) return false;
     if (q) {
@@ -5286,11 +5310,17 @@ function renderChatHistory() {
     }
     return true;
   });
+  const markedId = currentId || (state.chat ? null : state.selected);
+  const { items: threads, hasOlder } = historyWindow(matches, historyDate, {
+    keep: thread => thread.id === markedId || isActive(thread) || needsAttention(thread),
+    showOlder: showOlderChats || Boolean(q),
+  });
+  renderHistoryToggle('#chat-show-older', hasOlder && !q, showOlderChats);
 
   if (foot) foot.textContent = `${threads.length} ${threads.length === 1 ? 'chat' : 'chats'}`;
 
   if (!threads.length) {
-    const message = q || filter !== 'all'
+    const message = hasOlder ? 'No chats in the last 30 days. Show older to see more.' : q || filter !== 'all'
       ? 'No matching chats found.'
       : 'No chats found.';
     host.innerHTML = `<div class="recent-empty" style="padding:16px 8px;font-size:11px;">${esc(message)}</div>`;
@@ -5300,7 +5330,6 @@ function renderChatHistory() {
 
   // A loaded chat (or a new draft) marks only itself; before the chat loads,
   // the chat being opened is marked instead.
-  const markedId = currentId || (state.chat ? null : state.selected);
   const renderItem = thread => {
     const provider = threadProvider(thread);
     const active = isActive(thread);
@@ -5313,7 +5342,7 @@ function renderChatHistory() {
         <time class="session-age${active ? ' is-working' : ''}" data-session-activity>${active ? activityMark + 'Working' : esc(threadAgeLabel(thread))}</time>
       </button>`;
   };
-  host.innerHTML = groupByRecency(threads, thread => toDate(thread.lastActivity || thread.created))
+  host.innerHTML = groupByRecency(threads, historyDate)
     .map(group => `<div class="chat-history-group" role="group" aria-label="${esc(group.label)}"><div class="chat-history-group-label" aria-hidden="true">${esc(group.label)}</div>${group.items.map(renderItem).join('')}</div>`)
     .join('');
   requestAnimationFrame(syncChatHistoryScrollbar);
@@ -9701,6 +9730,10 @@ function wire() {
     if (item?.dataset?.chatId) {
       selectChatThread(item.dataset.chatId);
     }
+  });
+  $('#chat-show-older')?.addEventListener('click', () => {
+    showOlderChats = !showOlderChats;
+    renderChatHistory();
   });
   // Persistent usage-limit banner: open inside the floating in-app browser sidebar.
   const openLimitPage = url => {

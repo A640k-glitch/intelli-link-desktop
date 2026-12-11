@@ -92,3 +92,12 @@ Phase 1 of `docs/engineering-workspace-plan.md`; not one of the numbered steps a
 - Cause, measured on a copy of the owner's database (368 stored chats, 191 imported, 17 MB of chat bodies): every `/threads` refresh rewrote all imported rows one commit at a time (~560–860 ms), and `stateStore.list()` parsed every chat body (~120 ms, twice for `/state`).
 - Change: unchanged imported rows are skipped and changed ones are written in one transaction; the list drops message bodies in SQLite before parsing; `/state` reads only the selected chat whole.
 - Result on the same copy: list 124 → 36–50 ms; imported saves 859 → 2–4 ms when nothing changed, 14–33 ms when all 191 changed. 512 JavaScript tests: 511 pass, 1 skipped (file-link permission).
+
+## Session history as an index — 2026-12-11
+
+Phase 2 of `docs/engineering-workspace-plan.md`.
+
+- Intelli-Link stores provider IDs, titles and operational metadata. Completed provider-backed chats reopen from the provider transcript. App-only chats, chats awaiting recovery, and transcripts beyond the readers' supported bounds keep their messages. Older sessions remain searchable and can be shown in Sessions or Chat history. Active work, sessions needing attention, and the open chat stay visible.
+- On a copy of the pre-migration database, the upgrade kept all 368 chat rows and shrank the database from 18.38 MB to 1.87 MB. The backup held all 368 original rows and their original messages. Opening the upgraded copy again created no additional backup. The app can read a chat from the migration backup when the provider transcript is unavailable.
+- 528 JavaScript tests ran, 527 passed, and the existing Windows file-link test was skipped. A fresh companion reopened a Codex chat with no stored messages and paged its rollout. The browser check covered older-session disclosure, fixed-size transcript pages, scroll and selection after reload, and opening a chat from docked Sessions. A separate visual pass exercised Sessions at 1,360, 560, and 390 pixels across the four themes and both densities.
+- Preview startup also advanced the live Intelli-Link database to version 4 and created a pre-migration backup. No installer was built. Claude and OpenCode history reads were checked with fixtures. The two existing scheduling lint warnings are outside this change.

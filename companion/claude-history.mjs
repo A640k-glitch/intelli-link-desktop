@@ -194,7 +194,7 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
   const info = await stat(path).catch(() => null);
   if (!info) return null;
   let cached = parsedTranscripts.get(path);
-  if (!cached || info.size < cached.offset) cached = { offset: 0, messages: [] };
+  if (!cached || info.size < cached.offset) cached = { offset: 0, messages: [], historyTruncated: false };
   let tail = null;
   if (info.size > cached.offset) {
     const handle = await open(path, 'r');
@@ -210,8 +210,11 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
           const message = line.trim() && transcriptMessage(line);
           if (message) cached.messages.push(message);
         }
-        if (cached.messages.length > KEEP_MESSAGES) cached.messages = cached.messages.slice(-KEEP_MESSAGES);
-        cached = { offset: cached.offset + end + 1, messages: cached.messages };
+        if (cached.messages.length > KEEP_MESSAGES) {
+          cached.messages = cached.messages.slice(-KEEP_MESSAGES);
+          cached.historyTruncated = true;
+        }
+        cached.offset += end + 1;
       }
       const rest = buffer
         .subarray(end + 1)
@@ -225,7 +228,11 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
   parsedTranscripts.delete(path);
   parsedTranscripts.set(path, cached);
   if (parsedTranscripts.size > KEEP_TRANSCRIPTS) parsedTranscripts.delete(parsedTranscripts.keys().next().value);
-  return { messages: [...cached.messages, ...(tail ? [tail] : [])].slice(-Math.max(1, limit)) };
+  const messages = [...cached.messages, ...(tail ? [tail] : [])];
+  return {
+    messages: messages.slice(-Math.max(1, limit)),
+    historyTruncated: cached.historyTruncated || messages.length > limit,
+  };
 }
 
 // Assistant token use from transcripts changed in the last `days` days, for

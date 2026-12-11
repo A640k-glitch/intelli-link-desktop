@@ -2266,6 +2266,13 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #cha
 /* All / Active filter lives in the header row so the list starts where Figma has it. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions { position: absolute !important; top: 19px; left: 84px; margin: 0 !important; padding: 0 !important; height: 28px; align-items: center; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions .seg-btn { height: 24px !important; padding: 0 8px !important; font-size: 12px !important; }
+#window .history-window-toggle { flex: none; min-height: 28px; }
+#window .chat-history-actions .history-window-toggle { margin-left: 8px; }
+html:not(#_):not(#__):not(#___):not(#____) #window .history-window-toggle:focus-visible {
+  background: var(--v2-text) !important;
+  color: var(--v2-window) !important;
+  text-decoration: underline;
+}
 
 /* Compact must override the V2 row dimensions above, without changing controls. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-density="compact"] #window #sidebar .recent-project-head { height: 28px !important; min-height: 28px !important; }

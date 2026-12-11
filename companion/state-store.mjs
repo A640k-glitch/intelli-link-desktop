@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { forStorage } from './chat-retention.mjs';
 
-const schemaVersion = 3;
+const schemaVersion = 4;
 const interruptedMessage = 'The companion restarted while this chat was active. Resume it to continue.';
 
 function backupDatabase(db, path) {
@@ -34,7 +35,7 @@ function rowFromChat(chat, source, name = null) {
     state: chat.state || 'idle',
     createdAt: chat.createdAt || now,
     updatedAt: chat.updatedAt || now,
-    data: JSON.stringify(chat),
+    data: JSON.stringify(forStorage(chat)),
   };
 }
 
@@ -151,6 +152,47 @@ export function openStateStore(path) {
       PRAGMA user_version = 3;
       COMMIT;
     `);
+  }
+
+  if (version < 4 && hasData) {
+    // Message bodies the providers already keep are dropped once (the backup above keeps the old copy),
+    // then the file is compacted.
+    let compact = false;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Another companion may have completed the migration while this one waited for the lock.
+      if (db.prepare('PRAGMA user_version').get().user_version < 4) {
+        const rows = db.prepare('SELECT id, state, data_json FROM chats').all();
+        const update = db.prepare('UPDATE chats SET data_json = ? WHERE id = ?');
+        for (const row of rows) {
+          let chat;
+          try {
+            chat = JSON.parse(row.data_json);
+          } catch {
+            continue;
+          }
+          const original = { ...chat, state: chat.state || row.state };
+          const stored = forStorage(original);
+          if (stored !== original) {
+            update.run(JSON.stringify(stored), row.id);
+            compact = true;
+          }
+        }
+        if (compact) db.exec("INSERT OR REPLACE INTO companion_state VALUES ('chat_history_compaction_pending', '1')");
+        db.exec('PRAGMA user_version = 4');
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  } else if (version < 4) {
+    db.exec('PRAGMA user_version = 4');
+  }
+  const compactionPending = db.prepare("SELECT 1 FROM companion_state WHERE key = 'chat_history_compaction_pending'");
+  if (compactionPending.get()) {
+    db.exec('VACUUM');
+    db.exec("DELETE FROM companion_state WHERE key = 'chat_history_compaction_pending'");
   }
 
   const upsert = db.prepare(`
@@ -793,6 +835,30 @@ export function openStateStore(path) {
     return row ? JSON.parse(row.data_json) : null;
   }
 
+  // Used only when a provider transcript is missing or its bounded reader cannot return the full history.
+  function getChatFromBackup(id) {
+    const directory = dirname(path);
+    const prefix = `${basename(path)}.`;
+    const names = readdirSync(directory)
+      .filter((name) => name.startsWith(prefix) && name.endsWith('.bak'))
+      .sort()
+      .reverse();
+    for (const name of names) {
+      let backup;
+      try {
+        backup = new DatabaseSync(join(directory, name), { readOnly: true });
+        const row = backup.prepare("SELECT data_json FROM chats WHERE id = ? AND source = 'owned'").get(id);
+        const stored = row && JSON.parse(row.data_json);
+        if (stored?.messages?.length) return stored;
+      } catch {
+        // An older backup may use a different schema or be unreadable.
+      } finally {
+        backup?.close();
+      }
+    }
+    return null;
+  }
+
   function list() {
     return selectAll.all().map((row) => ({
       id: row.id,
@@ -845,6 +911,7 @@ export function openStateStore(path) {
     saveImportedThread,
     saveImportedThreads,
     getChat,
+    getChatFromBackup,
     list,
     createSchedule,
     getSchedule,

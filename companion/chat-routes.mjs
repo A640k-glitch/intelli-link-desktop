@@ -5,9 +5,59 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
+import { hasRecoveryMessages } from './chat-retention.mjs';
 
 // `deps()` returns the companion's helpers and live state; it is read on every request so nothing is captured early.
 export function createChatRoutes(deps) {
+  async function refreshChatHistory(chat) {
+    if (!chat?.threadId) return;
+    const { readClaudeTranscript, recentConversation, stateStore, syncOpenCodeSession } = deps();
+    const empty = !chat.messages?.length;
+    const preserve = () => hasRecoveryMessages(chat) && !chat.providerHistory;
+    if (
+      chat.provider === 'claude' &&
+      (chat.externalTranscript || empty) &&
+      chat.state !== 'working' &&
+      chat.sessionId
+    ) {
+      const transcript = await readClaudeTranscript({ sessionId: chat.sessionId }).catch(() => null);
+      if (
+        transcript?.messages?.length &&
+        chat.state !== 'working' &&
+        (!chat.historyFromBackup || transcript.messages.length >= chat.messages.length)
+      ) {
+        chat.messages = transcript.messages;
+        chat.historyTruncated = transcript.historyTruncated;
+      }
+    }
+    if (chat.provider === 'codex' && (chat.providerHistory || (empty && chat.state !== 'working')) && !chat.turnId) {
+      const history = await recentConversation(chat.threadId).catch(() => null);
+      if (history && !preserve() && !chat.turnId) {
+        chat.messages = history.messages;
+        chat.usage = history.usage;
+        chat.historyTruncated = history.historyTruncated;
+        chat.providerHistory = true;
+        if (chat.state !== 'interrupted') {
+          chat.state = history.observedState === 'active' ? 'working' : 'idle';
+          chat.error = null;
+        }
+      }
+    }
+    if (chat.provider === 'opencode' && chat.sessionId && empty && chat.state !== 'working') {
+      await syncOpenCodeSession(chat, { quick: true }).catch(() => {});
+    }
+    if ((!chat.messages?.length || chat.historyTruncated) && chat.state !== 'working' && !chat.historyFromBackup) {
+      const backup = stateStore?.getChatFromBackup?.(chat.canonicalId || `${chat.provider}:${chat.threadId}`);
+      const count = chat.messages?.length || 0;
+      if (backup?.messages.length > count && (!count || backup.updatedAt === chat.updatedAt)) {
+        chat.messages = backup.messages;
+        chat.historyTruncated = false;
+        chat.historyFromBackup = true;
+        chat.providerHistory = false;
+      }
+    }
+  }
+
   // Returns { status, data }, or null when the path is not one of these routes.
   async function handle(method, pathname, searchParams, bodyText) {
     const d = deps();
@@ -38,10 +88,8 @@ export function createChatRoutes(deps) {
       processPendingQueue,
       providerForModel,
       publicChat,
-      readClaudeTranscript,
       readLibraryConfig,
       reasoningOf,
-      recentConversation,
       rpc,
       safeDir,
       sendChat,
@@ -69,29 +117,7 @@ export function createChatRoutes(deps) {
           data: { error: 'The selected chat is no longer available. Refresh the chat list and select it again.' },
         };
       }
-      // A Claude chat imported from its transcript is re-read (cached until the
-      // file changes) so it always shows the transcript as Claude Code wrote it.
-      if (
-        requestedChat?.provider === 'claude' &&
-        requestedChat.externalTranscript &&
-        requestedChat.state !== 'working' &&
-        requestedChat.sessionId
-      ) {
-        const transcript = await readClaudeTranscript({ sessionId: requestedChat.sessionId, limit: 2000 }).catch(
-          () => null,
-        );
-        if (transcript?.messages?.length) requestedChat.messages = transcript.messages;
-      }
-      if (requestedChat?.provider === 'codex' && requestedThreadId) {
-        const history = await recentConversation(requestedThreadId).catch(() => null);
-        if (history && (!hasRequestedThread || ownedChats.get(requestedThreadId) === requestedChat)) {
-          requestedChat.messages = history.messages;
-          requestedChat.usage = history.usage;
-          requestedChat.state = history.observedState === 'active' ? 'working' : 'idle';
-          requestedChat.error = null;
-          if (!history.unchanged) d.stateStore?.save(requestedChat, 'owned');
-        }
-      }
+      await refreshChatHistory(requestedChat);
       if (requestedChat?.provider === 'opencode' && requestedChat.sessionId) {
         await syncOpenCodeInbox(requestedChat).catch(() => {});
       }
@@ -202,6 +228,8 @@ export function createChatRoutes(deps) {
       if (!isValidId) return { status: 400, data: { error: 'Invalid session.' } };
       const loaded = await loadChatThread(input);
       if (loaded.error) return loaded.error;
+      if (!loaded.selected.messages?.length || loaded.selected.historyTruncated)
+        await refreshChatHistory(loaded.selected);
       d.stateStore?.save(loaded.selected, 'owned');
       return { status: 200, data: publicChat(loaded.selected, messageLimit) };
     }
@@ -230,6 +258,7 @@ export function createChatRoutes(deps) {
       const loaded = await loadChatThread(input);
       if (loaded.error) return loaded.error;
       const selected = loaded.selected;
+      if (!selected.messages?.length || selected.historyTruncated) await refreshChatHistory(selected);
       if (selectionRevision === d.chatSelectionRevision) {
         d.setChat(selected);
         const id = d.stateStore?.save(selected, 'owned') || canonicalId(selected);
@@ -728,5 +757,5 @@ export function createChatRoutes(deps) {
     return null;
   }
 
-  return { handle };
+  return { handle, refreshChatHistory };
 }

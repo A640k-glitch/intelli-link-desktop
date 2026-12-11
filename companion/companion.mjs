@@ -1447,6 +1447,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   // With Claude Code installed every account runs through it, so a chat keeps
   // one resumable session while the user switches between accounts.
   if (apiKey && !claudePath && !['agent', 'team'].includes(session.workType)) {
+    session.claudeTransport = 'api';
     void sendClaudeDirectApi(apiKey, message, session.model, session, assistantItem, attachments)
       .catch(error => settle('failed', error.message));
     return session;
@@ -2707,6 +2708,8 @@ async function sendChat(message, fromVoice = false, cwd = null, model = null, at
   }
   const existingModel = session.threadId ? session.model : null;
 
+  session.providerHistory = false;
+  session.historyFromBackup = false;
   session.state = 'working';
   session.error = null;
   session.updatedAt = new Date().toISOString();
@@ -3355,6 +3358,7 @@ async function recentConversation(id) {
     let observedState = 'unknown';
     let usage = null;
     let activeTurn = null;
+    let textTruncated = false;
     for (const line of lines) {
       const lineOffset = offset;
       offset += Buffer.byteLength(line) + 1;
@@ -3407,11 +3411,13 @@ async function recentConversation(id) {
         visibleText = visibleText.replace(/<image\b[^>]*>[\s\S]*?<\/image>/g, () => matched++ < attachments.length ? '' : '[Image unavailable]').trim();
       }
       if (visibleText || attachments.length) {
+        if (visibleText.length > 8000) textTruncated = true;
         messages.push({ role: payload.role, text: visibleText.slice(0, 8000), time: entry.timestamp, attachments });
       }
     }
     const result = {
       messages: messages.slice(-2000),
+      historyTruncated: size < info.size || messages.length > 2000 || textTruncated,
       tokensUsed: record.tokens_used,
       usage,
       observedState,
@@ -3895,12 +3901,13 @@ async function loadChatThread(input) {
   const nativeId = selected?.sessionId || cached?.sessionId || input.threadId;
   if (input.provider === 'claude' || cached?.provider === 'claude' || selected?.provider === 'claude') {
     if (!selected || selected.state !== 'working') {
-      const transcript = await readClaudeTranscript({ sessionId: nativeId }).catch(() => null);
+      const transcript = await readClaudeTranscript({ sessionId: nativeId, limit: 2000 }).catch(() => null);
       if (!selected && !transcript && !cached?.messages?.length) return { error: { status: 404, data: { error: 'This Claude transcript is unavailable on this computer.' } } };
       if (!selected) selected = { ...cached, provider: 'claude', threadId: cached?.threadId || input.threadId, sessionId: nativeId, state: 'idle', messages: [], usage: null };
       if (transcript && (!selected.messages?.length || selected.externalTranscript)) {
         selected.messages = transcript.messages;
         selected.externalTranscript = true;
+        selected.historyTruncated = transcript.historyTruncated;
       }
       ownedChats.set(selected.threadId, selected);
     }
@@ -3950,6 +3957,8 @@ async function loadChatThread(input) {
       model: resumed?.model || history?.model || cached?.model || null,
       state: 'idle',
       messages: history?.messages || [],
+      providerHistory: true,
+      historyTruncated: Boolean(history?.historyTruncated),
       usage: history?.usage || null,
       error: null,
       cwd: resumed?.thread?.cwd || history?.cwd || cached?.cwd || null,
@@ -4056,6 +4065,7 @@ const chatRoutes = createChatRoutes(() => ({
   sendChat,
   skillPrompt,
   syncOpenCodeInbox,
+  syncOpenCodeSession,
   usageBlocked,
   withForkContext,
   setChat: value => { chat = value; },
@@ -4106,6 +4116,7 @@ const libraryRoutes = createLibraryRoutes(() => ({
 const threadRoutes = createThreadRoutes(() => ({
   appendLog,
   handleRoute,
+  refreshChatHistory: chatRoutes.refreshChatHistory,
   indexedCodexThreads,
   listClaudeThreads,
   listCodexThreads,

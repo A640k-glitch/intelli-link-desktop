@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { openStateStore } from './state-store.mjs';
@@ -60,7 +61,7 @@ test('a thread with no times keeps the times it was first saved with', (t) => {
 test('the selected chat is read whole, with its messages', () => {
   withStore((store) => {
     const id = store.save({
-      provider: 'codex',
+      provider: 'claude',
       threadId: 't1',
       state: 'idle',
       messages: [{ role: 'user', text: 'hi' }],
@@ -102,4 +103,70 @@ test('listing stored chats leaves out message bodies but keeps the rest', () => 
     assert.deepEqual(row.chat.teamMembers, [{ name: 'Reviewer' }]);
     assert.equal(row.name, 'Big chat');
   });
+});
+
+test('a chat its provider keeps is stored without its messages', () => {
+  withStore((store) => {
+    const chat = {
+      provider: 'codex',
+      threadId: 't1',
+      state: 'idle',
+      title: 'Fix login',
+      messages: [{ role: 'user', text: 'hi' }],
+    };
+    const id = store.save(chat);
+    assert.deepEqual(store.getChat(id).messages, []);
+    assert.equal(store.getChat(id).title, 'Fix login');
+    assert.equal(chat.messages.length, 1, 'the live chat keeps its messages');
+  });
+});
+
+test('opening an older store drops provider-kept messages once, after a backup', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'intelli-link-store-'));
+  const path = join(directory, 'state.sqlite');
+  try {
+    openStateStore(path).close();
+    const db = new DatabaseSync(path);
+    const insert = db.prepare(
+      "INSERT INTO chats VALUES (?, ?, ?, ?, ?, 'owned', 'idle', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', ?)",
+    );
+    const said = [{ role: 'user', text: 'x'.repeat(5000) }];
+    insert.run(
+      'codex:c1',
+      'codex',
+      'c1',
+      null,
+      'Codex',
+      JSON.stringify({ provider: 'codex', threadId: 'c1', messages: said }),
+    );
+    insert.run(
+      'claude:a1',
+      'claude',
+      'a1',
+      null,
+      'API',
+      JSON.stringify({ provider: 'claude', threadId: 'a1', messages: said }),
+    );
+    db.exec('PRAGMA user_version = 3');
+    db.close();
+
+    const store = openStateStore(path);
+    assert.deepEqual(store.getChat('codex:c1').messages, []);
+    assert.deepEqual(store.getChatFromBackup('codex:c1').messages, said);
+    assert.equal(store.getChat('claude:a1').messages.length, 1, 'a chat only the app holds keeps its messages');
+    store.close();
+    const backups = readdirSync(directory).filter((name) => name.endsWith('.bak'));
+    assert.equal(backups.length, 1);
+    const backup = new DatabaseSync(join(directory, backups[0]), { readOnly: true });
+    try {
+      const original = backup.prepare("SELECT data_json FROM chats WHERE id = 'codex:c1'").get();
+      assert.deepEqual(JSON.parse(original.data_json).messages, said);
+    } finally {
+      backup.close();
+    }
+    openStateStore(path).close();
+    assert.equal(readdirSync(directory).filter((name) => name.endsWith('.bak')).length, 1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
