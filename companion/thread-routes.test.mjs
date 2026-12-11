@@ -23,8 +23,9 @@ function setup(over = {}) {
     eventSequence: 7,
     stateStore: {
       selectedChatId: () => 'a',
-      list: () => [{ id: 'a', chat: { messages: [1], title: 'A' } }],
-      saveImportedThread: (thread) => imported.push(thread.id),
+      list: () => [{ id: 'a', chat: { title: 'A' } }],
+      getChat: (id) => (id === 'a' ? { messages: [1], title: 'A' } : null),
+      saveImportedThreads: (threads) => imported.push(threads.map((thread) => thread.id)),
       markUnlistedImports: (provider, ids) => marked.push([provider, [...ids]]),
     },
     ...over,
@@ -42,7 +43,8 @@ test('threads merges Codex and Claude lists and marks what the providers no long
   const result = await t.call('GET', '/threads');
   assert.equal(result.status, 200);
   assert.deepEqual(result.data.data.map((thread) => thread.id).sort(), ['cl1', 'cx1']);
-  assert.deepEqual(t.imported.sort(), ['cl1', 'cx1']);
+  assert.equal(t.imported.length, 1, 'one batched write per refresh');
+  assert.deepEqual(t.imported[0].sort(), ['cl1', 'cx1']);
   assert.deepEqual(t.marked, [
     ['codex', ['cx1']],
     ['claude', ['cl1']],
@@ -88,4 +90,5 @@ test('state reports the selected chat and survives a failed refresh', async () =
   assert.equal(data.selectedChatId, 'a');
   assert.deepEqual(data.chats[0].chat.messages, []);
   assert.equal(data.selectedChat.public, true);
+  assert.deepEqual(data.selectedChat.messages, [1], 'the selected chat keeps its messages');
 });

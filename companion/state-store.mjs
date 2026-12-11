@@ -166,14 +166,16 @@ export function openStateStore(path) {
       updated_at = excluded.updated_at,
       data_json = excluded.data_json
   `);
+  // Listing never needs message bodies (they can be megabytes), so SQLite drops them before they are parsed.
   const selectAll = db.prepare(
-    'SELECT id, provider, thread_id, session_id, name, source, state, created_at, updated_at, data_json FROM chats ORDER BY updated_at DESC',
+    "SELECT id, provider, thread_id, session_id, name, source, state, created_at, updated_at, json_remove(data_json, '$.messages') AS data_json FROM chats ORDER BY updated_at DESC",
   );
   const selectOwned = db.prepare("SELECT data_json FROM chats WHERE source = 'owned' ORDER BY updated_at DESC");
-  const selectImportedThread = db.prepare("SELECT data_json FROM chats WHERE id = ? AND source = 'imported'");
+  const selectImportedThread = db.prepare("SELECT name, data_json FROM chats WHERE id = ? AND source = 'imported'");
   const selectRecoverable = db.prepare(
     "SELECT source, name, data_json FROM chats WHERE lower(state) IN ('starting', 'working', 'responding', 'running')",
   );
+  const selectChat = db.prepare('SELECT data_json FROM chats WHERE id = ?');
   const selectOwnedThread = db.prepare("SELECT 1 FROM chats WHERE source = 'owned' AND provider = ? AND thread_id = ?");
   const selectUnconfirmedImports = db.prepare(
     "SELECT name, data_json FROM chats WHERE source = 'imported' AND provider = ? AND lower(state) IN ('starting', 'working', 'responding', 'running', 'interrupted')",
@@ -729,9 +731,10 @@ export function openStateStore(path) {
     return row.id;
   }
 
-  function saveImportedThread(thread) {
+  // The row an imported thread should have, or null when it is owned or already stored unchanged.
+  function importedRow(thread) {
     const provider = String(thread.provider || 'codex').toLowerCase();
-    if (selectOwnedThread.get(provider, thread.id)) return;
+    if (selectOwnedThread.get(provider, thread.id)) return null;
     const previous = selectImportedThread.get(`${provider}:${thread.id}`);
     let previousChat = null;
     try {
@@ -757,11 +760,37 @@ export function openStateStore(path) {
       messages: [],
       usage: null,
       error: null,
-      createdAt: thread.createdAt || now,
-      updatedAt: thread.updatedAt || now,
+      createdAt: thread.createdAt || previousChat?.createdAt || now,
+      updatedAt: thread.updatedAt || previousChat?.updatedAt || now,
     };
     const row = rowFromChat(chat, 'imported', thread.name || null);
-    upsert.run(row);
+    if (previous && previous.name === row.name && previous.data_json === row.data) return null;
+    return row;
+  }
+
+  // Returns whether the row was written; an unchanged thread is left alone.
+  function saveImportedThread(thread) {
+    const row = importedRow(thread);
+    if (row) upsert.run(row);
+    return Boolean(row);
+  }
+
+  // A whole list refresh: rows are compared first, and only changed ones are written, in one
+  // transaction, so a refresh with nothing new takes no write lock. Returns the rows written.
+  function saveImportedThreads(threads) {
+    const rows = threads.map((thread) => importedRow(thread)).filter(Boolean);
+    if (rows.length) {
+      transaction(() => {
+        for (const row of rows) upsert.run(row);
+      });
+    }
+    return rows.length;
+  }
+
+  // One stored chat whole, messages included; null when there is none.
+  function getChat(id) {
+    const row = selectChat.get(id);
+    return row ? JSON.parse(row.data_json) : null;
   }
 
   function list() {
@@ -814,6 +843,8 @@ export function openStateStore(path) {
   return {
     save,
     saveImportedThread,
+    saveImportedThreads,
+    getChat,
     list,
     createSchedule,
     getSchedule,

@@ -84,3 +84,11 @@ This checklist maps the proposals in `production-plan.md` into finishable steps.
 - Fixed in source: window controls while the browser pane is open (`cargo check` passes), Main Brain shown offline, composer width, one-line Settings tabs, a fixed favicon. UI checks used the preview server and Playwright screenshots, not the layout gate (still red against stale baselines, left alone).
 - Checks at the last commit: 491 JavaScript tests, 490 pass, 1 skipped, 0 fail; `npm run lint` clean; every route group answered on the real companion through the preview server (shape and status checks).
 
+
+## Session-list refresh cost — 2026-12-11
+
+Phase 1 of `docs/engineering-workspace-plan.md`; not one of the numbered steps above.
+
+- Cause, measured on a copy of the owner's database (368 stored chats, 191 imported, 17 MB of chat bodies): every `/threads` refresh rewrote all imported rows one commit at a time (~560–860 ms), and `stateStore.list()` parsed every chat body (~120 ms, twice for `/state`).
+- Change: unchanged imported rows are skipped and changed ones are written in one transaction; the list drops message bodies in SQLite before parsing; `/state` reads only the selected chat whole.
+- Result on the same copy: list 124 → 36–50 ms; imported saves 859 → 2–4 ms when nothing changed, 14–33 ms when all 191 changed. 512 JavaScript tests: 511 pass, 1 skipped (file-link permission).

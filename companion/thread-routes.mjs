@@ -28,7 +28,8 @@ export function createThreadRoutes(deps) {
       }
       const selectedChatId = d.stateStore?.selectedChatId() || null;
       const chats = d.stateStore?.list() || [];
-      const selectedChat = chats.find((item) => item.id === selectedChatId)?.chat || null;
+      // The list leaves out message bodies; the selected chat is read whole.
+      const selectedChat = selectedChatId ? d.stateStore?.getChat(selectedChatId) || null : null;
       return {
         status: 200,
         data: {
@@ -141,6 +142,7 @@ export function createThreadRoutes(deps) {
         }
       }
       const data = mergeThreadHistory(live, d.stateStore?.list() || []);
+      const imports = [];
       for (const thread of data) {
         const provider = String(thread?.provider || 'codex').toLowerCase();
         const owner = thread?.id ? ownedChats.get(thread.id) : null;
@@ -151,9 +153,10 @@ export function createThreadRoutes(deps) {
           thread.agentRole = owner.agentRole || '';
         }
         if (thread?.id && !thread.cached && (!owner || String(owner.provider || 'codex').toLowerCase() !== provider)) {
-          d.stateStore?.saveImportedThread(thread);
+          imports.push(thread);
         }
       }
+      if (imports.length) d.stateStore?.saveImportedThreads(imports);
       if (codexRefreshSucceeded) {
         const codexIds = new Set(
           live
