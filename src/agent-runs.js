@@ -4,6 +4,7 @@ import { RUN_ANSWER_SANITIZE } from './markdown-safe.js';
 import { splitMemoryCitations } from './message-text.js';
 import { isLiveRun } from './work-state.js';
 import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups } from './runs-board.js';
+import { historyOf, runsOf, scheduleState } from './runs-payload.js';
 
 const PROVIDER_NAMES = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
 
@@ -232,7 +233,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   function setScheduleNotice(message) { get('schedule-status').textContent = String(message || ''); }
   async function refreshSchedules() {
     if (!state.connected) return;
-    try { scheduleData = await api('/schedules'); renderSchedules(); }
+    try { scheduleData = scheduleState(await api('/schedules')); renderSchedules(); }
     catch(error) { setScheduleNotice(error.message); }
   }
   async function loadHistory(id) {
@@ -240,7 +241,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       const result = await api(`/schedules/history?id=${encodeURIComponent(id)}&limit=50`);
       const container = get('schedule-history-items'); container.replaceChildren();
       const history = document.createElement('ol'); history.className='schedule-history-list';
-      for (const item of result.history || []) {
+      for (const item of historyOf(result)) {
         const li=document.createElement('li'); const when=document.createElement('strong'); when.textContent=`${new Date(item.dueAt).toLocaleString()} · ${item.trigger === 'manual' ? 'Run now' : 'Scheduled'} · ${item.state}`;
         const summary=document.createElement('p'); summary.textContent=item.error || item.summary || 'No summary was recorded.';
         const freshness=document.createElement('small'); freshness.textContent='Fresh thread · no prior thread memory'; li.append(when,summary,freshness); history.append(li);
@@ -676,7 +677,8 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     }
     polling = true;
     try {
-      const [{runs}] = await Promise.all([api('/runs'), schedules]);
+      const [reply] = await Promise.all([api('/runs'), schedules]);
+      const runs = runsOf(reply);
       if (notice.dataset.teamOpenError !== 'true') setNotice('');
       lastRuns = runs;
       const ids = new Set(runs.map(run=>run.id));

@@ -63,6 +63,11 @@ function fragment(html) {
   return template.content.firstElementChild;
 }
 
+// The provider a docked transcript wears: its chat's own, else the thread list's.
+export function transcriptProvider(chat, known) {
+  return chat?.provider || known?.provider || '';
+}
+
 export function createChatPane(el, { threadId, surface, onThread = () => {}, describeThread, providerLabel }) {
   const prefix = `dock${++paneCount}`;
   if (!stylesShared) {
@@ -547,7 +552,13 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
       if (!messages.length) transcript.innerHTML = '<p class="side-chat-note">No messages yet.</p>';
       else {
         transcript.querySelector('.side-chat-note')?.remove();
-        surface.renderTranscriptRows(transcript, scroller, { threadId, messages, working: isWorking(chat), busy });
+        surface.renderTranscriptRows(transcript, scroller, {
+          threadId,
+          provider: transcriptProvider(chat, describeThread(side?.threadId || threadId)),
+          messages,
+          working: isWorking(chat),
+          busy,
+        });
         requestAnimationFrame(refold);
       }
     }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sendButtonState } from './chat-pane.js';
+import { sendButtonState, transcriptProvider } from './chat-pane.js';
 
 test('a docked chat sends while idle', () => {
   const state = sendButtonState({ connected: true, threadId: 't1', working: false, hasDraft: true });
@@ -26,4 +26,10 @@ test('the button is off while offline or while a stop is on its way', () => {
     sendButtonState({ connected: true, threadId: 't1', working: true, hasDraft: false, stopPending: true }).disabled,
     true,
   );
+});
+
+test('a docked transcript wears its own chat provider, then the thread list provider', () => {
+  assert.equal(transcriptProvider({ provider: 'claude' }, { provider: 'codex' }), 'claude');
+  assert.equal(transcriptProvider({}, { provider: 'opencode' }), 'opencode');
+  assert.equal(transcriptProvider(null, {}), '');
 });

@@ -19,6 +19,8 @@ import { readableError } from './error-text.js';
 import { wireAccounts } from './accounts.js';
 import { createBrowserViews } from './browser-views.js';
 import { splitMemoryCitations } from './message-text.js';
+import { messageProvider, normalizeMessages } from './transcript-messages.js';
+import { runsOf } from './runs-payload.js';
 import { wirePaneDock, flashPanel } from './pane-dock.js';
 import { createTerminalPane } from './terminal-view.js';
 import { homeRecentCards, greeting } from './home-recent.js';
@@ -26,7 +28,7 @@ import { homeSendPlan, modelMenuGroups, folderChipLabel } from './home-composer.
 import { guideSteps } from './guide-steps.js';
 import { agentCard, cleanVersion } from './agent-cards.js';
 import { recordFeedback, feedbackItems } from './feedback-history.js';
-import { mattSkill, normalizeCapabilities } from './capabilities.js';
+import { capabilityFile, definitionText, mattSkill, normalizeCapabilities } from './capabilities.js';
 import { chatStartAgents, chatFolder, needsFreshChat, keepsSelection } from './chat-start.js';
 import { settingsSection, SETTINGS_SECTIONS, systemTheme, textSizeChoice } from './settings-sections.js';
 import { streamCompanionEvents } from './companion-events.js';
@@ -404,21 +406,23 @@ let editingVersion = 0;
 async function openCapabilityEditor(cap) {
   const version = ++editingVersion;
   editingCapability = null;
-  const path = cap.path || cap.raw?.path || '';
+  const file = capabilityFile(cap);
+  const path = file.path;
   const field = $('#editor-content');
   const save = $('#editor-save');
   setText('#editor-title', cap.name);
   // Windows long-path prefixes (\?\) are an implementation detail, not part of the path.
-  setText('#editor-path', path.replace(/^\\\\\?\\/, '') || 'Workspace preferences');
+  setText('#editor-path', path.replace(/^\\\\\?\\/, '') || (cap.builtin ? 'Workspace preferences' : 'No definition file'));
   setText('#editor-badge', cap.type);
-  setText('#editor-format', cap.builtin ? 'JSON' : path.split('.').pop().toUpperCase());
+  setText('#editor-format', cap.builtin ? 'JSON' : file.format);
   setText('#editor-banner-text', cap.builtin ? 'Edit the display name and description of this built-in.' : 'Save changes to this definition in your library folder.');
   setText('#editor-status', 'Loading…');
   field.value = ''; field.disabled = true; save.disabled = true;
   if (!$('#editor-dialog').open) $('#editor-dialog').showModal();
   try {
+    if (!cap.builtin && file.error) throw new Error(file.error);
     const source = cap.builtin ? JSON.stringify({name:cap.name,description:cap.description},null,2) :
-      (await api('/capability?path='+encodeURIComponent(path))).content;
+      definitionText(await api('/capability?path='+encodeURIComponent(path)));
     if (version !== editingVersion) return;
     // Text areas turn CRLF into LF, so compare without line endings and write
     // the file back with the endings it had.
@@ -1100,43 +1104,7 @@ function cancelReconnect() {
 
 /* ---------------- normalization ---------------- */
 
-function textOf(message) {
-  const content = message?.text ?? message?.content ?? message?.message ?? message?.output ?? '';
-  if (Array.isArray(content)) {
-    return content.map(part => typeof part === 'string' ? part : part?.text || part?.content || '').join('\n').trim();
-  }
-  if (content && typeof content === 'object') return content.text || content.value || '';
-  return String(content || '').trim();
-}
-
 const CHAT_VISIBLE_LIMIT = 160;
-
-function normalizeMessages(payload) {
-  const arr = Array.isArray(payload) ? payload : payload?.messages || payload?.data?.messages || payload?.data || [];
-  if (!Array.isArray(arr)) return [];
-  return arr.map(item => {
-    const text = textOf(item);
-    const originalRole = String(item?.role || item?.author || item?.type || 'agent').toLowerCase();
-    const instructionOutput = /^(system|developer|instruction)$/i.test(originalRole) || /^(?:#{1,3}\s*)?(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|[^\n]{1,180}\.md)\s+instructions?(?:\s+for\b|\s*(?:\r?\n|$))/i.test(text.trim());
-    const declaredOutputType = String(item?.outputType || item?.kind || '').toLowerCase();
-    const toolOutput = /^(?:tool|tool_call|tool_output|function_call|command|activity|exec_command)$/.test(declaredOutputType) || /^(?:tool|command|activity|function_call|exec_command)$/i.test(originalRole) || /^(?:tool call|tool output|calling tool|running command)\s*:/i.test(text.trim());
-    const outputType = instructionOutput ? 'instruction' : toolOutput ? 'tool' : declaredOutputType;
-    return {
-      id: item?.id || '',
-      role: instructionOutput ? 'instruction' : toolOutput ? 'tool' : originalRole,
-      outputType,
-      text,
-      reasoning: typeof item?.reasoning === 'string' ? item.reasoning : '',
-      reasoningTotal: Number.isSafeInteger(item?.reasoningTotal) ? item.reasoningTotal : 0,
-      at: item?.timestamp || item?.at || item?.time || null,
-      attachments: Array.isArray(item?.attachments) ? item.attachments : [],
-      skills: Array.isArray(item?.skills) ? item.skills : [],
-      completedAt: item?.completedAt || null,
-      outputOffset: Number.isSafeInteger(item?.outputOffset) ? item.outputOffset : null,
-      command: item?.command || '', output: item?.output || '', status: item?.status || '', exitCode: item?.exitCode,
-    };
-  }).filter(m => m.text || m.reasoning || m.attachments.length);
-}
 
 function normalizeThreads(payload) {
   if (Array.isArray(payload?.workingThreadIds)) {
@@ -3396,7 +3364,7 @@ function wireTargets() {
   });
 
   $('#editor-copy-path')?.addEventListener('click', () => {
-    const p = $('#editor-path')?.textContent;
+    const p = editingCapability?.path.replace(/^\\\\\?\\/, '');
     if (p) {
       navigator.clipboard?.writeText(p);
       flashSuccess($('#editor-copy-path'), 'Copied file path to clipboard');
@@ -5292,30 +5260,11 @@ function revealTranscriptDetails(details) {
   });
 }
 
-function resolveMessageProvider(message, index, allMessages) {
-  const direct = String(message?.provider || message?.raw?.provider || '').toLowerCase();
-  if (direct) return direct;
-  const model = String(message?.model || message?.raw?.model || '').toLowerCase();
-  if (model.startsWith('opencode')) return 'opencode';
-  if (model.startsWith('claude') || model.startsWith('anthropic/')) return 'claude';
-  if (model.startsWith('openai') || model.startsWith('gpt') || model.startsWith('codex')) return 'codex';
-
-  if (/user|human/.test(message?.role) && Array.isArray(allMessages) && index >= 0) {
-    for (let i = index + 1; i < allMessages.length; i++) {
-      if (!/user|human/.test(allMessages[i]?.role)) {
-        const nextDirect = String(allMessages[i]?.provider || allMessages[i]?.raw?.provider || '').toLowerCase();
-        if (nextDirect) return nextDirect;
-        const nextModel = String(allMessages[i]?.model || allMessages[i]?.raw?.model || '').toLowerCase();
-        if (nextModel.startsWith('opencode')) return 'opencode';
-        if (nextModel.startsWith('claude') || nextModel.startsWith('anthropic/')) return 'claude';
-        if (nextModel.startsWith('openai') || nextModel.startsWith('gpt') || nextModel.startsWith('codex')) return 'codex';
-      } else {
-        break;
-      }
-    }
-  }
-
-  return modelProviderFromId(composerModelId()) || state.chat?.provider || (state.selected ? threadProvider(threadById(state.selected)) : null) || 'codex';
+// The transcript's own chat provider wins over the composer's current model, so a
+// docked chat never borrows the main chat's logo.
+function resolveMessageProvider(message, index, allMessages, chatProvider) {
+  return messageProvider(message, index, allMessages, chatProvider)
+    || modelProviderFromId(composerModelId());
 }
 
 function renderChatHistory() {
@@ -5891,7 +5840,7 @@ function renderChat() {
       </div>`;
   } else {
     const transcriptStart = performance.now();
-    renderTranscriptRows(host, scroller, { threadId: data?.threadId, messages, working, busy: state.chatBusy });
+    renderTranscriptRows(host, scroller, { threadId: data?.threadId, provider: data?.provider, messages, working, busy: state.chatBusy });
     window.__perfTrace?.push({ name: 'renderTranscriptRows', ms: performance.now() - transcriptStart, count: messages.length });
     renderChatHistoryPager(host, data);
   }
@@ -5941,7 +5890,7 @@ function fillThinking(thinking) {
     .finally(() => { meta.loading = false; });
 }
 
-function renderTranscriptRows(host, scroller, { threadId, messages, working, busy }) {
+function renderTranscriptRows(host, scroller, { threadId, provider, messages, working, busy }) {
   const perfParts = window.__perfTrace ? { provider: 0, create: 0, insert: 0, when: 0, selection: 0, userText: 0, markdown: 0, disclosure: 0, thinking: 0, timestamp: 0, other: 0 } : null;
   const wasFollowing = scroller && scroller.dataset.userScrolledUp !== 'true'
     && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 40;
@@ -5984,7 +5933,7 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
     const instruction = message.outputType === 'instruction' || message.role === 'instruction';
     const tool = instruction || message.outputType === 'tool' || /tool|command|activity/.test(message.role);
     const providerStarted = perfParts ? performance.now() : 0;
-    const prov = resolveMessageProvider(message, index, messages);
+    const prov = resolveMessageProvider(message, index, messages, provider);
     if (perfParts) perfParts.provider += performance.now() - providerStarted;
     const key = keys[index];
     let row = rows.get(key);
@@ -6018,6 +5967,8 @@ function renderTranscriptRows(host, scroller, { threadId, messages, working, bus
     } else {
       const cls = tool ? 'chat-tool' : user ? `chat-msg me provider-${prov}` : `chat-msg agent provider-${prov}`;
       if (row.className !== cls) row.className = cls;
+      const avatar = row.dataset.provider !== prov && row.querySelector(':scope > .chat-avatar.is-provider');
+      if (avatar) { avatar.title = providerLabel(prov); avatar.innerHTML = providerLogoMarkup(prov); }
       row.dataset.provider = prov;
     }
     const insertStarted = perfParts ? performance.now() : 0;
@@ -6227,7 +6178,7 @@ function appendOptimisticChat(text) {
   if (!host.querySelector('.chat-inner')) host.innerHTML = '<div class="chat-inner"></div>';
   const inner = host.querySelector('.chat-inner');
   const row = document.createElement('div');
-  const prov = modelProviderFromId(composerModelId()) || state.chat?.provider || threadProvider(state.chat) || 'codex';
+  const prov = resolveMessageProvider(null, -1, [], state.chat?.provider);
   row.className = `chat-msg me provider-${prov}`;
   row.dataset.provider = prov;
   row.dataset.optimistic = 'true';
@@ -8917,8 +8868,7 @@ async function refreshLiveRuns() {
   if (liveRunsReading) { liveRunsAgain = true; return; }
   liveRunsReading = true;
   try {
-    const { runs = [] } = await api('/runs');
-    const live = runs.filter(isLiveRun).length;
+    const live = runsOf(await api('/runs')).filter(isLiveRun).length;
     if (live !== state.liveRuns) { state.liveRuns = live; updateSidebarWork(); }
   } catch {}
   finally {

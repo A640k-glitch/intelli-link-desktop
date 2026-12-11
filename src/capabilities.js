@@ -31,3 +31,19 @@ export function normalizeCapabilities(payload) {
     };
   });
 }
+
+// The file behind a capability, and the format badge the editor shows for it.
+export function capabilityFile(cap) {
+  const path = String(cap?.path || cap?.raw?.path || '');
+  if (!path) return { path: '', format: '', error: 'This capability has no definition file to open.' };
+  const name = path.split(/[\\/]/).pop();
+  const dot = name.lastIndexOf('.');
+  return { path, format: dot > 0 ? name.slice(dot + 1).toUpperCase() : 'TEXT', error: '' };
+}
+
+// The companion's /capability reply must carry the file as text.
+export function definitionText(reply) {
+  if (typeof reply?.content !== 'string')
+    throw new Error('The companion did not send this file’s contents. Try again.');
+  return reply.content;
+}
