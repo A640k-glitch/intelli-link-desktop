@@ -102,3 +102,37 @@ test('a failed reply keeps the card only if OpenCode still lists the request', a
   await assert.rejects(bridge.resolve('opencode-permission:chat1:per_1', { decision: 'accept' }), /boom/);
   assert.equal(bridge.list().length, 1);
 });
+
+test('auto mode answers a request once, without showing a card', async () => {
+  const calls = [];
+  const emitted = [];
+  const bridge = openCodePermissions(
+    async (path, options) => {
+      if (options) calls.push([path, JSON.parse(options.body)]);
+    },
+    (id) => id === 'chat1',
+    (name, data) => emitted.push([name, data]),
+    () => 'auto',
+  );
+  bridge.event({ type: 'permission.asked', data: asked() });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [['/api/session/chat1/permission/per_1/reply', { decision: 'once' }]]);
+  assert.deepEqual(emitted, []);
+  assert.deepEqual(bridge.list(), []);
+});
+
+test('auto mode falls back to the card when the reply fails', async () => {
+  const emitted = [];
+  const bridge = openCodePermissions(
+    async (_path, options) => {
+      if (options) throw Error('offline');
+    },
+    () => true,
+    (name, data) => emitted.push([name, data]),
+    () => 'auto',
+  );
+  bridge.event({ type: 'permission.asked', data: asked() });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(emitted.length, 1);
+  assert.equal(bridge.list().length, 1);
+});

@@ -3,6 +3,7 @@ import { chatHistoryFolds as foldsAt } from './chat-history-fold.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
 import { keepFlagsTogether } from './command-flags.js';
+import { currentLevel, permissionMenuMarkup } from './permission-levels.js';
 import { isSkillSuggestion, skillSuggestApproval, skillSuggestCopy, skillSuggestDecision } from './skill-suggestion-approval.js';
 import { isToolApproval, toolApprovalDetail, toolApprovalTitle } from './tool-approval-text.js';
 import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
@@ -291,6 +292,7 @@ function renderHomeComposer() {
     setText('#home-model-label', model?.displayName || 'Connect account');
     modelButton.title = model ? `${model.displayName} · Model for new chats` : 'Connect a provider to choose a model';
   }
+  renderPermissionChips();
   const input = $('#quick-input');
   if (input) input.placeholder = target ? `Message “${target.title}”…` : 'Message your agent…';
 }
@@ -6943,6 +6945,7 @@ function renderChatModelSelect() {
     ? 'Model and reasoning changes apply when starting a turn. An active turn keeps its settings.'
     : models.length ? 'Current conversations keep their original model.' : 'Connect a provider to choose a model.');
   renderLimitNotice();
+  renderPermissionChips();
 }
 
 function codexPermissionDescription(mode) {
@@ -6962,9 +6965,10 @@ async function loadProviders(silent = true, force = false) {
     return;
   }
   try {
-    const [snapshotResult, codexConfigResult] = await Promise.allSettled([
+    const [snapshotResult, codexConfigResult, openCodeConfigResult] = await Promise.allSettled([
       api('/providers' + ((force || !silent) ? '?refresh=true' : '')),
       api('/codex/config'),
+      api('/opencode/config'),
     ]);
     if (revision !== providerSnapshotRevision) return;
     if (snapshotResult.status === 'fulfilled') {
@@ -6996,7 +7000,15 @@ async function loadProviders(silent = true, force = false) {
       if (permissionSelect) permissionSelect.value = state.codexPermissionMode;
       setText('#codex-permission-help', codexPermissionDescription(state.codexPermissionMode));
     }
+    if (openCodeConfigResult.status === 'fulfilled') {
+      state.openCodePermissionMode = openCodeConfigResult.value?.permissionMode === 'auto' ? 'auto' : 'ask';
+      const openCodeSelect = $('#opencode-permission-mode');
+      if (openCodeSelect) openCodeSelect.value = state.openCodePermissionMode;
+    }
     state.claude = providerById('claude') || null;
+    const claudeSelect = $('#claude-permission');
+    if (claudeSelect && state.claude?.permissionMode) claudeSelect.value = state.claude.permissionMode;
+    renderPermissionChips();
     ensureSelectedModel();
     renderProviders();
     renderChatModelSelect();
@@ -7609,6 +7621,66 @@ async function saveClaudePermission() {
     if (state.claude) state.claude.permissionMode = mode;
     toast('Claude permission mode saved');
   } catch (error) {
+    if (select) select.value = state.claude?.permissionMode || 'acceptEdits';
+    toast(errorMessage(error), 'err');
+  }
+}
+
+// The permission chips beside the model pickers show and change the level of
+// the provider the picked model belongs to.
+function providerPermissionValue(provider) {
+  if (provider === 'claude') return state.claude?.permissionMode;
+  if (provider === 'codex') return state.codexPermissionMode;
+  return state.openCodePermissionMode;
+}
+
+function renderPermissionChips() {
+  const chips = [
+    ['#chat-permission-select', '#chat-permission-name', '#chat-permission-menu', composerModelId()],
+    ['#home-permission', '#home-permission-label', '#home-permission-menu', state.selectedModel],
+  ];
+  for (const [buttonSelector, nameSelector, menuSelector, modelId] of chips) {
+    const button = $(buttonSelector);
+    const menu = $(menuSelector);
+    if (!button || !menu) continue;
+    const provider = modelId ? modelProviderFromId(modelId) : '';
+    const level = currentLevel(provider, providerPermissionValue(provider));
+    button.hidden = !level;
+    if (!level) continue;
+    setText(nameSelector, level.label);
+    button.title = `Permissions: ${level.label} · ${level.hint}`;
+    button.setAttribute('aria-label', `Permission level: ${level.label}`);
+    menu.dataset.provider = provider;
+    const markup = permissionMenuMarkup(provider, providerPermissionValue(provider), esc);
+    if (menu.dataset.markup !== markup) {
+      menu.dataset.markup = markup;
+      menu.innerHTML = markup;
+    }
+  }
+}
+
+async function pickPermissionLevel(provider, value) {
+  const [selector, save] = {
+    claude: ['#claude-permission', saveClaudePermission],
+    codex: ['#codex-permission-mode', saveCodexPermissionMode],
+    opencode: ['#opencode-permission-mode', saveOpenCodePermissionMode],
+  }[provider] || [];
+  const select = selector && $(selector);
+  if (!select) return;
+  select.value = value;
+  await save();
+  renderPermissionChips();
+}
+
+async function saveOpenCodePermissionMode() {
+  const select = $('#opencode-permission-mode');
+  const mode = select?.value === 'auto' ? 'auto' : 'ask';
+  try {
+    const result = await api('/opencode/config', { method: 'POST', body: { permissionMode: mode } });
+    state.openCodePermissionMode = result.permissionMode || mode;
+    toast(mode === 'auto' ? 'OpenCode will run tools without asking' : 'OpenCode will ask for approval');
+  } catch (error) {
+    if (select) select.value = state.openCodePermissionMode || 'ask';
     toast(errorMessage(error), 'err');
   }
 }
@@ -9931,6 +10003,14 @@ function wire() {
     else submitSessionFeedback();
   });
   $('#codex-permission-mode')?.addEventListener('change', saveCodexPermissionMode);
+  $('#opencode-permission-mode')?.addEventListener('change', saveOpenCodePermissionMode);
+  document.addEventListener('click', event => {
+    const option = event.target.closest?.('.permission-option');
+    const menu = option?.closest('.permission-menu');
+    if (!menu) return;
+    menu.hidePopover?.();
+    void pickPermissionLevel(menu.dataset.provider, option.dataset.level);
+  });
 
   $('#chat-processes-btn')?.addEventListener('click', event => {
     const button = event.currentTarget;

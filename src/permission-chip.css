@@ -1,0 +1,18 @@
+/* Permission level menu rows (chip beside the model picker). */
+.permission-menu .permission-option { display: grid; gap: 1px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.permission-menu .permission-option:hover, .permission-menu .permission-option[aria-checked="true"] { background: var(--glass); }
+.permission-menu .permission-option strong { font-size: 12.5px; font-weight: 600; }
+.permission-menu .permission-option small { font-size: 11px; color: var(--text-3); }
+.permission-menu .permission-option:focus, .permission-menu .permission-option:focus-visible { outline: none; }
+
+/* The chip sits next to the model picker, inside the picker's own grid cell. */
+.chat-model-control { display: inline-flex; align-items: center; gap: 2px; }
+.home-model-group { display: flex; align-items: center; gap: 2px; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick .home-model-group { grid-area: meta; justify-self: end; max-width: 58%; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #home-permission { height: 26px !important; min-height: 26px !important; margin: 4px 0 0 !important; padding: 0 6px !important; gap: 5px !important; font-size: 12px !important; color: var(--v2-text-2) !important; }
+/* In a narrow composer the model name shrinks (with an ellipsis) so the chip stays visible. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card .chat-model-control { min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card #chat-model-select { flex: 0 1 auto; min-width: 0 !important; max-width: 100% !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card #chat-permission-select { flex: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card :is(#chat-model-select, #chat-permission-select) { width: auto !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card .chat-model-control { display: flex !important; align-items: center; max-width: 100% !important; }

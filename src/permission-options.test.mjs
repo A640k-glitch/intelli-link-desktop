@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+const routes = readFileSync(new URL('../companion/claude-routes.mjs', import.meta.url), 'utf8');
+
+function optionValues(id) {
+  const select = html.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)</select>`));
+  assert.ok(select, `${id} exists`);
+  return [...select[1].matchAll(/value="([^"]+)"/g)].map((match) => match[1]);
+}
+
+test('every Claude permission option is a mode the companion accepts', () => {
+  const accepted = routes.match(/PERMISSION_MODES = \[([^\]]+)\]/)[1].match(/'([^']+)'/g).map((v) => v.slice(1, -1));
+  const options = optionValues('claude-permission');
+  assert.ok(options.length >= 4);
+  for (const value of options) assert.ok(accepted.includes(value), `${value} is accepted`);
+});
+
+test('the three provider permission levels live in Settings > Permissions', () => {
+  const pane = html.slice(html.indexOf('id="pane-permissions"'));
+  for (const id of ['codex-permission-mode', 'claude-permission', 'opencode-permission-mode']) {
+    assert.ok(pane.slice(0, pane.indexOf('id="pane-', 20)).includes(`id="${id}"`), `${id} is in the pane`);
+  }
+});

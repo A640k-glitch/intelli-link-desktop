@@ -54,6 +54,7 @@ import { createRunsRoutes } from './runs-routes.mjs';
 import { createLiveRoutes } from './live-routes.mjs';
 import { createChatDictation } from './chat-dictation.mjs';
 import { createClaudeRoutes } from './claude-routes.mjs';
+import { createOpenCodeConfigRoutes, openCodePermissionMode } from './opencode-config-routes.mjs';
 import { createAccountRoutes } from './account-routes.mjs';
 import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
 import { createOpenCodeAccounts } from './opencode-accounts.mjs';
@@ -1954,7 +1955,7 @@ async function getOpenCodeModels() {
 // OpenCode sessions this companion owns, keyed by OpenCode session id.
 const openCodeSessions = new Map();
 const openForms = openCodeQuestions(opencodeFetch, id => openCodeSessions.has(id), emit);
-const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit);
+const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit, () => openCodePermissionMode(libraryCache));
 const openCodeSyncTimers = new Map();
 let openCodeEventController = null;
 let openCodeEventRetry = null;
@@ -4411,6 +4412,7 @@ const liveRoutes = createLiveRoutes(() => ({
   get stateStore() { return stateStore; },
 }));
 
+const openCodeConfigRoutes = createOpenCodeConfigRoutes({ parseBody, readConfig: readLibraryConfig, writeConfig: writeLibraryConfig });
 const claudeRoutes = createClaudeRoutes({
   parseBody: text => parseBody(text),
   authStatus: refresh => claudeAuthStatus(refresh),
@@ -4516,6 +4518,8 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   const providerRoutesResult = await providerRoutes.handle(method, pathname, searchParams, bodyText);
   if (providerRoutesResult) return providerRoutesResult;
 
+  const openCodeConfigResult = await openCodeConfigRoutes.handle(method, pathname, bodyText);
+  if (openCodeConfigResult) return openCodeConfigResult;
   const openCodeAccountResult = await openCodeAccountRoutes.handle(method, pathname, bodyText);
   if (openCodeAccountResult) return openCodeAccountResult;
   const accountResult = await accountRoutes.handle(method, pathname, bodyText);
@@ -4764,6 +4768,7 @@ function startHttp() {
     }
   });
 
+  void readLibraryConfig(); // OpenCode's auto-approve choice is read synchronously from this cache
   server.listen(PORT, HOST, () => {
     log('');
     log('  Intelli-Link companion');

@@ -4,7 +4,8 @@
 const METHOD = 'opencode/permission';
 const REPLY = { accept: 'once', session: 'always' };
 
-export function openCodePermissions(request, attached, emit) {
+// mode() is 'auto' when the user chose to approve OpenCode requests automatically.
+export function openCodePermissions(request, attached, emit, mode = () => 'ask') {
   const pending = new Map();
   let revision = 0;
   const key = (session, id) => `opencode-permission:${session}:${id}`;
@@ -25,8 +26,29 @@ export function openCodePermissions(request, attached, emit) {
         description: String(permission.message || ''),
       },
     };
-    pending.set(id, { permission, approval });
+    const entry = { permission, approval };
+    pending.set(id, entry);
+    if (mode() === 'auto') {
+      entry.auto = true;
+      void autoApprove(id, entry);
+      return;
+    }
     emit('approval', approval);
+  }
+
+  // Answer once on the user's behalf. If OpenCode can't be reached, show the card instead.
+  async function autoApprove(id, entry) {
+    const { permission } = entry;
+    try {
+      await request(`/api/session/${encodeURIComponent(permission.sessionID)}/permission/${encodeURIComponent(permission.id)}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: 'once' }),
+      });
+      pending.delete(id);
+    } catch {
+      entry.auto = false;
+      if (pending.get(id) === entry) emit('approval', entry.approval);
+    }
   }
 
   function close(id) {
@@ -79,5 +101,5 @@ export function openCodePermissions(request, attached, emit) {
     }
   }
 
-  return { list: () => [...pending.values()].map((entry) => entry.approval), event, recover, resolve };
+  return { list: () => [...pending.values()].filter((entry) => !entry.auto).map((entry) => entry.approval), event, recover, resolve };
 }

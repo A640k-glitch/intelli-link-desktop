@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="doc-reader.css?v=4.3.0" />
   <link rel="stylesheet" href="ink-kryptonite-polish.css?v=4.3.0" />
   <link rel="stylesheet" href="command-flags.css?v=4.3.0" />
+  <link rel="stylesheet" href="permission-chip.css?v=4.3.0" />
 </head>
 
 <body>
@@ -491,8 +492,12 @@
                       </select>
                     </div>
                     <span class="compose-foot-grow"></span>
+                    <div class="home-model-group">
                     <button type="button" class="home-model" id="home-model" aria-haspopup="menu" aria-expanded="false" title="Model for new chats"><span id="home-model-label">Choose model</span><svg class="ic chev" aria-hidden="true"><use href="#i-chev" /></svg></button>
                     <div class="popmenu home-menu home-model-menu" id="home-model-menu" role="menu" hidden></div>
+                    <button type="button" class="home-model" id="home-permission" popovertarget="home-permission-menu" aria-label="Permission level" hidden><span id="home-permission-label"></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev" /></svg></button>
+                    <div popover id="home-permission-menu" class="account-menu permission-menu" aria-label="Permission level"></div>
+                    </div>
                     <button type="button" class="composer-icon" id="home-mic" aria-label="Dictate a message" aria-pressed="false" title="Dictate"><svg class="ic" aria-hidden="true"><use href="#i-mic" /></svg></button>
                     <button class="btn primary" id="quick-send" aria-label="Send" title="Send (Enter)"><svg class="ic" aria-hidden="true">
                         <use href="#i-arrow-up" />
@@ -874,6 +879,10 @@
                           </div>
                           <div id="chat-model-rows"></div>
                         </div>
+                        <button type="button" class="cselect-btn" id="chat-permission-select" popovertarget="chat-permission-menu" aria-label="Permission level" hidden>
+                          <span id="chat-permission-name"></span>
+                        </button>
+                        <div popover id="chat-permission-menu" class="account-menu permission-menu" aria-label="Permission level"></div>
                       </div>
                     </div>
                   </form>
@@ -1256,6 +1265,23 @@
                           <option value="ask">Ask for approval</option>
                           <option value="auto">Approve for me</option>
                           <option value="full">Full access</option>
+                        </select></label>
+                      </div>
+                      <div class="row codex-permission-row">
+                        <div class="row-label"><strong>Claude actions</strong><small>Applies to the next message in any Claude chat. Allow everything runs commands and edits without asking.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">Claude permission level</span><select class="select" id="claude-permission">
+                          <option value="manual">Ask for approval</option>
+                          <option value="acceptEdits">Accept file edits</option>
+                          <option value="auto">Approve for me</option>
+                          <option value="bypassPermissions">Allow everything</option>
+                          <option value="plan">Plan only · no changes</option>
+                        </select></label>
+                      </div>
+                      <div class="row codex-permission-row">
+                        <div class="row-label"><strong>OpenCode actions</strong><small id="opencode-permission-help">Choose whether OpenCode asks before it runs a tool.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">OpenCode permission level</span><select class="select" id="opencode-permission-mode" aria-describedby="opencode-permission-help">
+                          <option value="ask">Ask for approval</option>
+                          <option value="auto">Approve automatically</option>
                         </select></label>
                       </div>
                       <div class="row">
@@ -2144,15 +2170,6 @@
       </div>
 
       <div id="claude-signed-in" class="claude-block" hidden>
-        <div class="claude-option">
-          <div><strong>Permission mode</strong><small>How Claude handles edits and commands in the app.</small></div>
-          <select class="select" id="claude-permission">
-            <option value="default">Ask for approval</option>
-            <option value="acceptEdits">Accept file edits automatically</option>
-            <option value="bypassPermissions">Bypass permission prompts</option>
-            <option value="plan">Plan only · no changes</option>
-          </select>
-        </div>
         <div class="inline-control">
           <button type="button" class="btn tiny" id="claude-refresh"><svg class="ic">
               <use href="#i-refresh" />
