@@ -8,6 +8,7 @@ function setup(over = {}) {
   const deps = {
     approvals: new Map([[1, { id: 1, method: 'approve', params: { a: 1 } }]]),
     openForms: { list: () => [{ id: 'opencode:x' }], resolve: async (id) => `form:${id}` },
+    openPermissions: { list: () => [{ id: 'opencode-permission:s:p' }], resolve: async (id) => `permission:${id}` },
     ownedChats: new Map(),
     parseBody: (text) => JSON.parse(text || '{}'),
     resolveApproval: (id, body) => {
@@ -41,7 +42,7 @@ test('stop with scope all stops working chats, working runs, voice and the sign-
   const t = setup({ chat });
   const result = await t.call('POST', '/stop', {});
   assert.equal(result.status, 200);
-  assert.deepEqual(result.data.stopped, { chats: 1, runs: 1, voice: true, approvals: 1, login: true });
+  assert.deepEqual(result.data.stopped, { chats: 1, runs: 1, voice: true, approvals: 2, login: true });
   assert.equal(chat.state, 'idle');
   assert.deepEqual(t.killed, ['listener', 'login']);
 });
@@ -59,12 +60,16 @@ test('approvals: resolve routes OpenCode forms apart, requires an id, and lists 
   const t = setup();
   assert.equal((await t.call('POST', '/approval', {})).status, 400);
   assert.equal((await t.call('POST', '/approval', { id: 'opencode:x' })).data.result, 'form:opencode:x');
+  assert.equal(
+    (await t.call('POST', '/approval', { id: 'opencode-permission:s:p' })).data.result,
+    'permission:opencode-permission:s:p',
+  );
   assert.equal((await t.call('POST', '/approval', { id: 1, decision: 'accept' })).data.result, 'done');
   assert.deepEqual(t.calls, [['resolve', 1, 'accept']]);
   const listed = await t.call('GET', '/approvals');
   assert.deepEqual(
     listed.data.data.map((entry) => entry.id),
-    [1, 'opencode:x'],
+    [1, 'opencode:x', 'opencode-permission:s:p'],
   );
 });
 

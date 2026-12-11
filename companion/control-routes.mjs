@@ -14,6 +14,7 @@ export function createControlRoutes(deps) {
       interruptRun,
       listRuns,
       openForms,
+      openPermissions,
       ownedChats,
       parseBody,
       resolveApproval,
@@ -77,6 +78,12 @@ export function createControlRoutes(deps) {
             stopped.approvals++;
           } catch {}
         }
+        for (const entry of openPermissions?.list() || []) {
+          try {
+            await openPermissions.resolve(entry.id, { decision: 'cancel' });
+            stopped.approvals++;
+          } catch {}
+        }
       }
       if (scope === 'all' || scope === 'runs') {
         for (const run of listRuns()) {
@@ -111,9 +118,12 @@ export function createControlRoutes(deps) {
     if (method === 'POST' && pathname === '/approval') {
       const body = parseBody(bodyText);
       if (body?.id === undefined) return { status: 400, data: { error: 'Missing approval id.' } };
-      const result = String(body.id).startsWith('opencode:')
+      const id = String(body.id);
+      const result = id.startsWith('opencode:')
         ? await openForms.resolve(body.id, body)
-        : resolveApproval(body.id, body);
+        : id.startsWith('opencode-permission:')
+          ? await openPermissions.resolve(id, body)
+          : resolveApproval(body.id, body);
       return { status: 200, data: { ok: true, result } };
     }
 
@@ -123,7 +133,7 @@ export function createControlRoutes(deps) {
         data: {
           data: [...approvals.values()]
             .map((entry) => ({ id: entry.id, method: entry.method, params: entry.params }))
-            .concat(openForms.list()),
+            .concat(openForms.list(), openPermissions.list()),
         },
       };
     }

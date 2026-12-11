@@ -19,6 +19,7 @@
 
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { openCodePermissions } from './opencode-permissions.mjs';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
@@ -1951,6 +1952,7 @@ async function getOpenCodeModels() {
 // OpenCode sessions this companion owns, keyed by OpenCode session id.
 const openCodeSessions = new Map();
 const openForms = openCodeQuestions(opencodeFetch, id => openCodeSessions.has(id), emit);
+const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit);
 const openCodeSyncTimers = new Map();
 let openCodeEventController = null;
 let openCodeEventRetry = null;
@@ -2149,6 +2151,7 @@ function finishOpenCodeTurn(session, state, error = null) {
 
 function handleOpenCodeEvent(event) {
   openForms.event(event);
+  openPermissions.event(event);
   const data = event?.data || {};
   const type = String(event?.type || '');
   if (type === 'session.created' || type === 'session.updated') {
@@ -2307,6 +2310,7 @@ async function startOpenCodeEvents() {
     });
     if (!res.ok || !res.body) throw new Error('OpenCode event stream ' + res.status);
     void openForms.recover().catch(() => {});
+    void openPermissions.recover().catch(() => {});
     void rehydrateOpenCodeChats();
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -4009,6 +4013,7 @@ async function loadChatThread(input) {
     }
     openCodeSessions.set(nativeId, selected);
     void openForms.recover(input.threadId).catch(() => {});
+    void openPermissions.recover(nativeId).catch(() => {});
     await syncOpenCodeSession(selected, { quick: true }).catch(() => {});
     await syncOpenCodeInbox(selected).catch(() => {});
   }
@@ -4153,6 +4158,7 @@ const controlRoutes = createControlRoutes(() => ({
   interruptRun,
   listRuns,
   openForms,
+  openPermissions,
   ownedChats,
   parseBody,
   resolveApproval,
