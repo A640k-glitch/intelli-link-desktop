@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { link, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createWorkspaceFileRoutes } from './workspace-files.mjs';
 
 async function fixture(t, options = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'intelli-workspace-files-'));
+  // The real resolver hands over canonical paths. CI temp folders can be 8.3 short names (RUNNER~1).
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'intelli-workspace-files-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   function git(...args) {
     return execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8' }).trim();
