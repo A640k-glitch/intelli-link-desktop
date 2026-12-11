@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forkedMessageText } from './chat-fork.mjs';
+import { createClaudeContext } from './claude-context.mjs';
 
 const MODEL_SEARCH_CHARS = 3_000_000;
 const transcriptCache = new Map();
@@ -261,13 +262,14 @@ function claudeAttachments(entry, sessionId) {
   return attachments;
 }
 
-function applyTranscriptLine(line, messages, toolById, sessionId) {
+function applyTranscriptLine(line, messages, toolById, sessionId, context) {
   let entry;
   try {
     entry = JSON.parse(line);
   } catch {
     return [];
   }
+  context?.add(entry);
   if (entry.isSidechain || (entry.type !== 'user' && entry.type !== 'assistant')) return [];
   const out = [];
   if (entry.type === 'user' && Array.isArray(entry.message?.content)) {
@@ -313,7 +315,7 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
   if (!info) return null;
   let cached = parsedTranscripts.get(path);
   if (!cached || info.size < cached.offset) {
-    cached = { offset: 0, messages: [], toolById: new Map(), historyTruncated: false };
+    cached = { offset: 0, messages: [], toolById: new Map(), historyTruncated: false, context: createClaudeContext() };
   }
   const tail = [];
   if (info.size > cached.offset) {
@@ -328,7 +330,7 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
       if (end >= 0) {
         for (const line of buffer.subarray(0, end).toString('utf8').split('\n')) {
           if (!line.trim()) continue;
-          applyTranscriptLine(line, cached.messages, cached.toolById, sessionId);
+          applyTranscriptLine(line, cached.messages, cached.toolById, sessionId, cached.context);
         }
         if (cached.messages.length > KEEP_MESSAGES) {
           cached.messages = cached.messages.slice(-KEEP_MESSAGES);
@@ -352,6 +354,7 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
   return {
     messages: messages.slice(-Math.max(1, limit)),
     historyTruncated: cached.historyTruncated || messages.length > limit,
+    usage: cached.context.snapshot(),
   };
 }
 

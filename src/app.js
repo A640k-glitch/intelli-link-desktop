@@ -3,6 +3,7 @@ import { chatHistoryFolds as foldsAt } from './chat-history-fold.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
 import { keepFlagsTogether } from './command-flags.js';
+import { isClaudeUsage, lastCallContext } from './context-used.js';
 import { currentLevel, permissionMenuMarkup } from './permission-levels.js';
 import { isSkillSuggestion, skillSuggestApproval, skillSuggestCopy, skillSuggestDecision } from './skill-suggestion-approval.js';
 import { isToolApproval, toolApprovalDetail, toolApprovalTitle } from './tool-approval-text.js';
@@ -1498,7 +1499,7 @@ function normalizeUsage(raw, provider, model) {
   const total = raw.total_token_usage || raw.totalTokenUsage || raw.total_tokens || raw.totalTokens || raw.total || raw.tokens || null;
   const last = raw.last_token_usage || raw.lastTokenUsage || raw.last || null;
 
-  if (total || last || raw.model_context_window != null || raw.context_window != null) {
+  if (!isClaudeUsage(raw) && (total || last || raw.model_context_window != null || raw.context_window != null)) {
     const t = total || raw;
     const l = last || t;
     const input = usageNumber(t.input_tokens ?? t.inputTokens ?? t.tokens_in ?? t.input);
@@ -1507,7 +1508,7 @@ function normalizeUsage(raw, provider, model) {
     const cacheRead = usageNumber(t.cached_input_tokens ?? t.cachedInputTokens ?? t.cache_read_input_tokens);
     const cacheWrite = usageNumber(t.cache_write_input_tokens ?? t.cacheWriteInputTokens ?? t.cache_creation_input_tokens);
     const totalTokens = usageNumber(t.total_tokens ?? t.totalTokens ?? t.tokens ?? total) || input + output;
-    const lastInput = usageNumber(l.input_tokens ?? l.inputTokens ?? l.tokens_in ?? l.input) || input;
+    const lastInput = last ? lastCallContext(l) : input;
     const rawModelId = raw.model || raw.modelId || raw.model_id || '';
     const modelCatalogWindow = model ? allModels().find(m => m.id === model)?.contextWindow : null;
     const rawContextWindow = usageNumber(raw.model_context_window ?? raw.modelContextWindow ?? raw.context_window ?? raw.contextWindow);
@@ -10142,6 +10143,11 @@ function wire() {
   openChatInMain = threadId => selectChatThread(threadId);
   async function selectChatThread(threadId) {
     if (!threadId || !state.connected) return;
+    // A chat open in the split is not opened a second time in the main view: show that pane. Fork it to continue elsewhere.
+    if (paneDock?.dockedChatIds().includes(threadId)) {
+      if (state.chat?.threadId === threadId && state.currentView === 'chat') paneDock.close(`chat:${threadId}`);
+      else { paneDock.focus(`chat:${threadId}`); return; }
+    }
     const intent = ++chatSelectionIntent;
     // Ignore a periodic chat refresh that started before this selection.
     chatRevision++;

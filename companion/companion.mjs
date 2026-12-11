@@ -61,6 +61,7 @@ import { createOpenCodeAccounts } from './opencode-accounts.mjs';
 import { createScheduleService } from './schedule-service.mjs';
 import { openStateStore, canonicalId } from './state-store.mjs';
 import { displayUserText, mergeThreadHistory, openCodeUserText } from './thread-history.mjs';
+import { createClaudeContext } from './claude-context.mjs';
 import { listClaudeThreads, readClaudeTranscript, readClaudeImage, claudeUsageEntries } from './claude-history.mjs';
 import { fetchClaudeUsage, readClaudeCliToken, currentClaudeUsage, mergeClaudeUsage } from './claude-usage.mjs';
 import { forkContextFrom, withForkContext, forkedMessageText } from './chat-fork.mjs';
@@ -1517,7 +1518,9 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
     cwd: session.cwd,
   });
 
+  const turnContext = createClaudeContext(); // this turn's calls: the newest one is what the chat's context holds
   const handleEvent = event => {
+    turnContext.add(event);
     if (!event || typeof event !== 'object') return;
     if (permissions.handle(event)) return;
     if (event.type === 'system' && event.subtype === 'init') {
@@ -1631,6 +1634,12 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
           : Number(event.total_cost_usd || 0);
         session.usage = claudeUsageSnapshot(modelId, turn, session.usage, { turnCost, costKind: 'subscription' });
         session.usage.provider_total_cost_usd = event.total_cost_usd != null ? Number(event.total_cost_usd) : null;
+        // The result adds up every call of the turn; the context is only what the newest call held.
+        const turnState = turnContext.snapshot();
+        if (turnState?.last) {
+          session.usage.last = turnState.last;
+          session.usage.context_window = Math.max(session.usage.context_window || 0, turnState.context_window);
+        }
       }
       if (event.session_id) session.sessionId = event.session_id;
       permissions.dispose();
@@ -2098,7 +2107,8 @@ async function syncOpenCodeSession(session, { quick = false } = {}) {
       });
     }
 
-    replyTokenRows.push(info.tokens || row.tokens);
+    const replyTokenInfo = info.tokens || row.tokens;
+    replyTokenRows.push(replyTokenInfo && info.summary === true ? { ...replyTokenInfo, summary: true } : replyTokenInfo);
   }
 
   // The inbox owns messages that have not been delivered yet. Keeping a local
@@ -3984,6 +3994,8 @@ async function loadChatThread(input) {
         selected.externalTranscript = true;
         selected.historyTruncated = transcript.historyTruncated;
       }
+      // The transcript has every call of the chat, so the meter is right after a restart and after compactions.
+      if (transcript?.usage) selected.usage = transcript.usage;
       ownedChats.set(selected.threadId, selected);
     }
   }

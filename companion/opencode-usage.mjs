@@ -13,7 +13,7 @@ export function replyTokens(tokens) {
   const cacheRead = count(tokens.cache?.read);
   const cacheWrite = count(tokens.cache?.write);
   if (!(input || output || reasoning || cacheRead || cacheWrite)) return null;
-  return { input, output, reasoning, cacheRead, cacheWrite };
+  return { input, output, reasoning, cacheRead, cacheWrite, summary: tokens.summary === true };
 }
 
 // `replies` is oldest first. With `complete` false only the newest messages were read, so the totals of
@@ -22,7 +22,8 @@ export function openCodeUsage(replies, contextWindow, { complete = true, previou
   const list = replies.map(replyTokens).filter(Boolean);
   const last = list.at(-1);
   if (!last) return previous;
-  const contextUsed = last.input + last.cacheRead + last.cacheWrite;
+  // A compaction's summary reply is sent the whole old context; it says nothing about the new one.
+  const contextUsed = last.summary ? 0 : last.input + last.cacheRead + last.cacheWrite;
   let totals = previous?.total_token_usage;
   if (complete || !totals) {
     const sum = (key) => list.reduce((all, reply) => all + reply[key], 0);

@@ -31,3 +31,13 @@ test('a chat with no token data keeps its previous usage', () => {
   assert.equal(openCodeUsage([undefined], 100, { previous }), previous);
   assert.equal(replyTokens({ input: 'x' }), null);
 });
+
+test('the summary written by a compaction does not set the context; the reply before it is not used either once compacted', () => {
+  const reply = (input, extra = {}) => ({ input, output: 10, reasoning: 0, cache: { read: 0, write: 0 }, ...extra });
+  const usage = openCodeUsage([reply(300_000), reply(310_000, { summary: true }), reply(45_000)], 1_000_000);
+  assert.equal(usage.last_token_usage.input_tokens, 45_000);
+  // Right after the compaction there is no reply yet: the summary is the newest message, its size is not the context.
+  const justCompacted = openCodeUsage([reply(300_000), reply(310_000, { summary: true })], 1_000_000);
+  assert.equal(justCompacted.last_token_usage.input_tokens, 0);
+  assert.equal(justCompacted.total_token_usage.input_tokens, 610_000);
+});
