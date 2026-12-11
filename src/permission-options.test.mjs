@@ -27,3 +27,13 @@ test('the three provider permission levels live in Settings > Permissions', () =
     assert.ok(pane.slice(0, pane.indexOf('id="pane-', 20)).includes(`id="${id}"`), `${id} is in the pane`);
   }
 });
+
+test('a closed permission menu stays hidden: no rule gives it a display without :popover-open', () => {
+  const css = readFileSync(new URL('./permission-chip.css', import.meta.url), 'utf8');
+  assert.match(css, /\.permission-menu:not\(:popover-open\)\s*\{\s*display:\s*none\s*!important/);
+  for (const rule of css.matchAll(/(^|\})\s*([^{}]*\.permission-menu[^{}]*)\{([^}]*)\}/g)) {
+    const [, , selector, body] = rule;
+    if (/display\s*:\s*(?!none)/.test(body) && !/permission-option/.test(selector))
+      assert.match(selector, /:popover-open/, `${selector.trim()} must only apply while open`);
+  }
+});
