@@ -1,6 +1,6 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runGroup, runStats, runMatchesFilter, runTimeLabel, runSteps } from './runs-board.js';
+import test from 'node:test';
+import { runGroup, runMatchesFilter, runStats, runSteps, runTimeLabel } from './runs-board.js';
 
 const now = new Date(2026, 11, 6, 15, 0, 0);
 const at = (hoursAgo) => new Date(now.getTime() - hoursAgo * 3600_000).toISOString();

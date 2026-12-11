@@ -14,7 +14,16 @@ test('removing a run releases its loaded Codex thread once', async () => {
   assert.equal(loaded.has('thread-a'), false);
 
   assert.equal(await unloadCodexThread({ threadId: 'thread-a' }, rpc, loaded), false);
-  assert.equal(await unloadCodexThread({ threadId: 'thread-b' }, async () => { throw Error('offline'); }, loaded), true);
+  assert.equal(
+    await unloadCodexThread(
+      { threadId: 'thread-b' },
+      async () => {
+        throw Error('offline');
+      },
+      loaded,
+    ),
+    true,
+  );
   assert.equal(loaded.has('thread-b'), false, 'a failed unsubscribe is still forgotten locally');
 });
 
@@ -23,7 +32,7 @@ test('a live run update notifies subscribers with the changed run id', () => {
   const threadId = randomUUID();
   restoreRuns([{ id, threadId, state: 'completed', title: 'Inspect the workspace' }]);
   const updates = [];
-  const unsubscribe = onRunChange(update => updates.push(update));
+  const unsubscribe = onRunChange((update) => updates.push(update));
   try {
     onRunEvent('item/agentMessage/delta', { threadId, delta: 'Ready' });
     assert.deepEqual(updates, [{ id, threadId }]);
