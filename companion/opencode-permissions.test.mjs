@@ -146,7 +146,7 @@ test('auto mode only answers for sessions this app drove; others still ask', asy
       return {};
     },
     () => true,
-    (type, data) => emitted.push(type),
+    (type) => emitted.push(type),
     () => 'auto',
     (id) => id === 'driven',
   );
