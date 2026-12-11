@@ -19,6 +19,7 @@
 
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { activeSessionIds } from './opencode-active.mjs';
 import { openCodePermissions } from './opencode-permissions.mjs';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
@@ -1742,9 +1743,7 @@ async function listOpenCodeSessions() {
 }
 
 async function listOpenCodeActiveSessionIds() {
-  const result = await opencodeFetch('/api/session/active');
-  const rows = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
-  return new Set(rows.map(row => String(row?.id || row?.sessionID || row?.sessionId || '')).filter(Boolean));
+  return activeSessionIds(await opencodeFetch('/api/session/active'));
 }
 
 // OpenCode messages are read newest first through a per-session cache (see opencode-rows.mjs): a running agent
@@ -3298,7 +3297,7 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
     if (session.state !== 'working') break;
     await syncOpenCodeSession(session).catch(() => {});
     const active = await opencodeFetch('/api/session/active').catch(() => null);
-    if (Date.now() - started > 2500 && active?.data && !active.data[session.sessionId]) {
+    if (Date.now() - started > 2500 && active?.data && !activeSessionIds(active).has(String(session.sessionId))) {
       finishOpenCodeTurn(session, 'completed');
       break;
     }
@@ -3628,7 +3627,6 @@ function startVoiceCapture() {
     if (event.type === 'transcript') {
       transcript = `${transcript} ${event.text}`.trim().slice(-4000);
       if (voiceCapture) voiceCapture.kill();
-  terminals.disposeAll();
       try { await sendChat(event.text, true); } catch (error) { voiceError = error.message; }
     }
     if (event.type === 'error') voiceError = `Speech capture: ${event.message}`;
