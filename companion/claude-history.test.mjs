@@ -216,15 +216,38 @@ test('a reopened transcript reports the context of its newest call and survives 
   });
   const lines = [
     { type: 'user', uuid: 'u0', sessionId, cwd: 'C:\\work', message: { role: 'user', content: 'go' } },
-    call('m1', { input_tokens: 4, cache_read_input_tokens: 300_000, cache_creation_input_tokens: 10, output_tokens: 50 }),
-    call('m1', { input_tokens: 4, cache_read_input_tokens: 300_000, cache_creation_input_tokens: 10, output_tokens: 70 }),
-    { type: 'system', subtype: 'compact_boundary', sessionId, compactMetadata: { trigger: 'auto', preTokens: 300_014, postTokens: 40_000 } },
-    call('m2', { input_tokens: 2, cache_read_input_tokens: 41_000, cache_creation_input_tokens: 500, output_tokens: 9 }),
+    call('m1', {
+      input_tokens: 4,
+      cache_read_input_tokens: 300_000,
+      cache_creation_input_tokens: 10,
+      output_tokens: 50,
+    }),
+    call('m1', {
+      input_tokens: 4,
+      cache_read_input_tokens: 300_000,
+      cache_creation_input_tokens: 10,
+      output_tokens: 70,
+    }),
+    {
+      type: 'system',
+      subtype: 'compact_boundary',
+      sessionId,
+      compactMetadata: { trigger: 'auto', preTokens: 300_014, postTokens: 40_000 },
+    },
+    call('m2', {
+      input_tokens: 2,
+      cache_read_input_tokens: 41_000,
+      cache_creation_input_tokens: 500,
+      output_tokens: 9,
+    }),
   ];
   try {
     await writeFile(join(folder, `${sessionId}.jsonl`), lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
     const { usage } = await readClaudeTranscript({ home, sessionId });
-    assert.equal(usage.last.input_tokens + usage.last.cache_read_input_tokens + usage.last.cache_creation_input_tokens, 41_502);
+    assert.equal(
+      usage.last.input_tokens + usage.last.cache_read_input_tokens + usage.last.cache_creation_input_tokens,
+      41_502,
+    );
     assert.equal(usage.totals.turns, 2);
     assert.equal(usage.totals.output_tokens, 79);
   } finally {
