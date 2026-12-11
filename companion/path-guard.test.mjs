@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { isLibrarySecret } from './path-guard.mjs';
+
+async function readable(path) {
+  return readdir(path).then(
+    () => true,
+    () => false,
+  );
+}
 
 async function layout(run) {
   const base = await mkdtemp(join(tmpdir(), 'path-guard-'));
@@ -34,10 +41,19 @@ test('files outside the library are not secret', async () => {
   });
 });
 
-test('a library reached through a junction is still protected', async () => {
+test('when the folders cannot be resolved, the file is treated as secret', async () => {
+  await layout(async ({ base, library, tools }) => {
+    const denied = async () => Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' }));
+    assert.equal(await isLibrarySecret(join(base, 'other.txt'), library, tools, denied), true);
+  });
+});
+
+test('a library reached through a junction is still protected', async (t) => {
   await layout(async ({ base, library, tools }) => {
     const alias = join(base, 'alias');
     await symlink(library, alias, 'junction');
+    // Some Windows setups create the junction but cannot read through it; there is nothing to test then.
+    if (!(await readable(alias))) return t.skip('this machine cannot read through a junction');
     // The configured folder is the alias; the file's real path is under the real folder.
     assert.equal(
       await isLibrarySecret(await realpath(join(library, 'secrets', 'key')), alias, join(alias, 'tools')),
