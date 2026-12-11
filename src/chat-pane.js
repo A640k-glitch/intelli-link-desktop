@@ -229,6 +229,30 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     );
   }
 
+  // The same per-provider permission level as the main chat, shown beside the model picker.
+  const permissionChip = ref('chat-permission-select');
+  const permissionMenu = ref('chat-permission-menu');
+  if (permissionChip && permissionMenu) {
+    permissionChip.removeAttribute('id');
+    permissionMenu.id = `dock-permission-${Math.random().toString(36).slice(2, 8)}`;
+    permissionChip.setAttribute('popovertarget', permissionMenu.id);
+  }
+  function renderPermission(modelId) {
+    if (!permissionChip || !permissionMenu) return;
+    const info = surface.permission?.(modelId);
+    permissionChip.hidden = !info;
+    if (!info) return;
+    ref('chat-permission-name').textContent = info.label;
+    permissionChip.title = `Permissions: ${info.label} · ${info.hint}`;
+    permissionChip.setAttribute('aria-label', `Permission level: ${info.label}`);
+    permissionMenu.dataset.provider = info.provider;
+    if (permissionMenu.dataset.markup !== info.markup) {
+      permissionMenu.dataset.markup = info.markup;
+      permissionMenu.innerHTML = info.markup;
+    }
+  }
+  document.addEventListener('il-permission-changed', () => renderPicker(), { signal });
+
   function renderPicker() {
     const models = surface.models();
     const selected = selectedModel(models);
@@ -238,6 +262,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     trigger.classList.toggle('no-models', !models.length);
     const label = selected?.displayName || (models.length ? 'Choose model' : 'Connect account');
     ref('chat-model-name').textContent = label;
+    renderPermission(selected?.id);
     trigger.title = !models.length
       ? 'Connect a provider to choose a model'
       : fresh

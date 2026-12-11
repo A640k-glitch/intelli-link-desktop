@@ -16,3 +16,8 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card #chat-permission-select { flex: none; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card :is(#chat-model-select, #chat-permission-select) { width: auto !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .chat-compose .compose-card .chat-model-control { display: flex !important; align-items: center; max-width: 100% !important; }
+
+/* Home composer: the model name keeps its room; the chip sits at the far right of the group. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick .home-model-group { max-width: 100%; gap: 10px; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick .home-model-group #home-model { max-width: none !important; flex: 0 1 auto; min-width: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick .home-model-group #home-permission { flex: none; }

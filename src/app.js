@@ -4725,6 +4725,12 @@ function dockedChatSurface() {
     logo: providerLogoMarkup,
     tag: modelTag,
     groupOf: model => model.isAgent ? 'opencode-agent' : modelProviderFromId(model.id),
+    permission: modelId => {
+      const provider = modelId ? modelProviderFromId(modelId) : '';
+      const value = providerPermissionValue(provider);
+      const level = currentLevel(provider, value);
+      return level ? { provider, label: level.label, hint: level.hint, markup: permissionMenuMarkup(provider, value, esc) } : null;
+    },
     reasoningFor: reasoningMetadataForModel,
     recordedModel: (chat, threadId) => {
       const thread = threadById(threadId);
@@ -7670,6 +7676,7 @@ async function pickPermissionLevel(provider, value) {
   select.value = value;
   await save();
   renderPermissionChips();
+  document.dispatchEvent(new CustomEvent('il-permission-changed'));
 }
 
 async function saveOpenCodePermissionMode() {
@@ -10641,7 +10648,20 @@ function wire() {
   const placeAccountMenu = menu => {
     const chip = menu.id && document.querySelector(`[popovertarget="${CSS.escape(menu.id)}"]`);
     if (!chip) return;
-    const fitsRight = getZoomedRect(chip).left + 372 <= getZoomedViewport().width;
+    if (menu.id === 'home-permission-menu') {
+      // On Home there is room below the composer, so the menu opens there and covers nothing.
+      const rect = getZoomedRect(chip);
+      const viewport = getZoomedViewport();
+      Object.assign(menu.style, {
+        position: 'fixed', margin: '0', bottom: 'auto', left: 'auto',
+        top: rect.bottom + 6 + 'px',
+        right: Math.max(12, viewport.width - rect.right) + 'px',
+        maxHeight: Math.max(120, viewport.height - rect.bottom - 18) + 'px',
+      });
+      return;
+    }
+    // The permission chip is the last thing in its composer row: its menu opens leftwards, over its own column.
+    const fitsRight = !menu.classList.contains('permission-menu') && getZoomedRect(chip).left + 372 <= getZoomedViewport().width;
     placePopoverAbove(menu, chip, { align: fitsRight ? 'left' : 'right' });
   };
   document.addEventListener('beforetoggle', event => {
