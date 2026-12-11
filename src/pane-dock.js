@@ -477,8 +477,9 @@ export function wirePaneDock(deps) {
       if (!isKnown(kind) || !hasRoomFor(kind) || mainShows(kind)) return;
       setLayout(insertPane(layout, kind, index));
     },
-    replace(oldKind, kind) {
-      if (!isKnown(kind)) return;
+    // `swap`: the pane takes the main view's chat while the main view takes another (see rearrangePane).
+    replace(oldKind, kind, swap = false) {
+      if (!isKnown(kind) || (!swap && mainShows(kind))) return;
       return setLayout(replacePane(layout, oldKind, kind), false);
     },
     equalize,
@@ -518,6 +519,8 @@ export function wirePaneDock(deps) {
     syncTerminalChat() { panes.get('terminal')?.built?.syncChat?.(); },
     syncAgentCommands() { panes.get('terminal')?.built?.syncAgentCommands?.(); },
     syncWorkspace(target) { panes.get('changes')?.built?.setTarget(target); },
+    // The main view shows this chat: a pane showing it too is closed, so a chat is never on screen twice.
+    dropChatPane(threadId) { return threadId && isOpen(chatKind(threadId)) ? setLayout(closePane(layout, chatKind(threadId))) : false; },
     dockedChatIds: () => layout.panes.filter(pane => pane.kind.startsWith('chat:')).map(pane => pane.kind.slice(5)),
     // Close every pane; the chosen orientation stays for next time.
     reset() { setLayout(setOrientation(emptyLayout(), orientationOf(layout))); },

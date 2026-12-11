@@ -5315,10 +5315,12 @@ function rearrangePane(kind, position) {
   const current = state.currentView === 'chat' ? `chat:${state.chat?.threadId || state.selected || 'new'}` : state.currentView;
   const dockable = current.startsWith('chat:') || ['home', 'runs', 'sessions', 'agents', 'tools', 'voice', 'feedback', 'guide'].includes(current);
   if (!dockable) return;
-  paneDock.replace(kind, current);
+  paneSwapping = true;
+  paneDock.replace(kind, current, true);
   if (kind.startsWith('chat:')) {
-    if (kind === 'chat:new') newChat(); else openChatInMain?.(kind.slice(5));
-  } else navigate(kind);
+    if (kind === 'chat:new') { newChat(); paneSwapping = false; }
+    else Promise.resolve(openChatInMain?.(kind.slice(5))).finally(() => { paneSwapping = false; });
+  } else { paneSwapping = false; navigate(kind); }
 }
 
 function sessionMessageMarkup(message, includeOutputs, threadId = '') {
@@ -5936,8 +5938,12 @@ async function openChatHistoryPage(before) {
   savePageMemory('chat');
 }
 
+// True while a pane and the main view trade chats: for that moment both show the same one.
+let paneSwapping = false;
+
 function renderChat() {
   const perfStart = performance.now();
+  if (!paneSwapping && state.currentView === 'chat') paneDock?.dropChatPane(state.chat?.threadId);
   // Same source of truth as the Chats list just below: refresh the per-row
   // Working marks in the Projects sidebar too (this also runs updateSidebarWork).
   updateSessionDots();
