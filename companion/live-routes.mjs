@@ -4,6 +4,9 @@
 import { readFile, stat } from 'node:fs/promises';
 import { extname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { opencodeAuthHeader } from './opencode-auth.mjs';
+import { isOpenCodeSessionId, isUuid } from './session-ids.mjs';
+
 // `deps()` returns the companion's helpers and live state; it is read on every request so nothing is captured early.
 export function createLiveRoutes(deps) {
   // Returns { status, data }, or null when the path is not one of these routes.
@@ -35,7 +38,7 @@ export function createLiveRoutes(deps) {
     } = d;
     if (method === 'GET' && pathname === '/live') {
       const id = searchParams.get('id');
-      if (!/^[0-9a-f-]{36}$/i.test(id || '') && !/^ses_[a-zA-Z0-9_-]+$/.test(id || '')) {
+      if (!isUuid(id || '') && !isOpenCodeSessionId(id || '')) {
         return { status: 400, data: { error: 'Invalid session' } };
       }
       const owned = ownedChats.get(id);
@@ -166,7 +169,7 @@ export function createLiveRoutes(deps) {
       const index = searchParams.get('index') || '';
       if (provider === 'local') {
         const messageId = searchParams.get('messageId') || '';
-        if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(messageId) || !/^\d{1,2}$/.test(index)) {
+        if (!isUuid(id) || !isUuid(messageId) || !/^\d{1,2}$/.test(index)) {
           return { status: 400, data: { error: 'Invalid local image reference.' } };
         }
         const session = ownedChats.get(id) || (d.chat.threadId === id ? d.chat : null);
@@ -191,7 +194,7 @@ export function createLiveRoutes(deps) {
       }
       if (provider === 'claude') {
         const messageId = searchParams.get('messageId') || '';
-        if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(messageId) || !/^\d{1,2}$/.test(index)) {
+        if (!isUuid(id) || !isUuid(messageId) || !/^\d{1,2}$/.test(index)) {
           return { status: 400, data: { error: 'Invalid Claude image reference.' } };
         }
         const result = await d.readClaudeImage?.({ sessionId: id, messageId, index: Number(index) });
@@ -249,7 +252,7 @@ export function createLiveRoutes(deps) {
             if (!/^[a-f0-9]{64}$/i.test(hash))
               return { status: 415, data: { error: 'The recorded image reference is invalid.' } };
             const service = await getOpenCodeService();
-            const auth = `Basic ${Buffer.from(`opencode:${service.password}`).toString('base64')}`;
+            const auth = opencodeAuthHeader(service.password);
             const media = await fetch(`${service.url.replace(/\/+$/, '')}/api/experimental/media/${hash}`, {
               headers: { Authorization: auth },
               signal: AbortSignal.timeout(5000),
@@ -267,7 +270,7 @@ export function createLiveRoutes(deps) {
           return { status: 404, data: { error: 'The recorded image is no longer available.', detail: error.message } };
         }
       }
-      if (!/^[0-9a-f-]{36}$/i.test(id) || !/^\d{1,12}$/.test(offset) || !/^\d{1,3}$/.test(index)) {
+      if (!isUuid(id) || !/^\d{1,12}$/.test(offset) || !/^\d{1,3}$/.test(index)) {
         return { status: 400, data: { error: 'Invalid image reference.' } };
       }
       const entry = await readRecordedEntry(id, Number(offset));
@@ -287,7 +290,7 @@ export function createLiveRoutes(deps) {
     if (method === 'GET' && pathname === '/live/process') {
       const id = searchParams.get('id') || '';
       const offset = searchParams.get('offset') || '';
-      if (!/^[0-9a-f-]{36}$/i.test(id) || !/^\d{1,12}$/.test(offset)) {
+      if (!isUuid(id) || !/^\d{1,12}$/.test(offset)) {
         return { status: 400, data: { error: 'Invalid process reference.' } };
       }
       const entry = await readRecordedEntry(id, Number(offset));

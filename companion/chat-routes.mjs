@@ -6,6 +6,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { hasRecoveryMessages } from './chat-retention.mjs';
+import { isOpenCodeSessionId, isUuid } from './session-ids.mjs';
 
 // `deps()` returns the companion's helpers and live state; it is read on every request so nothing is captured early.
 export function createChatRoutes(deps) {
@@ -222,9 +223,7 @@ export function createChatRoutes(deps) {
       const messageLimit =
         Number.isInteger(requestedTail) && requestedTail > 0 && requestedTail <= 250 ? requestedTail : 160;
       const isValidId =
-        ownedChats.has(input.threadId) ||
-        /^[0-9a-f-]{36}$/i.test(input.threadId || '') ||
-        /^ses_[a-zA-Z0-9_-]+$/.test(input.threadId || '');
+        ownedChats.has(input.threadId) || isUuid(input.threadId || '') || isOpenCodeSessionId(input.threadId || '');
       if (!isValidId) return { status: 400, data: { error: 'Invalid session.' } };
       const loaded = await loadChatThread(input);
       if (loaded.error) return loaded.error;
@@ -238,8 +237,7 @@ export function createChatRoutes(deps) {
     if (method === 'GET' && pathname === '/chat/reasoning') {
       const threadId = searchParams.get('threadId') || '';
       const messageId = searchParams.get('id') || '';
-      const validThread =
-        /^[0-9a-f-]{36}$/i.test(threadId) || /^ses_[a-zA-Z0-9_-]+$/.test(threadId) || ownedChats.has(threadId);
+      const validThread = isUuid(threadId) || isOpenCodeSessionId(threadId) || ownedChats.has(threadId);
       if (!validThread || !messageId || messageId.length > 200)
         return { status: 400, data: { error: 'Invalid message.' } };
       const session = ownedChats.get(threadId) || (d.chat?.threadId === threadId ? d.chat : null);
@@ -252,8 +250,7 @@ export function createChatRoutes(deps) {
       const requestedTail = Number(input.tail);
       const messageLimit =
         Number.isInteger(requestedTail) && requestedTail > 0 && requestedTail <= 250 ? requestedTail : 160;
-      const isValidId =
-        /^[0-9a-f-]{36}$/i.test(input.threadId || '') || /^ses_[a-zA-Z0-9_-]+$/.test(input.threadId || '');
+      const isValidId = isUuid(input.threadId || '') || isOpenCodeSessionId(input.threadId || '');
       if (!isValidId) return { status: 400, data: { error: 'Invalid session.' } };
       const loaded = await loadChatThread(input);
       if (loaded.error) return loaded.error;
@@ -430,9 +427,7 @@ export function createChatRoutes(deps) {
           };
         }
         const messageId =
-          typeof input.messageId === 'string' && /^[0-9a-f-]{36}$/i.test(input.messageId)
-            ? input.messageId
-            : randomUUID();
+          typeof input.messageId === 'string' && isUuid(input.messageId) ? input.messageId : randomUUID();
         const images =
           target.provider === 'codex'
             ? files
@@ -569,7 +564,7 @@ export function createChatRoutes(deps) {
           return { status: 502, data: { error: error.message } };
         }
       }
-      if (!d.child || !/^[0-9a-f-]{36}$/i.test(threadId || '')) {
+      if (!d.child || !isUuid(threadId || '')) {
         return { status: 409, data: { error: 'No active Codex turn is available to stop.' } };
       }
       const result = await rpc('thread/read', { threadId, includeTurns: true });
@@ -581,7 +576,7 @@ export function createChatRoutes(deps) {
 
     if (method === 'GET' && pathname === '/thread') {
       const id = searchParams.get('id');
-      if (!/^[0-9a-f-]{36}$/i.test(id || '')) return { status: 400, data: { error: 'Invalid session' } };
+      if (!isUuid(id || '')) return { status: 400, data: { error: 'Invalid session' } };
       if (!d.child) return { status: 503, data: { error: d.codexExit || 'Codex app-server is not running.' } };
       return { status: 200, data: await rpc('thread/read', { threadId: id, includeTurns: true }) };
     }
@@ -591,8 +586,7 @@ export function createChatRoutes(deps) {
       const files = input.attachments ?? [];
       const fileError = await attachmentError(files);
       if (fileError) return { status: 400, data: { error: fileError } };
-      const validId =
-        /^[0-9a-f-]{36}$/i.test(input.threadId || '') || /^ses_[a-zA-Z0-9_-]+$/.test(input.threadId || '');
+      const validId = isUuid(input.threadId || '') || isOpenCodeSessionId(input.threadId || '');
       if (
         !validId ||
         typeof input.message !== 'string' ||
@@ -680,10 +674,7 @@ export function createChatRoutes(deps) {
       };
       const sentMessage = session
         ? {
-            id:
-              typeof input.messageId === 'string' && /^[0-9a-f-]{36}$/i.test(input.messageId)
-                ? input.messageId
-                : randomUUID(),
+            id: typeof input.messageId === 'string' && isUuid(input.messageId) ? input.messageId : randomUUID(),
             role: 'user',
             text: [input.message.trim(), ...files.map((file) => basename(file))].filter(Boolean).join('\n'),
             at: new Date().toISOString(),

@@ -19,7 +19,10 @@
 
 import http from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { modelSupportsEffort } from './model-efforts.mjs';
 import { activeSessionIds } from './opencode-active.mjs';
+import { opencodeAuthHeader } from './opencode-auth.mjs';
+import { isUuid } from './session-ids.mjs';
 import { openCodePermissions } from './opencode-permissions.mjs';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
@@ -415,7 +418,7 @@ async function openCodeServiceHealthy() {
   const service = await getOpenCodeService();
   if (!service) return false;
   try {
-    const auth = 'Basic ' + Buffer.from('opencode:' + service.password).toString('base64');
+    const auth = opencodeAuthHeader(service.password);
     const url = `${service.url.replace(/\/+$/, '')}/api/info`;
     const response = await fetch(url, {
       headers: { Authorization: auth },
@@ -1265,7 +1268,7 @@ async function startClaudeSetupToken() {
 }
 
 function claudeSpawn(model, cwd, permissionMode, oauthToken, apiKey, sessionId, { effort = null, extraDirs = [], cliLogin = false, instructionsFile = null } = {}) {
-  if (sessionId && !/^[0-9a-f-]{36}$/i.test(String(sessionId))) throw new Error('This Claude session id is not valid.');
+  if (sessionId && !isUuid(String(sessionId))) throw new Error('This Claude session id is not valid.');
   const args = [
     '-p',
     '--input-format', 'stream-json',
@@ -1690,7 +1693,7 @@ async function getOpenCodeService() {
 async function opencodeFetch(path, options = {}) {
   const service = await getOpenCodeService();
   if (!service) throw new Error('OpenCode service is not running. Launch OpenCode first.');
-  const auth = 'Basic ' + Buffer.from('opencode:' + service.password).toString('base64');
+  const auth = opencodeAuthHeader(service.password);
   const headers = {
     Authorization: auth,
     'Content-Type': 'application/json',
@@ -2301,7 +2304,7 @@ async function startOpenCodeEvents() {
   }
   const controller = new AbortController();
   openCodeEventController = controller;
-  const auth = 'Basic ' + Buffer.from('opencode:' + service.password).toString('base64');
+  const auth = opencodeAuthHeader(service.password);
   try {
     const res = await fetch(service.url.replace(/\/+$/, '') + '/api/event', {
       headers: { Authorization: auth, Accept: 'text/event-stream' },
@@ -2815,7 +2818,7 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
     if (effort) {
       const models = await codexModels();
       const target = models.find(entry => entry.id === (existingModel || model || session.model));
-      if (!target?.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === effort)) {
+      if (!modelSupportsEffort(target, effort)) {
         throw Error('Choose a reasoning effort supported by the current Codex model.');
       }
     }
@@ -2954,7 +2957,7 @@ async function startTeamChat(input) {
     if (effort) {
       const effectiveModelId = modelId || selectedLeadModel;
       const model = models.find(item => item.id === effectiveModelId);
-      if (!model?.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === effort)) {
+      if (!modelSupportsEffort(model, effort)) {
         throw Error(`Choose a reasoning level supported by ${effectiveModelId || 'the lead model'}.`);
       }
     }
@@ -3012,7 +3015,7 @@ async function startRelayTeam({ input, cwd, workerMode, workers, provider, provi
   if (!rawWorkerModels.length) throw Error(`No ${workerName} models are available for the subagents yet.`);
   const selectedLeadModel = leadModel || models[0]?.id || null;
   if (selectedLeadModel && !models.some(model => model.id === selectedLeadModel)) throw Error(`The selected ${providerName} model is unavailable: ${selectedLeadModel}`);
-  if (leadEffort && !models.find(model => model.id === selectedLeadModel)?.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === leadEffort)) {
+  if (leadEffort && !modelSupportsEffort(models.find(model => model.id === selectedLeadModel), leadEffort)) {
     throw Error(`Choose a reasoning level supported by ${selectedLeadModel}.`);
   }
   const workerModels = rawWorkerModels.map(model => ({
@@ -3136,7 +3139,7 @@ async function launchProviderRunInWorkspace(input, provider) {
   if (blocked) throw Object.assign(new Error(blocked.error), { status: 429, code: 'usage-limit' });
   const model = models.find(item => item.id === selectedModel);
   if (!model || providerForModel(selectedModel) !== provider) throw Error(`Choose an available model from ${provider === 'codex' ? 'ChatGPT / Codex' : provider === 'claude' ? 'Claude' : 'OpenCode'}.`);
-  if (input.effort && !model.raw?.supportedReasoningEfforts?.some(option => option.reasoningEffort === input.effort)) {
+  if (input.effort && !modelSupportsEffort(model, input.effort)) {
     throw Error(`Choose a reasoning level supported by ${model.displayName || model.id}.`);
   }
   const id = randomUUID();
