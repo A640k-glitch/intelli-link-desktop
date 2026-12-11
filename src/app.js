@@ -7,12 +7,13 @@ import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
 import { openOpenCodeConnect } from './opencode-connect.js';
 import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
-import { isLiveRun, paneIsWorking } from './work-state.js';
+import { isChatWorking, isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, historyWindow, readableToolOutput, sessionStateLabel } from './chat-list.js';
 import { isInPageLink } from './answer-links.js';
 import { createSharedGets } from './shared-get.js';
 import { syncChatUserMessageDisclosure, syncChatUserMessageDisclosures } from './chat-message-disclosure.js';
-import { effortChoices, modelMenuMarkup } from './model-menu.js';
+import { effortChoices, modelMenuMarkup, setModelRows } from './model-menu.js';
+import { MIN_MAIN_WIDTH, MIN_PANE_WIDTH } from './pane-layout.js';
 import { fitUiScale } from './ui-scale.js';
 import { marked } from './vendor/marked.esm.js';
 import DOMPurify from './vendor/purify.es.js';
@@ -1244,7 +1245,7 @@ function needsSessionWork(thread) {
 }
 
 function chatIsWorking() {
-  return state.connected && (state.chatBusy || ['working', 'responding', 'running'].includes(String(state.chat?.state || '').toLowerCase()));
+  return state.connected && (state.chatBusy || isChatWorking(state.chat));
 }
 
 // Chat icons animate while a chat works: the sidebar's Chat item while any
@@ -4750,8 +4751,8 @@ function dockedChatSurface() {
 // 360px minimum and the width that leaves the workspace 360px. It always
 // takes its own column on every page: side panes squeeze beside it rather
 // than being covered. Only a window too narrow for both minimums floats it.
-const BROWSER_MIN_WIDTH = 360;
-const WORKSPACE_MIN_WIDTH = 360;
+const BROWSER_MIN_WIDTH = MIN_PANE_WIDTH;
+const WORKSPACE_MIN_WIDTH = MIN_MAIN_WIDTH;
 // Custom properties on <html> restyle the whole app, so set them only on change.
 function setRootSize(name, px) {
   const value = `${px}px`;
@@ -6934,10 +6935,7 @@ function renderChatModelSelect() {
     groupOf: model => model.isAgent ? 'opencode-agent' : modelProviderFromId(model.id),
   });
   const rowsHost = $('#chat-model-rows') || menu;
-  if (rowsHost.dataset.rows !== rows) {
-    rowsHost.innerHTML = rows;
-    rowsHost.dataset.rows = rows;
-  }
+  setModelRows(rowsHost, rows);
   setText('#chat-model-hint', inSession
     ? 'Model and reasoning changes apply when starting a turn. An active turn keeps its settings.'
     : models.length ? 'Current conversations keep their original model.' : 'Connect a provider to choose a model.');

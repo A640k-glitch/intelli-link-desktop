@@ -21,7 +21,7 @@
 //   autosize(textarea), placePopover(menu, anchor, options), askNewChat(model, title)
 //   syncDisclosure(row, bubble), writeActivityLabel(element, active, label)
 
-import { effortChoices, modelMenuMarkup, needsNewChat } from './model-menu.js';
+import { effortChoices, modelMenuMarkup, needsNewChat, setModelRows } from './model-menu.js';
 import { scopeIds } from './scoped-markup.js';
 import { shareIdStyles } from './scoped-styles.js';
 import { createSideChat, isWorking } from './side-chat.js';
@@ -292,10 +292,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
       esc: surface.esc,
       groupOf: surface.groupOf,
     });
-    if (rowsHost.dataset.rows !== rows) {
-      rowsHost.innerHTML = rows;
-      rowsHost.dataset.rows = rows;
-    }
+    setModelRows(rowsHost, rows);
   }
 
   function syncEffort() {

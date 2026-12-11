@@ -2,7 +2,12 @@
 // A run is live while it starts or works; a docked pane works while anything
 // it shows does: any live run (runs), any active chat (sessions) or its own
 // chat (a docked chat).
-export const isLiveRun = run => ['starting', 'working'].includes(run?.state);
+const WORKING_CHAT_STATES = new Set(['working', 'responding', 'running', 'starting']);
+
+// A chat is working while its turn starts, runs or responds.
+export const isChatWorking = (chat) => WORKING_CHAT_STATES.has(String(chat?.state || '').toLowerCase());
+
+export const isLiveRun = (run) => ['starting', 'working'].includes(run?.state);
 
 export function paneIsWorking(kind, { liveRuns = 0, activeThreadIds = new Set() } = {}) {
   if (kind === 'runs') return liveRuns > 0;

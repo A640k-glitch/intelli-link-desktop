@@ -4,11 +4,8 @@
 // chat.updated events invalidate the shown thread as its turn progresses.
 
 const TAIL = 80;
-const WORKING = new Set(['working', 'responding', 'running', 'starting']);
 
-export function isWorking(chat) {
-  return WORKING.has(String(chat?.state || '').toLowerCase());
-}
+export { isChatWorking as isWorking } from './work-state.js';
 
 // A turn's own settings: only the ones that are set go to the companion.
 function turnOptions({ model, effort, attachments } = {}) {
@@ -19,7 +16,15 @@ function turnOptions({ model, effort, attachments } = {}) {
   };
 }
 
-export function createSideChat({ api, threadId, provider, cwd = () => '', onChange, onThread = () => {}, onError = () => {} }) {
+export function createSideChat({
+  api,
+  threadId,
+  provider,
+  cwd = () => '',
+  onChange,
+  onThread = () => {},
+  onError = () => {},
+}) {
   let chat = null;
   let refreshing = null;
   let refreshAgain = false;
@@ -32,7 +37,10 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
   }
 
   async function refresh() {
-    if (refreshing) { refreshAgain = true; return refreshing; }
+    if (refreshing) {
+      refreshAgain = true;
+      return refreshing;
+    }
     refreshing = (async () => {
       do {
         refreshAgain = false;
@@ -41,15 +49,24 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
     })();
     try {
       await refreshing;
-    } finally { refreshing = null; }
+    } finally {
+      refreshing = null;
+    }
   }
 
   return {
-    get chat() { return chat; },
-    get threadId() { return threadId; },
+    get chat() {
+      return chat;
+    },
+    get threadId() {
+      return threadId;
+    },
 
     async open() {
-      if (!threadId) { report({ threadId: '', cwd: cwd(), state: 'idle', messages: [], title: 'New chat' }); return; }
+      if (!threadId) {
+        report({ threadId: '', cwd: cwd(), state: 'idle', messages: [], title: 'New chat' });
+        return;
+      }
       // provider may be a function: the chat list can load after the pane does.
       const known = typeof provider === 'function' ? provider() : provider;
       report(await api('/chat/open', { method: 'POST', body: { threadId, provider: known, tail: TAIL } }));
@@ -66,7 +83,10 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
     // same folder. The companion starts it without selecting it in the main
     // view, and this side chat follows the new thread from then on.
     async startNew(message, options) {
-      const started = await api('/chat', { method: 'POST', body: { newChat: true, cwd: chat?.cwd, message, ...turnOptions(options) } });
+      const started = await api('/chat', {
+        method: 'POST',
+        body: { newChat: true, cwd: chat?.cwd, message, ...turnOptions(options) },
+      });
       if (!started?.threadId) throw Error('The new chat did not start.');
       threadId = started.threadId;
       chat = null;
@@ -80,14 +100,18 @@ export function createSideChat({ api, threadId, provider, cwd = () => '', onChan
     },
 
     // Another part of the app saw this thread start or stop working.
-    activity(working) {
+    activity(_working) {
       refresh().catch(onError);
     },
 
-    updated() { return refresh(); },
+    updated() {
+      return refresh();
+    },
 
     refresh,
 
-    dispose() { disposed = true; },
+    dispose() {
+      disposed = true;
+    },
   };
 }
