@@ -1,6 +1,6 @@
 # AI attribution
 
-Who wrote what in this repository, for course submission.
+Who wrote what in this repository.
 
 ## History
 
@@ -17,7 +17,7 @@ List Claude's commits: `git log --grep="Co-Authored-By: Claude" --oneline`
 - Work is planned first, done in small verified steps, and recorded in `docs/production-progress.md`.
 - Models by role: Opus plans and reviews, Sonnet implements scoped slices, Haiku does read-only code search. Independent `reviewer` and `security-reviewer` subagents check each diff; the author does not review its own work.
 - Gates: `npm test`, syntax sweep, `npm run lint` (files changed since the baseline), and the layout gate where UI is touched. Hooks block failing tests at the end of a turn and block dangerous commands.
-- The owner chose the scope, approved the plan, and approves each next step. No installer is built without the owner's authorization.
+- The owner chooses the scope and reviews the work.
 
 ## Limits
 
