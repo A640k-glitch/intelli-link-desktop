@@ -215,3 +215,10 @@ export function swapPanes(layout, a, b) {
   [panes[i], panes[j]] = [panes[j], panes[i]];
   return { ...layout, panes, focused: a };
 }
+
+// One chat is shown once: a chat already open in the main view or in a pane cannot be opened a second time.
+// To continue it with another provider, fork it: the fork is a different chat.
+export function chatAlreadyShown(kind, layout, mainThreadId) {
+  if (!/^chat:.+/.test(kind) || kind === 'chat:new') return false;
+  return kind === `chat:${mainThreadId}` || layout.panes.some((pane) => pane.kind === kind);
+}

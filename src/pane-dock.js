@@ -9,7 +9,7 @@
 // Panes sit beside the main view, or under it when the layout is stacked; in
 // stacked mode they share one row whose height the user drags.
 
-import { emptyLayout, openPane, insertPane, replacePane, closePane, resizeBoundary, equalizePanes, restoreLayout, renamePane, setOrientation, orientationOf, resizeDock, dockHeightOf, fitLayout, roomForPanes, minWorkspaceWidth, movePane, swapPanes, scalePaneWidths, MIN_MAIN_WIDTH, MIN_PANE_WIDTH, MIN_MAIN_HEIGHT } from './pane-layout.js';
+import { chatAlreadyShown, emptyLayout, openPane, insertPane, replacePane, closePane, resizeBoundary, equalizePanes, restoreLayout, renamePane, setOrientation, orientationOf, resizeDock, dockHeightOf, fitLayout, roomForPanes, minWorkspaceWidth, movePane, swapPanes, scalePaneWidths, MIN_MAIN_WIDTH, MIN_PANE_WIDTH, MIN_MAIN_HEIGHT } from './pane-layout.js';
 import { createChatPane } from './chat-pane.js';
 
 const VIEW_PANES = { home: 'Home', runs: 'Agent runs', sessions: 'Sessions', agents: 'Agent connections', tools: 'Tools & Skills', voice: 'Voice', feedback: 'Feedback', guide: 'Guide' };
@@ -169,6 +169,12 @@ export function wirePaneDock(deps) {
     wireResize(pane);
     panes.set(kind, pane);
     return pane;
+  }
+
+  // The chat in the main view is not opened again beside it.
+  function mainShows(kind) {
+    const id = state.currentView === 'chat' ? state.chat?.threadId || state.selected : '';
+    return chatAlreadyShown(kind, { panes: [] }, id);
   }
 
   function retarget(pane, from, to) {
@@ -468,7 +474,7 @@ export function wirePaneDock(deps) {
       return true;
     },
     insert(kind, index) {
-      if (!isKnown(kind) || !hasRoomFor(kind)) return;
+      if (!isKnown(kind) || !hasRoomFor(kind) || mainShows(kind)) return;
       setLayout(insertPane(layout, kind, index));
     },
     replace(oldKind, kind) {
@@ -487,7 +493,7 @@ export function wirePaneDock(deps) {
     setOrientation(orientation) { setLayout(setOrientation(layout, orientation)); },
     openChat(threadId) {
       if (threadId && isOpen(chatKind(threadId))) { this.focus(chatKind(threadId)); return; }
-      if (!threadId || !hasRoomFor(chatKind(threadId))) return;
+      if (!threadId || mainShows(chatKind(threadId)) || !hasRoomFor(chatKind(threadId))) return;
       setLayout(openPane(layout, chatKind(threadId)));
       panes.get(chatKind(threadId))?.chat?.focus();
     },

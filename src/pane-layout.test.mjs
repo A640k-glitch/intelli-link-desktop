@@ -254,3 +254,14 @@ test('a zoom or window change keeps each side pane at the same share of the room
   assert.equal(scalePaneWidths(half, 1200, 1200), half);
   assert.equal(scalePaneWidths(half, 0, 900), half);
 });
+
+import { chatAlreadyShown } from './pane-layout.js';
+
+test('a chat is not opened a second time in the main view or the split', () => {
+  const layout = { panes: [{ kind: 'chat:b' }, { kind: 'runs' }] };
+  assert.equal(chatAlreadyShown('chat:a', layout, 'a'), true);
+  assert.equal(chatAlreadyShown('chat:b', layout, 'a'), true);
+  assert.equal(chatAlreadyShown('chat:c', layout, 'a'), false);
+  assert.equal(chatAlreadyShown('chat:new', layout, 'new'), false);
+  assert.equal(chatAlreadyShown('runs', layout, 'a'), false);
+});
