@@ -25,7 +25,7 @@ npm run lint     # Biome
 | `companion/` | The local Node service: chat, accounts, runs, schedules, voice |
 | `src-tauri/` | The Rust shell, config and capabilities |
 | `checks/`, `tools/` | Regression checks and dev utilities |
-| `docs/` | Plans, progress log, audit, AI attribution |
+| `docs/` | Plans, progress log and audit |
 
 ## Contributors
 
@@ -35,5 +35,3 @@ npm run lint     # Biome
   - add features and fix bugs in the UI and the companion service
   - review code and audit security
   - write documentation
-
-  Commits it helped with carry a `Co-Authored-By: Claude` trailer; see [docs/AI-ATTRIBUTION.md](docs/AI-ATTRIBUTION.md).

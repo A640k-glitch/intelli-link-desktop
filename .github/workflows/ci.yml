@@ -22,7 +22,7 @@ jobs:
         run: npm ci
       - name: Test JavaScript
         run: npm test
-      - name: Lint files changed since the Claude baseline
+      - name: Lint changed files
         run: npm run lint
       - name: Check JavaScript syntax
         shell: pwsh

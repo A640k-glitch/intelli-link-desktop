@@ -1,4 +1,4 @@
-# Audit (Claude Code, 2026-12-10)
+# Audit (2026-12-10)
 
 Method: three read-only subagents (structure of `companion.mjs`, structure of `app.js`/CSS, security) plus the preflight checks. Findings are from reading code, not from running exploits. Baseline: commit `b57e52f`.
 
