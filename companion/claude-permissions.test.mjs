@@ -10,7 +10,12 @@ const request = (over = {}) => ({
     tool_name: 'Bash',
     input: { command: 'npm test', description: 'Run tests' },
     permission_suggestions: [
-      { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'localSettings' },
+      {
+        type: 'addRules',
+        rules: [{ toolName: 'Bash', ruleContent: 'npm test' }],
+        behavior: 'allow',
+        destination: 'localSettings',
+      },
     ],
     tool_use_id: 't1',
     ...over,
@@ -61,7 +66,9 @@ test('a tool request becomes one shared approval for the composer card', () => {
 
 test('non-shell tools show a readable summary, not raw JSON of huge inputs', () => {
   const { permissions, approvals } = setup();
-  permissions.handle(request({ tool_name: 'Edit', input: { file_path: 'src/a.js', old_string: 'x', new_string: 'y' } }));
+  permissions.handle(
+    request({ tool_name: 'Edit', input: { file_path: 'src/a.js', old_string: 'x', new_string: 'y' } }),
+  );
   assert.equal(approvals.get('claude:r1').params.command, 'Edit src/a.js');
   permissions.dispose();
 });
@@ -89,7 +96,12 @@ test('Allow for session returns the suggested rule scoped to the session', () =>
   const { response } = written[0].response;
   assert.equal(response.behavior, 'allow');
   assert.deepEqual(response.updatedPermissions, [
-    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'session' },
+    {
+      type: 'addRules',
+      rules: [{ toolName: 'Bash', ruleContent: 'npm test' }],
+      behavior: 'allow',
+      destination: 'session',
+    },
   ]);
 });
 

@@ -30,7 +30,14 @@ function decide(request, input) {
   return deny;
 }
 
-export function createClaudePermissions({ approvals, emit, write, threadId, cwd = null, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export function createClaudePermissions({
+  approvals,
+  emit,
+  write,
+  threadId,
+  cwd = null,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+}) {
   const open = new Set();
 
   function respond(requestId, response) {
