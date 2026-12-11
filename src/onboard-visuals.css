@@ -1,0 +1,105 @@
+/* Onboarding: live link map ("This computer") and agent preview ("Agent account"). */
+/* Onboarding: the connection map (connection-map.css) sits a little higher in the dialog. */
+#onboard-dialog .ob-linkmap {
+  margin: -6px 0 8px;
+}
+
+#onboard-dialog .ob-agentchat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--v2-inset);
+}
+
+#onboard-dialog .ob-agent-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+html:not(#_):not(#__) #onboard-dialog .ob-agent-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--v2-text-3);
+  font-size: 12px;
+  box-shadow: none;
+}
+
+html:not(#_):not(#__) #onboard-dialog .ob-agent-tab:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+html:not(#_):not(#__) #onboard-dialog .ob-agent-tab.is-on {
+  background: var(--v2-selected);
+  color: var(--v2-text);
+}
+
+/* The thread keeps a fixed height; older messages slide up out of view. */
+#onboard-dialog .ob-agent-thread {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 86px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent, #000 22px);
+}
+
+#onboard-dialog .ob-agent-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  flex: none;
+  max-width: 88%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#onboard-dialog .ob-agent-msg.is-me {
+  align-self: flex-end;
+  background: var(--v2-bubble, var(--v2-subtle));
+  color: var(--v2-text);
+}
+
+#onboard-dialog .ob-agent-msg.is-agent {
+  align-self: flex-start;
+  background: var(--v2-sheet);
+  color: var(--v2-text-2);
+}
+
+#onboard-dialog .ob-agent-logo {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  object-fit: contain;
+}
+
+#onboard-dialog .ob-agent-msg.is-new {
+  animation: ob-reply-in 0.32s ease both;
+}
+
+@keyframes ob-reply-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #onboard-dialog .ob-agent-msg {
+    animation: none !important;
+  }
+}

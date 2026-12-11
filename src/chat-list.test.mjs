@@ -1,5 +1,5 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { cleanChatTitle, groupByRecency, historyWindow, readableToolOutput, sessionStateLabel } from './chat-list.js';
 
 test('a plain prompt is its own title', () => {

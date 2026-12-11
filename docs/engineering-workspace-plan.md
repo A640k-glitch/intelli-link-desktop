@@ -1,6 +1,6 @@
 # Engineering workspace plan: speed, history, code review and editing
 
-Status as of 2026-12-11. Phase 1 is committed as `d600ba3d`. Phase 2 is implemented and checked in source. See `production-progress.md` for the verification record.
+Status as of 2026-12-11. Phases 1–5 are implemented in source. See `production-progress.md` for the verification record and deployment status.
 
 ## What the app is for
 
@@ -48,10 +48,17 @@ Each phase is one numbered step in `production-progress.md`, finished and checke
 4. Limit the Sessions and Chat history lists to 30 days by default. Keep active work and the open chat visible. Keep search across the full index and add “Show older” to browse older matches.
 5. Verify restart, reopen, and paging through the existing store and route interfaces and the browser preview. Record the results in `production-progress.md`.
 
-## Open decisions for the owner
+## Execution checklist for phases 3–5
 
-- Figma frames for the Changes pane and the editor (the app matches Figma exactly).
-- Whether phases 3–5 go through `/to-spec` first, as `AGENTS.md` asks for work larger than one session.
+| Phase | Scope | Acceptance check |
+| --- | --- | --- |
+| 3 | Add a Workspace pane to Chat and Agent runs. Read Git changes and compare both file versions in CodeMirror. | Scoped project and run diffs cover committed, staged, unstaged, and new files. Deleted, renamed, binary, and oversized files have readable states. |
+| 4 | Send review feedback to the run, discard its worktree, and serialize integration by repository. | Two compatible runs integrate in order. Dirty target folders and conflicts leave the project unchanged. Confirming uncommitted changes creates a checkpoint on the run branch before attempting integration. |
+| 5 | Browse and edit verified project folders and run worktrees. Detect changes on disk before saving. | Real companion tests verify registration after restart and an edited file on disk. Browser tests verify diff, file navigation, editing, dirty-close, and resuming after a save conflict. |
+
+The pane inherits Intelli-Link’s existing workspace design. Review and editor services are tested with temporary Git repositories. The merge action verifies Git state and ancestry. Running a project's build and tests remains a separate action.
+
+The Workspace pane is available from Split view and Chat options. A run’s **Review changes** button opens the same pane against its worktree. The Project tab opens UTF-8 text and code in the editor and previews common image formats and PDFs locally. Text editing is capped at 512 KiB per file. Image and PDF previews are capped at 8 MiB per file.
 
 ## Sources
 

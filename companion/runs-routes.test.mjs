@@ -91,11 +91,17 @@ test('a Codex run: offline 503, unknown model or effort 400, otherwise launched 
 });
 
 test('clear, remove-worktree and interrupt', async () => {
-  const { call, log, deps } = setup();
+  let removed = null;
+  const { call, log } = setup({
+    removeRunWorktree: async (id) => {
+      removed = id;
+      return { removed: id };
+    },
+  });
   assert.deepEqual((await call('POST', '/runs/clear')).data, { cleared: 2 });
   assert.deepEqual((await call('POST', '/runs/remove-worktree', { id: 'a' })).data, { removed: 'a' });
-  assert.ok(log.some((entry) => entry[0] === 'rpc' && entry[1] === 'thread/unsubscribe'));
-  assert.equal(deps.loadedCodexThreads.has('th1'), false);
+  assert.equal(removed, 'a', 'the route delegates removal to the companion helper');
+  assert.ok(!log.some((entry) => entry[0] === 'rpc'), 'the route does not talk to Codex itself');
   assert.deepEqual((await call('POST', '/runs/interrupt', { id: 'a' })).data, { interrupted: 'a' });
   const provider = setup({ interruptProviderRun: async () => ({ provider: true }) });
   assert.deepEqual((await provider.call('POST', '/runs/interrupt', { id: 'p' })).data, { provider: true });

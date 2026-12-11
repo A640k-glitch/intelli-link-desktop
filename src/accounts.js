@@ -360,7 +360,11 @@ export function wireAccounts({
   function renderChipFor({ chip, menu, name }, chat) {
     if (!chip || !menu || !name) return;
     const provider = chatProvider(chat);
-    const list = accounts.filter((account) => account.provider === provider);
+    // OpenCode runs models through other providers' credentials, but those are
+    // that provider's sign-in, not an OpenCode account to switch to here.
+    const list = accounts.filter(
+      (account) => account.provider === provider && (provider !== 'opencode' || account.own),
+    );
     const chatAccount =
       list.find((account) => account.id === chat?.accountId) || list.find((account) => account.active);
     chip.hidden = !state.connected || !chatAccount;

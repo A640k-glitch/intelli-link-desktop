@@ -157,7 +157,6 @@ async function runsNoJumpCheck() {
   await page.waitForTimeout(600);
   const before = await page.evaluate(() => ({
     compact: document.querySelector('#view-runs .runs-page').classList.contains('has-runs'),
-    examplesHidden: document.querySelector('#run-examples')?.hidden ?? true,
     scheduledTop: Math.round(document.querySelector('.scheduled-runs').getBoundingClientRect().top),
   }));
   release();
@@ -165,7 +164,6 @@ async function runsNoJumpCheck() {
   await page.waitForTimeout(300);
   const scheduledAfter = await page.evaluate(() => Math.round(document.querySelector('.scheduled-runs').getBoundingClientRect().top));
   assert.ok(before.compact, 'the compact runs layout is applied before the list loads');
-  assert.ok(before.examplesHidden, 'example cards stay hidden while known runs load');
   assert.ok(Math.abs(scheduledAfter - before.scheduledTop) <= 12, `Scheduled stays put when runs load (moved ${scheduledAfter - before.scheduledTop}px)`);
   await context.close();
 }

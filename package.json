@@ -14,20 +14,28 @@
     "lint": "biome check --changed --since=b57e52f --diagnostic-level=warn",
     "perf:baseline": "node tools/perf-baseline.mjs",
     "layout:check": "node checks/layout-regression.mjs",
-    "sanitize:check": "node checks/run-answer-sanitize.mjs"
+    "sanitize:check": "node checks/run-answer-sanitize.mjs",
+    "vendor:workspace": "node tools/vendor-workspace-editor.mjs",
+    "vendor:pdf": "node tools/vendor-workspace-pdf.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@openai/codex": "0.171.0",
     "@tauri-apps/cli": "^2.0.0",
+    "esbuild": "0.28.2",
     "jpeg-js": "^0.4.4",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.65.1",
     "pngjs": "^7.0.0"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/merge": "6.12.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
     "dompurify": "3.5.1",
     "marked": "^15.0.12",
+    "pdfjs-dist": "6.5.438",
     "three": "0.187.0"
   }
 }

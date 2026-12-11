@@ -259,7 +259,7 @@ export function openStateStore(path) {
   }
 
   function validatedSchedule(input) {
-    if (!input || input.provider !== 'codex') throw new Error('Scheduled runs currently support Codex only.');
+    if (input?.provider !== 'codex') throw new Error('Scheduled runs currently support Codex only.');
     if (typeof input.cwd !== 'string' || !isAbsolute(input.cwd)) throw new Error('Choose an absolute project folder.');
     if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 120)
       throw new Error('Enter a schedule title under 120 characters.');
@@ -597,7 +597,7 @@ export function openStateStore(path) {
   function skipMissedOccurrence(input) {
     return transaction(() => {
       const schedule = getSchedule(input.scheduleId);
-      if (!schedule || !schedule.enabled || schedule.nextRunAt !== input.dueAt) return null;
+      if (!schedule?.enabled || schedule.nextRunAt !== input.dueAt) return null;
       const occurrenceKey = `timed:${input.dueAt}`;
       const idempotencyKey = `schedule:${schedule.id}:${occurrenceKey}`;
       const prior = occurrenceByIdempotency(idempotencyKey);
@@ -941,6 +941,19 @@ export function openStateStore(path) {
     },
     restoreOwnedChats,
     markUnlistedImports,
+    workspaceRoots() {
+      try {
+        return JSON.parse(getState.get('workspace_roots')?.value || '[]');
+      } catch {
+        return [];
+      }
+    },
+    rememberWorkspaceRoot(path) {
+      transaction(() => {
+        const roots = this.workspaceRoots().filter((root) => root !== path);
+        setState.run('workspace_roots', JSON.stringify([path, ...roots].slice(0, 120)));
+      });
+    },
     selectedChatId() {
       const value = getState.get('selected_chat_id')?.value;
       return value || null;

@@ -9,11 +9,13 @@
 // Panes sit beside the main view, or under it when the layout is stacked; in
 // stacked mode they share one row whose height the user drags.
 
-import { emptyLayout, openPane, insertPane, replacePane, closePane, resizeBoundary, equalizePanes, restoreLayout, renamePane, setOrientation, orientationOf, resizeDock, dockHeightOf, fitLayout, roomForPanes, minWorkspaceWidth, movePane, swapPanes, MIN_MAIN_WIDTH, MIN_PANE_WIDTH, MIN_MAIN_HEIGHT } from './pane-layout.js';
+import { emptyLayout, openPane, insertPane, replacePane, closePane, resizeBoundary, equalizePanes, restoreLayout, renamePane, setOrientation, orientationOf, resizeDock, dockHeightOf, fitLayout, roomForPanes, minWorkspaceWidth, movePane, swapPanes, scalePaneWidths, MIN_MAIN_WIDTH, MIN_PANE_WIDTH, MIN_MAIN_HEIGHT } from './pane-layout.js';
 import { createChatPane } from './chat-pane.js';
 
 const VIEW_PANES = { home: 'Home', runs: 'Agent runs', sessions: 'Sessions', agents: 'Agent connections', tools: 'Tools & Skills', voice: 'Voice', feedback: 'Feedback', guide: 'Guide' };
-const BUILT_PANES = { terminal: 'Terminal' };
+const BUILT_PANES = { terminal: 'Terminal', changes: 'Workspace' };
+const WIDTHS_KEY = 'il-pane-widths';
+const SHARE_RESET_KEY = 'il-pane-share-reset';
 const STORE_KEY = 'il-pane-layout';
 const isKnown = kind => Object.hasOwn(VIEW_PANES, kind) || Object.hasOwn(BUILT_PANES, kind) || /^chat:.+/.test(kind);
 const chatKind = threadId => `chat:${threadId}`;
@@ -38,7 +40,7 @@ export function flashPanel(el) {
 }
 
 export function wirePaneDock(deps) {
-  const { state, store, navigate, esc, icon, describeThread, providerLabel, chatSurface, openChatInMain, refreshView, onLayoutChange, createTerminal, toast } = deps;
+  const { state, store, navigate, esc, icon, describeThread, providerLabel, chatSurface, openChatInMain, refreshView, onLayoutChange, createTerminal, createWorkspace, toast } = deps;
   const dock = document.getElementById('pane-dock');
   const split = document.getElementById('main-split');
   const stack = split?.querySelector('.view-stack');
@@ -49,21 +51,56 @@ export function wirePaneDock(deps) {
   // How the panes fit the room right now (see fitLayout).
   let fit = { mode: 'none' };
   state.dockedViews = new Set();
+  // A closed pane leaves the layout, but its last width stays here so opening
+  // it again restores the size it had instead of an equal share.
+  let widths = readWidths();
 
-  function save() { store.set(STORE_KEY, JSON.stringify(layout)); }
+  function readWidths() {
+    try {
+      const data = JSON.parse(store.get(WIDTHS_KEY, '{}'));
+      return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function save() {
+    store.set(STORE_KEY, JSON.stringify(layout));
+    for (const pane of layout.panes) widths[pane.kind] = pane.width;
+    store.set(WIDTHS_KEY, JSON.stringify(widths));
+  }
 
   function setLayout(next, autoSize = true) {
+    const kept = new Set(next.panes.map(pane => pane.kind));
+    for (const [kind, pane] of panes) {
+      if (!kept.has(kind) && pane.built?.canClose?.() === false) return false;
+    }
     layout = next;
     if (autoSize && orientationOf(layout) === 'side' && layout.panes.length) {
+      // First open of a pane that has no remembered size: an equal share, so
+      // the main view and the pane each take half of the room.
       layout = equalizePanes(layout, roomWidth(), gapOf());
     }
     render();
+    return true;
   }
 
   function equalize() {
     if (!layout.panes.length || orientationOf(layout) !== 'side') return;
     layout = equalizePanes(layout, roomWidth(), gapOf());
     render();
+  }
+
+  // Open a pane at a width it had before instead of an equal share.
+  function setLayoutAt(kind, width) {
+    const next = openPane(layout, kind);
+    const panes = next.panes.map(pane => (pane.kind === kind ? { ...pane, width } : pane));
+    return setLayout({ ...next, panes }, false);
+  }
+
+  function rememberedWidth(kind) {
+    const width = Math.round(Number(widths[kind]));
+    return Number.isFinite(width) && width >= MIN_PANE_WIDTH ? width : 0;
   }
 
   function head(title) {
@@ -95,7 +132,8 @@ export function wirePaneDock(deps) {
       el.innerHTML = `<div class="dock-resize" role="separator" aria-orientation="vertical" aria-label="Resize pane"></div>
         ${head(BUILT_PANES[kind])}<div class="dock-pane-body"></div>`;
       const subtitle = el.querySelector('.dock-pane-title small');
-      pane.built = createTerminal?.(el.querySelector('.dock-pane-body'), el.querySelector('.dock-pane-actions'), {
+      const build = kind === 'changes' ? createWorkspace : createTerminal;
+      pane.built = build?.(el.querySelector('.dock-pane-body'), el.querySelector('.dock-pane-actions'), {
         onTitle: text => { subtitle.textContent = text; subtitle.title = text; },
       });
     } else {
@@ -143,7 +181,8 @@ export function wirePaneDock(deps) {
 
   function removePane(pane) {
     pane.chat?.dispose();
-    pane.built?.dispose();
+    if (pane.built?.destroy) pane.built.destroy();
+    else pane.built?.dispose();
     if (pane.actions) pane.actions.home.insertBefore(pane.actions.el, pane.actions.next);
     if (pane.view) {
       stack.append(pane.view);
@@ -343,18 +382,38 @@ export function wirePaneDock(deps) {
     });
   }
 
+  // Widths saved before panes kept their share across zoom could be left
+  // squeezed (a 90% zoom shrank a half split). Reset those once to half.
+  if (store.get(SHARE_RESET_KEY, '') !== '1') {
+    widths = {};
+    store.set(WIDTHS_KEY, '{}');
+    store.set(SHARE_RESET_KEY, '1');
+    if (layout.panes.length && orientationOf(layout) === 'side') {
+      layout = equalizePanes(layout, roomWidth(), gapOf());
+      save();
+    }
+  }
   render();
   // The room changes with the window, the app zoom, the sidebar and the
   // browser: fit the panes again whenever the split's own size changes.
   let observed = `${roomWidth()}x${roomHeight()}`;
+  let observedWidth = roomWidth();
   const refit = () => {
     if (!layout.panes.length || document.body.classList.contains('is-pane-resizing')) return;
     const size = `${roomWidth()}x${roomHeight()}`;
     const next = measureFit();
     if (size === observed && next.mode === fit.mode && Boolean(next.squeeze) === Boolean(fit.squeeze)) return;
-    // Widths the user set stay; render() shares them out again only when
-    // they no longer fit.
+    // Panes keep their share of the room, so zooming or resizing the window
+    // never turns a half split into a narrow strip.
+    if (orientationOf(layout) === 'side') {
+      const scaled = scalePaneWidths(layout, observedWidth, roomWidth());
+      if (scaled !== layout) {
+        layout = scaled;
+        save();
+      }
+    }
     observed = size;
+    observedWidth = roomWidth();
     render();
   };
   window.addEventListener('resize', refit);
@@ -392,8 +451,21 @@ export function wirePaneDock(deps) {
     open(kind) {
       if (isOpen(kind)) { this.focus(kind); return; }
       if (!isKnown(kind) || !hasRoomFor(kind)) return;
-      setLayout(openPane(layout, kind));
-      panes.get(kind)?.built?.focus();
+      const width = rememberedWidth(kind);
+      if (width) setLayoutAt(kind, width);
+      else setLayout(openPane(layout, kind));
+      panes.get(kind)?.built?.focus?.();
+    },
+    // Open a pane without taking the keyboard: used when a run's first edit
+    // asks for the Workspace while the person is typing somewhere else.
+    ensure(kind) {
+      if (!isKnown(kind) || !hasRoomFor(kind)) return false;
+      if (!isOpen(kind)) {
+        const width = rememberedWidth(kind);
+        if (width) setLayoutAt(kind, width);
+        else setLayout(openPane(layout, kind));
+      }
+      return true;
     },
     insert(kind, index) {
       if (!isKnown(kind) || !hasRoomFor(kind)) return;
@@ -401,7 +473,7 @@ export function wirePaneDock(deps) {
     },
     replace(oldKind, kind) {
       if (!isKnown(kind)) return;
-      setLayout(replacePane(layout, oldKind, kind), false);
+      return setLayout(replacePane(layout, oldKind, kind), false);
     },
     equalize,
     move(kind, index) { setLayout(movePane(layout, kind, index), false); },
@@ -429,7 +501,7 @@ export function wirePaneDock(deps) {
     // The narrowest the split may get with the panes now open.
     minWidth: () => minWorkspaceWidth(layout.panes.length, roomHeight(), gapOf()),
     refit: () => { if (layout.panes.length) render(); },
-    close(kind) { setLayout(closePane(layout, kind)); },
+    close(kind) { return setLayout(closePane(layout, kind)); },
     activity(threadId, working) { panes.get(chatKind(threadId))?.chat?.activity(working); },
     updated(threadId) { panes.get(chatKind(threadId))?.chat?.updated(); },
     // The companion came online: load docked chats that could not load before.
@@ -439,6 +511,7 @@ export function wirePaneDock(deps) {
     terminalUpdated(ids) { panes.get('terminal')?.built?.updated?.(ids); },
     syncTerminalChat() { panes.get('terminal')?.built?.syncChat?.(); },
     syncAgentCommands() { panes.get('terminal')?.built?.syncAgentCommands?.(); },
+    syncWorkspace(target) { panes.get('changes')?.built?.setTarget(target); },
     dockedChatIds: () => layout.panes.filter(pane => pane.kind.startsWith('chat:')).map(pane => pane.kind.slice(5)),
     // Close every pane; the chosen orientation stays for next time.
     reset() { setLayout(setOrientation(emptyLayout(), orientationOf(layout))); },

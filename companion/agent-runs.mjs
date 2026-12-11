@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { readableError } from './error-text.mjs';
 import { runAdmission } from './run-admission.mjs';
+import { worktreeBase } from './workspace-targets.mjs';
 
 const git = promisify(execFile);
 const runs = new Map();
@@ -132,12 +133,14 @@ export async function launchRun(input, rpc, instructions) {
       const options = { windowsHide: true, timeout: 60000 };
       const { stdout } = await git('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], options);
       const root = stdout.trim();
+      const base = await worktreeBase(root);
       const branch = 'intelli-link/' + id;
       const target = join(dirname(root), basename(root) + '-agent-' + id.slice(0, 8));
-      await git('git', ['-C', root, 'worktree', 'add', '-b', branch, target, 'HEAD'], options);
+      await git('git', ['-C', root, 'worktree', 'add', '-b', branch, target, base.baseCommit], options);
       run.cwd = target;
       run.branch = branch;
       run.repoRoot = root;
+      Object.assign(run, base);
     }
     const unattendedPolicyVersion = input.unattendedPolicyVersion || null;
     const permissions = permissionSettings(run.permissionMode, unattendedPolicyVersion);
@@ -208,7 +211,20 @@ export async function removePendingFolders() {
 }
 
 export async function removeRunWorktree(id) {
-  const run = runs.get(id);
+  return removeWorktreeForRun(runs.get(id));
+}
+
+// Releases the Codex thread a removed run held, so the Codex process can drop it. A run without a
+// loaded thread (a provider run, or one already unloaded) needs nothing. Failures are ignored: the
+// thread is forgotten locally either way, and the worktree removal must still go ahead.
+export async function unloadCodexThread(run, rpc, loadedThreads) {
+  if (!run?.threadId || !loadedThreads?.has(run.threadId)) return false;
+  await rpc('thread/unsubscribe', { threadId: run.threadId }).catch(() => {});
+  loadedThreads.delete(run.threadId);
+  return true;
+}
+
+export async function removeWorktreeForRun(run) {
   if (!run?.branch) throw Error('This run has no separate branch folder.');
   if (active(run)) throw Error('This run is still working. Interrupt it before removing its folder.');
   if (run.worktreeRemoved) return { removed: true, branch: run.branch };
@@ -272,6 +288,46 @@ export async function interruptRun(id, rpc) {
   return { ok: true };
 }
 
+export async function sendRunReview(id, message, rpc, ensureLoaded) {
+  const run = runs.get(id);
+  if (!run?.threadId || active(run)) throw Error('Wait for the run to finish before sending feedback.');
+  const messages = run.messages;
+  const previousState = run.state;
+  const previousAnswer = run.answer;
+  const slot = runAdmission.reserve(1).take();
+  let submitted = false;
+  try {
+    slot.activate(id);
+    run.state = 'starting';
+    run.answer = '';
+    notifyRunChange(run);
+    await ensureLoaded(run.threadId);
+    const permissions = permissionSettings(run.permissionMode, run.policyVersion);
+    const result = await rpc('turn/start', {
+      threadId: run.threadId,
+      input: [{ type: 'text', text: message, text_elements: [] }],
+      approvalPolicy: permissions.approvalPolicy,
+      approvalsReviewer: permissions.approvalsReviewer,
+      sandboxPolicy: permissions.sandboxPolicy,
+      ...(run.effort ? { effort: run.effort } : {}),
+    });
+    submitted = true;
+    run.lastActivityAt = new Date().toISOString();
+    if (run.state === 'starting') run.state = 'working';
+    run.turnId = result.turn?.id || run.turnId;
+    messages.push({ role: 'user', text: message });
+    return { turnId: run.turnId };
+  } finally {
+    if (!submitted) {
+      run.state = previousState;
+      run.answer = previousAnswer;
+      runAdmission.finish(id);
+      slot.release();
+    }
+    notifyRunChange(run);
+  }
+}
+
 export function onRunEvent(method, params) {
   const run = threads.get(params.threadId);
   if (!run) return;
@@ -302,11 +358,13 @@ export function onRunEvent(method, params) {
   if (method === 'turn/started') {
     run.turnId = params.turn.id;
     run.state = 'working';
+    run.lastActivityAt = new Date().toISOString();
   }
   if (method === 'thread/tokenUsage/updated') run.usage = params.tokenUsage;
   if (method === 'turn/completed') {
     if (run.answer) run.messages.push({ role: 'assistant', text: run.answer });
     run.state = params.turn.status;
+    run.lastActivityAt = new Date().toISOString();
     run.error = params.turn.error?.message ? readableError(params.turn.error.message) : null;
     runAdmission.finish(run.id);
   }

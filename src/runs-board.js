@@ -1,19 +1,25 @@
 // Agent runs board (Figma v2 "Agent runs" 24:1538): the stat tiles, the
 // All / Running / Done / Failed filter, and the time shown on each row.
 
-const ACTIVE = new Set(['starting', 'working']);
+const ACTIVE = new Set(['starting', 'working', 'responding', 'running', 'inprogress', 'in_progress']);
 const WAITING = new Set(['blocked', 'waiting', 'needs_input', 'approval']);
 const FAILED = new Set(['failed', 'error']);
 
+export function orderRunsByActivity(runs) {
+  const time = (run) => Date.parse(run.lastActivityAt || run.startedAt) || 0;
+  return [...runs].sort((a, b) => time(b) - time(a));
+}
+
 export function runGroup(run) {
-  const state = String(run?.state || '');
+  const state = String(run?.state || '').toLowerCase();
   if (ACTIVE.has(state)) return 'running';
   if (WAITING.has(state) || run?.pendingApproval) return 'attention';
   if (FAILED.has(state)) return 'failed';
   return 'done';
 }
 
-const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const sameDay = (a, b) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 export function runStats(runs, now = new Date()) {
   const stats = { running: 0, attention: 0, doneToday: 0, failed: 0 };
@@ -58,12 +64,20 @@ export function runTimeLabel(run, now = Date.now()) {
   return `${Math.floor(seconds / 86400)}d ago`;
 }
 
-export const STEP_STATE = { completed: 'done', success: 'done', failed: 'failed', declined: 'failed', inProgress: 'running', running: 'running' };
+export const STEP_STATE = {
+  completed: 'done',
+  success: 'done',
+  failed: 'failed',
+  declined: 'failed',
+  inProgress: 'running',
+  running: 'running',
+};
 
 // A run's commands as steps: what ran and how it ended.
 export function runSteps(run) {
-  return (run?.commands || []).map(item => {
-    const state = item.exitCode == null ? STEP_STATE[item.status] || 'running' : item.exitCode === 0 ? 'done' : 'failed';
+  return (run?.commands || []).map((item) => {
+    const state =
+      item.exitCode == null ? STEP_STATE[item.status] || 'running' : item.exitCode === 0 ? 'done' : 'failed';
     return { text: String(item.command || '').trim() || 'Command', state };
   });
 }
@@ -71,10 +85,17 @@ export function runSteps(run) {
 // The list's sections: runs still going (or waiting on you), then finished
 // runs started today, then older ones. Order within a section is kept.
 export function runListGroups(runs, now = new Date()) {
-  const groups = [['Active', []], ['Today', []], ['Earlier', []]];
+  const groups = [
+    ['Active', []],
+    ['Today', []],
+    ['Earlier', []],
+  ];
   for (const run of runs || []) {
     const group = runGroup(run);
-    if (group === 'running' || group === 'attention') { groups[0][1].push(run); continue; }
+    if (group === 'running' || group === 'attention') {
+      groups[0][1].push(run);
+      continue;
+    }
     const started = new Date(run.startedAt);
     groups[Number.isFinite(started.getTime()) && sameDay(started, now) ? 1 : 2][1].push(run);
   }
@@ -84,7 +105,7 @@ export function runListGroups(runs, now = new Date()) {
 // Which run the detail panel shows.
 export function pickSelectedRun(runs, selectedId) {
   if (!runs?.length) return '';
-  if (selectedId && runs.some(run => run.id === selectedId)) return selectedId;
-  const active = runs.find(run => runGroup(run) === 'running' || runGroup(run) === 'attention');
+  if (selectedId && runs.some((run) => run.id === selectedId)) return selectedId;
+  const active = runs.find((run) => runGroup(run) === 'running' || runGroup(run) === 'attention');
   return (active || runs[0]).id;
 }

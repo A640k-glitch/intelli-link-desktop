@@ -101,3 +101,30 @@ Phase 2 of `docs/engineering-workspace-plan.md`.
 - On a copy of the pre-migration database, the upgrade kept all 368 chat rows and shrank the database from 18.38 MB to 1.87 MB. The backup held all 368 original rows and their original messages. Opening the upgraded copy again created no additional backup. The app can read a chat from the migration backup when the provider transcript is unavailable.
 - 528 JavaScript tests ran, 527 passed, and the existing Windows file-link test was skipped. A fresh companion reopened a Codex chat with no stored messages and paged its rollout. The browser check covered older-session disclosure, fixed-size transcript pages, scroll and selection after reload, and opening a chat from docked Sessions. A separate visual pass exercised Sessions at 1,360, 560, and 390 pixels across the four themes and both densities.
 - Preview startup also advanced the live Intelli-Link database to version 4 and created a pre-migration backup. No installer was built. Claude and OpenCode history reads were checked with fixtures. The two existing scheduling lint warnings are outside this change.
+
+## Engineering workspace phases 3–5 — 2026-12-11
+
+### Bugs found during integration
+
+| Finding | Fix |
+| --- | --- |
+| Opening Workspace from Split view left the menu over the file list. | Opening Workspace closes the menu, so the first file click reaches the pane. |
+| The renderer treated every HTTP 403 as an invalid token. | Project authorization and review errors preserve the companion's message and structured error code. |
+| Worktree metadata was incomplete for Claude and OpenCode, and shutdown saved only Codex runs. | All providers record a pinned launch commit and base branch. Shutdown keeps provider runs and startup restores them with their worktrees. |
+| OpenCode reattachment could run before the known sessions were restored. | Restore the saved sessions before starting the stream and keep previously active run worktrees protected until OpenCode reports their state. |
+| Saved editor text could be corrupted when the HTTP connection split a UTF-8 character between chunks. | The HTTP reader decodes UTF-8 across chunk boundaries and accepts escaped saves within the editor's file limit. |
+| A merge, save, or new turn could start competing work in the same repository. | Use a shared lock keyed by the real Git common directory, recheck active work before a merge, and create the temporary save file under the lock. |
+| Review feedback could inherit a changed Claude permissions setting. | Claude review turns use manual approval. |
+| A provider reporting responding or in-progress could fall into finished runs. | The board groups those states with active runs. |
+| Docked pages applied text zoom at two levels. | Main and docked content each apply text zoom once. Dock widths and resize handles remain in the workspace scale. |
+| Narrow pane gutters reserved room for inactive scrollbars, including an extra gutter on both sides of chat transcripts. | Remove the standing gutters and keep the slim scrollbar on content that scrolls. |
+| The connection map could outgrow a narrow pane, and the heading scrolled away while the map stayed behind. | Pin the requested heading and map together and scale the same horizontal diagram inside narrow panes. Keep the heading pinned in shallow layouts so the details remain reachable. |
+| A version-only diff could build the editor, throw while parsing absent patch markers, and replace it with an error. | Treat the patch as optional when the two file versions are available. |
+| Reloading a restored run could show “Worktree removed” even though its diff still loaded through the API. | Restore the correct run ID, retain the target through an incomplete run inventory, and resolve its availability with the workspace service. Clear previously cached removal flags on reload. |
+| The isolated test preview used the same “Online” caption as the regular preview. | Mark the isolated preview as “Test preview” and identify the regular indicator as local service status. |
+
+### Verification
+
+- Browser checks exercised opening both versions of a diff, the project tree, read-only and stale saves, dirty navigation, image and PDF rendering, unsupported files, review feedback, and the merge checkpoint confirmation. The Workspace pane was inspected in all four themes and both densities. The browser suite also rechecked chat-history paging.
+- The panel audit measured the dock at the 360 px minimum in side-by-side and stacked layouts. Main-view checks covered standard and narrow windows across the four themes and two densities. The Agent connections check exercised combinations of 90%, 100%, 115%, and 125% workspace zoom with default and 115% text zoom. The horizontal topology fit the measured panels, and the provider action remained reachable beneath the pinned header in short panes.
+- 562 JavaScript tests ran. 561 passed and the existing Windows file-link test was skipped. Biome, source syntax and `cargo check --locked` passed. Merge and discard tests used temporary repositories. The isolated browser preview uses a sample run and a separate database. The Windows installer has not been rebuilt.

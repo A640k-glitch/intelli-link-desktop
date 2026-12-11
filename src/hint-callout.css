@@ -17,10 +17,14 @@
 .hint-callout-close { width: 22px; height: 22px; padding: 0; color: var(--v2-text-3); font-size: 16px; line-height: 1; }
 .hint-callout-close:hover { background: var(--v2-hover); }
 
-/* Agent-run commands inside the Terminal pane: a quiet collapsed group above the shell log. */
-.term-agent { margin-bottom: 10px; }
-.term-agent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; cursor: pointer; list-style: none; color: var(--v2-text-2); font-size: 12px; }
+/* Agent-run commands inside the Terminal pane: a quiet collapsed group above the shell log.
+   Collapsed, the whole group stays pinned to the scroller's top edge, so it can be
+   reopened while reading old output; open, its header stays pinned over the log. */
+.term-agent { margin-bottom: 8px; }
+.term-agent:not([open]) { position: sticky; top: -10px; z-index: 3; }
+.term-agent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; cursor: pointer; list-style: none; color: var(--v2-text-2); font-size: 12px; background: var(--v2-subtle); }
+.term-agent[open] > .term-agent-head { position: sticky; top: -10px; z-index: 3; box-shadow: 0 1px 0 var(--v2-hairline); }
 .term-agent-head::-webkit-details-marker { display: none; }
-.term-agent-head:hover { background: var(--v2-hover); }
+.term-agent-head:hover { background: color-mix(in srgb, var(--v2-subtle) 90%, var(--v2-text) 4%); }
 .term-agent-count { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--v2-subtle); font-size: 11px; font-weight: 600; text-align: center; }
 .term-agent-log { display: grid; gap: 8px; padding-top: 6px; }

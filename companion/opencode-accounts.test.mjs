@@ -164,7 +164,7 @@ test('usage windows become percentage rows, and no workspace gives none', async 
   assert.deepEqual(
     rows.map((r) => [r.label, r.usedPercent, r.limited]),
     [
-      ['Rolling', 12, false],
+      ['5-hour', 12, false],
       ['Weekly', 100, true],
     ],
   );

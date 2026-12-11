@@ -3994,13 +3994,6 @@ html:not([data-theme="pitch-black"]):not([data-theme="white"]) #window :is(.grou
   #chat-send { grid-column:3; grid-row:1; }
 }
 
-#run-examples { margin-top: 28px; }
-#run-examples h2 { font-size: 16px; margin: 0 0 14px; }
-.run-gallery { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 14px; }
-.run-gallery figure { margin: 0; min-width: 0; border: 1px solid var(--stroke-3); border-radius: 12px; background: var(--glass-2); overflow: hidden; }
-.run-gallery figcaption { padding: 14px 18px; border-top: 1px solid var(--stroke-3); font-size: 14px; font-weight: 600; }
-.run-sketch { display: grid; align-content: center; justify-items: center; gap: 10px; padding: 18px; background: linear-gradient(150deg,rgba(145,180,147,.09),transparent); }
-.run-sketch canvas { width: 80px; height: 68px; }
 
 #session-list .sess-row { grid-template-columns: 6px minmax(0,1fr) max-content; }
 .session-age { white-space: nowrap; font-size: 10px; color: var(--text-2); }
@@ -4507,7 +4500,6 @@ html[data-theme=white] #editor-dialog #editor-content {background:var(--silver-s
 #window #activity-text{width:100%}
 #window #chat-messages{padding-inline:16px}
 .view :is(.page-inner,#activity-text,#chat-transcript,#team-history){zoom:var(--page-zoom,1)}
-#chat-messages,#view-sessions .activity{scrollbar-gutter:stable both-edges}
 .is-page-pinching{overflow-anchor:none}
 .is-pinch-target{
   transform:scale(var(--pinch-scale,1));transform-origin:var(--pinch-origin,center);
@@ -6195,7 +6187,7 @@ html[data-theme=white] #window .session-latest-update {background:var(--silver-r
 /* focus ring removed */
 .recorded-image img {object-fit:contain;background:var(--surface-2)}
 .recorded-image.is-unavailable {padding:4px 7px;border:1px solid var(--stroke-2);border-radius:5px;color:var(--text-2);font-size:10px}
-#chat-history-list,.chat-history-list {scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;scrollbar-gutter:stable}
+#chat-history-list,.chat-history-list {scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
 #chat-history-list::-webkit-scrollbar,.chat-history-list::-webkit-scrollbar {width:8px;height:8px}
 #chat-history-list::-webkit-scrollbar-track,.chat-history-list::-webkit-scrollbar-track {background:transparent}
 #chat-history-list::-webkit-scrollbar-thumb,.chat-history-list::-webkit-scrollbar-thumb {min-height:28px;border:2px solid transparent;border-radius:6px;background:rgba(255,255,255,.16);background-clip:content-box}
@@ -6345,9 +6337,6 @@ html[data-theme=white] .cselect-menu, html[data-theme=white] #chat-model-menu {
 
 /* Agent runs: tighter choice cards & example grid */
 
-#window #view-runs #run-examples {
-  margin-top: 20px;
-}
 
 /* Workspace guide: balanced 2x2 readiness grid (no 3+1 orphan) */
 #window #view-guide .check-grid {

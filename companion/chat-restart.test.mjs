@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -29,7 +29,7 @@ function startCompanion(base, extraEnv = {}) {
   });
   const lines = createInterface({ input: child.stdout });
   let seq = 0;
-  function request(path, body) {
+  function request(path, body, method = body ? 'POST' : 'GET') {
     const id = ++seq;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -54,7 +54,7 @@ function startCompanion(base, extraEnv = {}) {
           type: 'req',
           id,
           path,
-          method: body ? 'POST' : 'GET',
+          method,
           body: body ? JSON.stringify(body) : null,
         }) + '\n',
       );
@@ -135,6 +135,52 @@ test('a cold Codex chat reopens from its rollout and serves older pages', { time
   assert.equal(previous.status, 200);
   assert.equal(previous.body.messages[0].text, 'Message 21');
   assert.equal(previous.body.messages.at(-1).text, 'Message 180');
+});
+
+test('the companion remembers a project and serves its Git changes and edits after restart', {
+  timeout: 150_000,
+}, async (t) => {
+  const base = await mkdtemp(join(tmpdir(), 'il-workspace-ipc-'));
+  const project = join(base, 'project');
+  await mkdir(project);
+  const git = (...args) => execFileSync('git', ['-C', project, ...args], { windowsHide: true, stdio: 'ignore' });
+  git('init', '-q');
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  await writeFile(join(project, 'fixture.txt'), 'before\n');
+  git('add', '--', 'fixture.txt');
+  git('commit', '-qm', 'initial');
+  await writeFile(join(project, 'fixture.txt'), 'after\n');
+  const query = new URLSearchParams({ cwd: project, path: 'fixture.txt' });
+  let current = startCompanion(base);
+  t.after(async () => {
+    await current.stop();
+    await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  assert.equal((await current.request(`/workspace/file?${query}`)).status, 403);
+  assert.equal((await current.request('/folder/verify', { path: project })).status, 200);
+  await current.stop();
+  current = startCompanion(base);
+  const list = await current.request(`/workspace/changes?${query}`);
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.deepEqual(
+    list.body.files.map((file) => file.path),
+    ['fixture.txt'],
+  );
+  const opened = await current.request(`/workspace/file?${query}`);
+  assert.equal(opened.body.content, 'after\n');
+  const edited = await current.request(
+    '/workspace/file',
+    {
+      cwd: project,
+      path: 'fixture.txt',
+      content: 'edited\n',
+      revision: opened.body.revision,
+    },
+    'PUT',
+  );
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal((await current.request(`/workspace/file?${query}`)).body.content, 'edited\n');
 });
 
 test('switching the Codex account mid-chat keeps the same thread', { timeout: 150_000 }, async (t) => {

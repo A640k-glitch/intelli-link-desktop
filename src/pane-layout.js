@@ -17,7 +17,7 @@ export function openPane(layout, kind) {
 }
 
 export function insertPane(layout, kind, index) {
-  if (layout.panes.some(pane => pane.kind === kind)) return { ...layout, focused: kind };
+  if (layout.panes.some((pane) => pane.kind === kind)) return { ...layout, focused: kind };
   if (layout.panes.length >= MAX_PANES) return layout;
   const panes = [...layout.panes];
   panes.splice(Math.max(0, Math.min(panes.length, index)), 0, { kind, width: DEFAULT_WIDTH });
@@ -25,17 +25,17 @@ export function insertPane(layout, kind, index) {
 }
 
 export function replacePane(layout, oldKind, kind) {
-  const index = layout.panes.findIndex(pane => pane.kind === oldKind);
+  const index = layout.panes.findIndex((pane) => pane.kind === oldKind);
   if (index < 0) return layout;
-  if (layout.panes.some(pane => pane.kind === kind)) return { ...layout, focused: kind };
-  return { ...layout, panes: layout.panes.map((pane, i) => i === index ? { ...pane, kind } : pane), focused: kind };
+  if (layout.panes.some((pane) => pane.kind === kind)) return { ...layout, focused: kind };
+  return { ...layout, panes: layout.panes.map((pane, i) => (i === index ? { ...pane, kind } : pane)), focused: kind };
 }
 
 export const MIN_PANE_WIDTH = 360;
 export const MIN_MAIN_WIDTH = 360;
 
 export function closePane(layout, kind) {
-  const index = layout.panes.findIndex(pane => pane.kind === kind);
+  const index = layout.panes.findIndex((pane) => pane.kind === kind);
   if (index === -1) return layout;
   const panes = layout.panes.filter((_, i) => i !== index);
   if (layout.focused !== kind) return { ...layout, panes };
@@ -46,10 +46,10 @@ export function closePane(layout, kind) {
 // A pane that now shows something else (a docked chat that started a new
 // thread) keeps its place, width and focus.
 export function renamePane(layout, from, to) {
-  if (!layout.panes.some(pane => pane.kind === from)) return layout;
+  if (!layout.panes.some((pane) => pane.kind === from)) return layout;
   return {
     ...layout,
-    panes: layout.panes.map(pane => (pane.kind === from ? { ...pane, kind: to } : pane)),
+    panes: layout.panes.map((pane) => (pane.kind === from ? { ...pane, kind: to } : pane)),
     focused: layout.focused === from ? to : layout.focused,
   };
 }
@@ -59,18 +59,16 @@ export function resizePane(layout, kind, width, available) {
   const others = layout.panes.reduce((sum, pane) => sum + (pane.kind === kind ? 0 : pane.width), 0);
   const widest = Math.max(MIN_PANE_WIDTH, available - MIN_MAIN_WIDTH - others);
   const next = Math.round(Math.min(widest, Math.max(MIN_PANE_WIDTH, width)));
-  return { ...layout, panes: layout.panes.map(pane => (pane.kind === kind ? { ...pane, width: next } : pane)) };
+  return { ...layout, panes: layout.panes.map((pane) => (pane.kind === kind ? { ...pane, width: next } : pane)) };
 }
 
 // A gutter changes the widths of the two panels it separates. The main view
 // is panel zero; its width is whatever remains after the docked panes.
 export function resizeBoundary(layout, rightKind, delta, available) {
-  const index = layout.panes.findIndex(pane => pane.kind === rightKind);
+  const index = layout.panes.findIndex((pane) => pane.kind === rightKind);
   if (index < 0) return layout;
-  const panes = layout.panes.map(pane => ({ ...pane }));
-  const leftWidth = index === 0
-    ? available - panes.reduce((sum, pane) => sum + pane.width, 0)
-    : panes[index - 1].width;
+  const panes = layout.panes.map((pane) => ({ ...pane }));
+  const leftWidth = index === 0 ? available - panes.reduce((sum, pane) => sum + pane.width, 0) : panes[index - 1].width;
   const rightWidth = panes[index].width;
   const leftMin = index === 0 ? MIN_MAIN_WIDTH : MIN_PANE_WIDTH;
   const change = Math.max(leftMin - leftWidth, Math.min(delta, rightWidth - MIN_PANE_WIDTH));
@@ -83,26 +81,41 @@ export function equalizePanes(layout, available, gap = 0) {
   if (!layout.panes.length) return layout;
   const width = (available - gap * layout.panes.length) / (layout.panes.length + 1);
   const main = Math.max(MIN_MAIN_WIDTH, width);
-  const paneWidth = Math.max(MIN_PANE_WIDTH, Math.floor((available - gap * layout.panes.length - main) / layout.panes.length));
-  return { ...layout, panes: layout.panes.map(pane => ({ ...pane, width: paneWidth })) };
+  const paneWidth = Math.max(
+    MIN_PANE_WIDTH,
+    Math.floor((available - gap * layout.panes.length - main) / layout.panes.length),
+  );
+  return { ...layout, panes: layout.panes.map((pane) => ({ ...pane, width: paneWidth })) };
+}
+
+// The room grew or shrank (window, app zoom, sidebar): keep each side pane at
+// the same share of it, so a half-and-half split stays half-and-half.
+export function scalePaneWidths(layout, from, to) {
+  if (!layout.panes.length || !(from > 0) || !(to > 0) || from === to) return layout;
+  return { ...layout, panes: layout.panes.map((pane) => ({ ...pane, width: Math.floor((pane.width * to) / from) })) };
 }
 
 // kinds: the views that can be docked, as a list or a test function.
 export function restoreLayout(saved, kinds) {
-  const isKnown = typeof kinds === 'function' ? kinds : kind => kinds.includes(kind);
+  const isKnown = typeof kinds === 'function' ? kinds : (kind) => kinds.includes(kind);
   let data;
-  try { data = JSON.parse(saved); } catch { return emptyLayout(); }
+  try {
+    data = JSON.parse(saved);
+  } catch {
+    return emptyLayout();
+  }
   const panes = [];
   for (const pane of Array.isArray(data?.panes) ? data.panes : []) {
     if (panes.length >= MAX_PANES) break;
-    if (typeof pane?.kind !== 'string' || !isKnown(pane.kind) || panes.some(p => p.kind === pane.kind)) continue;
+    if (typeof pane?.kind !== 'string' || !isKnown(pane.kind) || panes.some((p) => p.kind === pane.kind)) continue;
     const width = Number.isFinite(pane.width) && pane.width >= MIN_PANE_WIDTH ? Math.round(pane.width) : DEFAULT_WIDTH;
     panes.push({ kind: pane.kind, width });
   }
-  const focused = panes.some(pane => pane.kind === data?.focused) ? data.focused : panes[0]?.kind || '';
+  const focused = panes.some((pane) => pane.kind === data?.focused) ? data.focused : panes[0]?.kind || '';
   let layout = { panes, focused };
   if (data?.orientation === 'stacked') layout = setOrientation(layout, 'stacked');
-  if (Number.isFinite(data?.dockHeight) && data.dockHeight >= MIN_DOCK_HEIGHT) layout = { ...layout, dockHeight: Math.round(data.dockHeight) };
+  if (Number.isFinite(data?.dockHeight) && data.dockHeight >= MIN_DOCK_HEIGHT)
+    layout = { ...layout, dockHeight: Math.round(data.dockHeight) };
   for (const key of ['gridColWidth', 'gridTopHeight', 'gridMiddleHeight']) {
     if (Number.isFinite(data?.[key]) && data[key] >= 200) layout = { ...layout, [key]: Math.round(data[key]) };
   }
@@ -187,7 +200,7 @@ export function minWorkspaceWidth(count, height, gap = SPLIT_GAP) {
 
 // Rearranging: a pane dragged to another place in the dock.
 export function movePane(layout, kind, index) {
-  const from = layout.panes.findIndex(pane => pane.kind === kind);
+  const from = layout.panes.findIndex((pane) => pane.kind === kind);
   if (from < 0) return layout;
   const panes = layout.panes.filter((_, i) => i !== from);
   panes.splice(Math.max(0, Math.min(panes.length, index)), 0, layout.panes[from]);
@@ -195,8 +208,8 @@ export function movePane(layout, kind, index) {
 }
 
 export function swapPanes(layout, a, b) {
-  const i = layout.panes.findIndex(pane => pane.kind === a);
-  const j = layout.panes.findIndex(pane => pane.kind === b);
+  const i = layout.panes.findIndex((pane) => pane.kind === a);
+  const j = layout.panes.findIndex((pane) => pane.kind === b);
   if (i < 0 || j < 0 || i === j) return layout;
   const panes = [...layout.panes];
   [panes[i], panes[j]] = [panes[j], panes[i]];

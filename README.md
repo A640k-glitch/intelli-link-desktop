@@ -17,6 +17,20 @@ npm run lint     # Biome
 
 `npm run build` produces the Windows `.msi` installer in `src-tauri/target/release/bundle/msi/`.
 
+## Screenshots
+
+### Agent connections
+
+![Agent connections showing Codex, Claude Code and OpenCode connected to Intelli-Link](docs/screenshots/agent-connections.png)
+
+### Agent account settings
+
+![Agent settings showing connected accounts and their usage limits](docs/screenshots/agent-account-settings.png)
+
+### Workspace code review
+
+![A chat beside the Workspace changes list and unified code diff](docs/screenshots/workspace-code-review.png)
+
 ## Layout
 
 | Folder | What it holds |

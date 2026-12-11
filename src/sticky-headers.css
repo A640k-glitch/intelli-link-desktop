@@ -1,0 +1,112 @@
+/* Only the page scrolls. Clipping its inner layout with hidden would also
+   create an overflow-y:auto ancestor and prevent the header from pinning. */
+#window .page-inner:has(> [data-sticky-page-header]) {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+}
+
+#window .page:has([data-sticky-page-header]) {
+  scroll-padding-block-start: min(var(--page-heading-clearance, 112px), max(112px, calc(100% - 160px)));
+}
+
+#window [data-sticky-page-header],
+#window #view-sessions .sessions-toolbar {
+  position: sticky;
+  inset-block-start: 8px;
+  z-index: 4;
+}
+
+/* Cover content moving underneath while keeping the existing layout and
+   gutters. The page owns sideways clipping. */
+#window [data-sticky-page-header]::before,
+#window #view-sessions .sessions-toolbar::before,
+#window .agents-sticky-header > .v2-page-head::before {
+  position: absolute;
+  z-index: -1;
+  inset: -8px -40px -6px;
+  background: var(--v2-sheet);
+  pointer-events: none;
+}
+
+#window [data-sticky-page-header]::before,
+#window #view-sessions .sessions-toolbar::before {
+  content: "";
+}
+
+/* Hide the cover in its original position so translucent themes retain the
+   same uninterrupted sheet until content actually scrolls underneath. */
+@supports (container-type: scroll-state) {
+  #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head) {
+    container: sticky-heading / scroll-state;
+  }
+
+  #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
+    opacity: 0;
+  }
+
+  @container sticky-heading scroll-state(stuck: top) {
+    #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
+      opacity: 1;
+    }
+  }
+}
+
+html[data-theme="kryptonite"] #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
+  backdrop-filter: blur(12px);
+}
+
+#window #view-home .workbench-head {
+  align-self: stretch;
+}
+
+#window #view-agents > .page {
+  container: sticky-page / size;
+  --page-heading-clearance: 300px;
+}
+
+#window .agents-sticky-header {
+  display: grid;
+  gap: inherit;
+  min-inline-size: 0;
+}
+
+html:not(#_):not(#__):not(#___) #window #view-agents .agents-sticky-header .agents-map {
+  position: static;
+  z-index: auto;
+  background: none;
+}
+
+#window #view-sessions .sessions-workspace {
+  scroll-padding-block-start: 104px;
+}
+
+#window #view-sessions .sessions-toolbar {
+  inset-block-start: 0;
+}
+
+#window #view-sessions .sessions-toolbar::before {
+  inset-inline: 0;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-close {
+  top: 10px !important;
+  right: 0 !important;
+}
+
+/* In a shallow split, keep the title and action visible and let the full
+   diagram scroll, leaving room to reach the provider cards. */
+@container sticky-page (max-height: 390px) {
+  #window .agents-sticky-header {
+    display: contents;
+  }
+
+  #window .agents-sticky-header > .v2-page-head {
+    position: sticky;
+    inset-block-start: 8px;
+    z-index: 4;
+  }
+
+  #window .agents-sticky-header > .v2-page-head::before {
+    content: "";
+  }
+}

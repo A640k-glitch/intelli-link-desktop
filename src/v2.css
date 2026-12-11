@@ -1040,7 +1040,7 @@ html:not(#_):not(#__):not(#___) #titlebar .tb-status.offline::before { backgroun
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-new { background: var(--v2-primary) !important; color: var(--v2-on-primary) !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-new:hover,
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-new[aria-expanded="true"] { background: var(--v2-primary) !important; opacity: .88; }
-html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-runs { margin-top: 40px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-runs { margin-top: 18px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; padding: 0 !important; border: 0 !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-heading h2 { margin: 0 !important; font-size: 15px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-heading p,
@@ -1057,7 +1057,7 @@ html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-actions .btn.prima
 html:not(#_):not(#__):not(#___)[data-theme="white"] #window #view-runs .scheduled-actions .btn.primary { box-shadow: var(--v2-shadow-chip) !important; }
 html:not(#_):not(#__):not(#___) #titlebar .tb-status:not(.online):not(.connecting)::before { background: var(--v2-danger); }
 html:not(#_):not(#__):not(#___) #window #view-guide .check-tag { text-transform: none !important; letter-spacing: 0 !important; font-weight: 400 !important; }
-html:not(#_):not(#__):not(#___) #window #view-guide .guide-top + .card { margin-top: 32px !important; }
+html:not(#_):not(#__):not(#___) #window #view-guide .guide-top + .card { margin-top: 16px !important; }
 
 /* ---------- Agent connections (Figma 25:1886) ---------- */
 html:not(#_):not(#__):not(#___) #window #view-agents .page-inner { max-width: 1120px; margin: 0 auto; padding: 40px 40px 48px !important; }
@@ -1732,27 +1732,27 @@ html:not(#_):not(#__):not(#___):not(#____) :is(#window, dialog, [popover]) :is(
 }
 
 /* ---------- sidebar ---------- */
-html:not(#_):not(#__):not(#___):root { --side-w: 244px; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .side-new-chat { height: 36px; margin: 0 4px 10px; padding: 0 12px 0 10px; font-size: 14px !important; font-weight: 600; }
+html:not(#_):not(#__):not(#___):root { --side-w: 204px; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .side-new-chat { height: 34px; margin: 0 2px 10px; padding: 0 10px 0 8px; font-size: 12.5px !important; font-weight: 600; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .side-new-chat .ic { width: 16px; height: 16px; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .nav { display: flex; flex-direction: column; gap: 2px; padding: 0 4px !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar :is(.nav-item, .side-foot .nav-item) { display: flex; align-items: center; gap: 10px; height: 32px !important; min-height: 32px !important; padding: 0 10px !important; font-size: 14px !important; line-height: 18px; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .nav { display: flex; flex-direction: column; gap: 2px; padding: 0 2px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar :is(.nav-item, .side-foot .nav-item) { display: flex; align-items: center; gap: 8px; height: 32px !important; min-height: 32px !important; padding: 0 8px !important; font-size: 12.5px !important; line-height: 16px; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .nav-item .ic { width: 16px !important; height: 16px !important; flex: none; }
 /* captions: "Harness" and "Projects" as in Figma; the first group needs none */
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .side-scroll > .side-caption { display: none !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar :is(.side-scroll > .side-caption:has(+ nav[aria-label="Harness"]), .recent-caption) {
-  display: flex !important; align-items: center; justify-content: space-between; height: auto !important; margin: 0 !important; padding: 16px 14px 6px !important;
-  font-size: 12px !important; font-weight: 500 !important; line-height: 16px; letter-spacing: 0 !important; text-transform: none !important; color: var(--v2-text-3) !important; background: transparent !important;
+  display: flex !important; align-items: center; justify-content: space-between; height: auto !important; margin: 0 !important; padding: 14px 10px 6px !important;
+  font-size: 11px !important; font-weight: 500 !important; line-height: 15px; letter-spacing: 0 !important; text-transform: none !important; color: var(--v2-text-3) !important; background: transparent !important;
 }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-caption .mini-btn { display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -6px -3px 0; padding: 0 !important; border: 0 !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text-3) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-caption .mini-btn:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-caption .mini-btn .ic { width: 14px; height: 14px; }
 /* projects */
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-list { display: flex; flex-direction: column; gap: 2px; padding: 0 4px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-list { display: flex; flex-direction: column; gap: 2px; padding: 0 2px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project + .recent-project { margin-top: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-head {
-  display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important;
-  background: transparent !important; box-shadow: none !important; font-size: 14px !important; font-weight: 400 !important; line-height: 18px; color: var(--v2-text-2) !important; text-align: left;
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px !important; border: 0 !important; border-radius: 8px !important;
+  background: transparent !important; box-shadow: none !important; font-size: 12.5px !important; font-weight: 400 !important; line-height: 16px; color: var(--v2-text-2) !important; text-align: left;
 }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-head:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-head[aria-expanded="true"] { color: var(--v2-text) !important; font-weight: 500 !important; }
@@ -1762,19 +1762,19 @@ html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-chev
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-head:is(:hover, :focus-visible, [aria-expanded="true"]) .recent-project-chev { opacity: 1; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-chats { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 6px; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-chats[hidden] { display: none; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item { display: flex !important; align-items: center; gap: 8px; height: 30px !important; min-height: 30px !important; padding: 0 10px 0 36px !important; border: 0 !important; border-radius: 8px !important; font-size: 13px !important; color: var(--v2-text-2) !important; background: transparent !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item { display: flex !important; align-items: center; gap: 6px; height: 28px !important; min-height: 28px !important; padding: 0 8px 0 32px !important; border: 0 !important; border-radius: 8px !important; font-size: 11.5px !important; color: var(--v2-text-2) !important; background: transparent !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item .recent-provider-mark { display: none !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item .recent-title { font-size: 13px !important; font-weight: inherit !important; color: inherit !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item time { margin-left: auto; font-size: 11.5px !important; color: var(--v2-text-3) !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-more { height: 28px; padding: 0 10px 0 36px !important; font-size: 12.5px !important; color: var(--v2-text-3) !important; text-align: left; border-radius: 8px !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-empty { padding: 6px 14px; font-size: 13px; color: var(--v2-text-3); }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item .recent-title { font-size: 11.5px !important; font-weight: inherit !important; color: inherit !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-item time { margin-left: auto; font-size: 10px !important; color: var(--v2-text-3) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-project-more { height: 26px; padding: 0 8px 0 32px !important; font-size: 11px !important; color: var(--v2-text-3) !important; text-align: left; border-radius: 8px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .recent-empty { padding: 6px 10px; font-size: 11.5px; color: var(--v2-text-3); }
 /* footer */
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .side-foot { padding: 6px 10px 8px !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip .avatar { width: 30px !important; height: 30px !important; border-radius: 50% !important; font-size: 12px !important; font-weight: 600; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip strong { font-size: 14px !important; font-weight: 600; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip .pc-status { font-size: 12px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .side-foot { padding: 6px 4px 8px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 6px 6px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip .avatar { width: 28px !important; height: 28px !important; border-radius: 50% !important; font-size: 11px !important; font-weight: 600; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip strong { font-size: 12.5px !important; font-weight: 600; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip .pc-status { font-size: 11px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #sidebar .profile-chip .pc-chev { display: none !important; }
 /* titlebar brand opens the workspace menu (replaces the sidebar workspace card) */
 html:not(#_):not(#__):not(#___) #titlebar .tb-brand-mark { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: 2px; padding: 0 8px 0 6px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text); font-family: inherit; cursor: pointer; -webkit-app-region: no-drag; app-region: no-drag; }
@@ -2204,7 +2204,7 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .doc
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .context-indicator svg { display: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage { display: flex !important; width: auto !important; }
 /* Same scroll gutter as the main transcript, so both columns sit the same way. */
-html:not(#_):not(#__):not(#___):not(#____) #window .dock-chat .dock-chat-messages { scrollbar-gutter: stable both-edges; padding: 10px 14px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window .dock-chat .dock-chat-messages { padding: 8px 10px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-form, .dock-compose) .compose-foot .chat-model-control { flex: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-form, .dock-compose) .compose-foot .chat-model-control .cselect-btn { flex: none !important; max-width: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-form, .dock-compose) .compose-foot .chat-cwd-badge { flex: 0 1 auto !important; min-width: 0 !important; overflow: hidden; }
@@ -2296,8 +2296,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .page-i
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-header { gap: 8px; margin-bottom: 10px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-header h1 { font-size: 15px !important; line-height: 22px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-header p,
-html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-stats,
-html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs #run-examples { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-stats { display: none !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-header-actions { width: 100%; gap: 6px; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-board { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane #view-runs .run-list-col .run-detail { position: static; max-height: none; }
@@ -2439,13 +2438,11 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] .
 /* Session detail: one left edge for every heading and block. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #session-focus .activity-inner { padding-left: 0 !important; padding-right: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #session-focus :is(h2, h3, .session-actions-heading) { padding-left: 0 !important; margin-left: 0 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #session-focus .activity { scrollbar-gutter: stable !important; }
 
 /* ---------- No layout shift when content grows ----------
    Every page-level scroller keeps its scrollbar lane reserved, so opening a
    detail, expanding a group or loading more rows never nudges the page
    sideways when a scrollbar appears or goes. */
-html:not(#_):not(#__):not(#___):not(#____) #window :is(.view-stack > .view, #session-list, .sessions-workspace, .side-scroll, #session-focus .activity, .settings-layout > .page, .dock-pane-body .view) { scrollbar-gutter: stable; }
 
 /* Split menu: icons sit on the menu, no tiles (icon rule app-wide). */
 html:not(#_):not(#__):not(#___):not(#____) #window .split-menu .split-row-mark { background: transparent !important; box-shadow: none !important; border: 0 !important; width: 20px; color: var(--v2-text-2); }
@@ -2710,6 +2707,7 @@ html:not(#_):not(#__):not(#___) #window.side-opening #sidebar { opacity: 0 !impo
 html:not(#_):not(#__):not(#___) #window * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 html:not(#_):not(#__):not(#___) #window .is-scrolling { scrollbar-color: color-mix(in srgb, var(--v2-text-3) 65%, transparent) transparent; }
 html:not(#_):not(#__):not(#___) #window *::-webkit-scrollbar { width: 5px; height: 5px; }
+html:not(#_):not(#__):not(#___) #window *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 html:not(#_):not(#__):not(#___) #window *::-webkit-scrollbar-thumb { border-radius: 5px; background: transparent; }
 html:not(#_):not(#__):not(#___) #window .is-scrolling::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--v2-text-3) 65%, transparent); }
 
@@ -3164,9 +3162,33 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
 /* Pages scale down with their panel: in a narrow panel or page the insets,
    headings, buttons and filters all step down, so nothing looks oversized
    beside the content. */
+#window #titlebar .tb-brand-mark { min-inline-size: 0; }
+#window #titlebar .tb-brand-mark .tb-word { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) > .view:has(> .page > .page-inner) {
+  overflow: clip !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) > .view > .page:has(> .page-inner) {
+  min-block-size: 0;
+  overflow: auto !important;
+  padding-inline: 0 !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner {
+  padding-inline: clamp(12px, 2cqi, 24px) !important;
+  padding-block: clamp(14px, 2.25cqi, 28px) 20px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) {
+  padding-inline: clamp(12px, 2cqi, 24px) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions .sessions-heading {
+  padding-block-start: clamp(9px, 2cqi, 24px) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions .sessions-workspace {
+  padding-block: 10px 14px !important;
+}
 @container v2-content-pane (max-width: 560px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 16px 14px 24px !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head { margin-bottom: 14px !important; gap: 10px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 12px 8px 16px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) { padding-inline: 8px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head { margin-bottom: 10px !important; gap: 8px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head h1 { font-size: 20px !important; line-height: 26px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head p { font-size: 12.5px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .btn:not(.icon-btn) { height: 30px !important; min-height: 30px !important; padding: 0 12px !important; font-size: 12.5px !important; gap: 6px !important; }
@@ -3174,10 +3196,11 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg { padding: 2px !important; min-height: 0 !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg .seg-btn { height: 26px !important; min-height: 26px !important; padding: 0 9px !important; font-size: 12.5px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner :is(input[type=text], input[type=search], input:not([type]), select, .cselect-btn) { min-height: 32px !important; height: 32px !important; font-size: 13px !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .card { padding: 12px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .card { padding: 10px !important; }
 }
 @container v2-content-pane (max-width: 400px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 12px 10px 20px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 9px 6px 14px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) { padding-inline: 6px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head h1 { font-size: 18px !important; line-height: 24px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .btn:not(.icon-btn) { height: 28px !important; min-height: 28px !important; padding: 0 10px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg .seg-btn { padding: 0 8px !important; font-size: 12px !important; }

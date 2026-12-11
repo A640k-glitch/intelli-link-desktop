@@ -41,7 +41,7 @@ export function openCodeLimitRows(data) {
   if (!go || typeof go !== 'object') return [];
   const rows = [];
   for (const [key, label] of [
-    ['rolling', 'Rolling'],
+    ['rolling', '5-hour'],
     ['weekly', 'Weekly'],
     ['monthly', 'Monthly'],
   ]) {

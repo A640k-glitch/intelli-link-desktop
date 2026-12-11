@@ -1,4 +1,5 @@
 import { wireRuns } from './agent-runs.js';
+import { chatHistoryFolds as foldsAt } from './chat-history-fold.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
 import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
@@ -23,6 +24,7 @@ import { messageProvider, normalizeMessages } from './transcript-messages.js';
 import { runsOf } from './runs-payload.js';
 import { wirePaneDock, flashPanel } from './pane-dock.js';
 import { createTerminalPane } from './terminal-view.js';
+import { createWorkspacePane } from './workspace-pane.js';
 import { homeRecentCards, greeting } from './home-recent.js';
 import { homeSendPlan, modelMenuGroups, folderChipLabel } from './home-composer.js';
 import { guideSteps } from './guide-steps.js';
@@ -36,6 +38,13 @@ import { codexLoginRecheckDelay } from './codex-login.js';
 let refreshRuns;
 // Side panes (pane-dock.js) and the main view's chat opener they hand back to.
 let paneDock = null;
+let workspaceRun = null;
+let workspaceFolder = '';
+// The workspace target opened last, so a fresh window shows that run or folder
+// straight away instead of waiting for the chat to load.
+const WORKSPACE_OPEN_KEY = 'il-workspace-open-v1';
+// Runs whose first edit has already asked for the Workspace pane.
+const workspaceEditProbes = { opened: new Set(), pending: new Set(), reading: false, at: 0 };
 // The main composer's file actions, shared with docked chats (pick, screen, stage).
 let composerFiles = null;
 let openChatInMain = null;
@@ -459,6 +468,7 @@ const invoke = isTauri ? window.__TAURI__.core.invoke : null;
 if (isTauri) document.documentElement.classList.add('tauri');
 
 const DEFAULT_BASE = document.querySelector('meta[name="intellilink-companion"]')?.content || 'http://127.0.0.1:4174';
+const isolatedPreview = document.querySelector('meta[name="intellilink-preview-mode"]')?.content === 'isolated';
 const MIN_SPLASH = 1250;
 
 const store = {
@@ -903,7 +913,7 @@ function toast(message, tone = 'ok') {
 /* ---------------- companion API ---------------- */
 
 class ApiError extends Error {
-  constructor(message, status = 0) { super(message); this.name = 'ApiError'; this.status = status; }
+  constructor(message, status = 0, data = null) { super(message); this.name = 'ApiError'; this.status = status; this.data = data; }
 }
 
 function normalizeBase(base) {
@@ -957,7 +967,7 @@ async function apiRequest(path, options = {}) {
     }
     const status = Number(result?.status || 0);
     if (status < 200 || status >= 300) {
-      throw new ApiError(data?.error || data?.message || `Runtime returned ${status}`, status);
+      throw new ApiError(data?.error || data?.message || `Runtime returned ${status}`, status, data);
     }
     return data ?? {};
   }
@@ -965,7 +975,7 @@ async function apiRequest(path, options = {}) {
   const base = normalizeBase(options.base || state.base);
   const token = options.token !== undefined ? options.token : state.token;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), path === '/teams' ? 180000 : 30000);
+  const timer = setTimeout(() => controller.abort(), ['/teams', '/workspace/review'].includes(path) ? 180000 : 30000);
   let status = 0;
   let text = '';
   try {
@@ -986,11 +996,11 @@ async function apiRequest(path, options = {}) {
     clearTimeout(timer);
   }
 
-  if (status === 401 || status === 403) throw new ApiError('Access token rejected', status);
+  if (status === 401) throw new ApiError('Access token rejected', status);
   if (status < 200 || status >= 300) {
-    let message = `Runtime returned ${status}`;
-    try { message = JSON.parse(text)?.error || message; } catch { }
-    throw new ApiError(message, status);
+    let data = null;
+    try { data = JSON.parse(text); } catch { }
+    throw new ApiError(data?.error || data?.message || `Runtime returned ${status}`, status, data);
   }
   if (!text) return {};
   try { return JSON.parse(text); } catch { return text; }
@@ -1014,7 +1024,10 @@ function setConnection(kind) {
     tb.classList.toggle('online', online);
     tb.classList.toggle('connecting', connecting);
   }
-  setText('#tb-status-text', online ? 'Online' : connecting ? 'Connecting…' : 'Offline');
+  setText('#tb-status-text', online ? (isolatedPreview ? 'Test preview' : 'Service online') : connecting ? 'Connecting…' : 'Offline');
+  if (tb) {
+    tb.title = isolatedPreview ? 'Isolated test preview with sample provider data' : 'Local service status. Provider connections are listed in Agent connections.';
+  }
   setText('#wm-state', online ? 'Service online' : connecting ? 'Starting local service…' : 'Service offline');
   setText('#stat-conn', label);
   setChip($('#stat-conn-chip'), online ? 'Online' : connecting ? 'Connecting' : 'Offline', online ? 'online' : connecting ? 'connecting' : 'offline');
@@ -4766,7 +4779,84 @@ function scheduleSplitAutoSize() {
   });
 }
 
+function savedWorkspaceTarget() {
+  try {
+    const value = JSON.parse(store.get(WORKSPACE_OPEN_KEY, 'null'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const runId = typeof value.runId === 'string' ? value.runId : '';
+    const cwd = typeof value.cwd === 'string' ? value.cwd : '';
+    if (!runId && !cwd) return null;
+    return {
+      ...(runId ? { runId } : { cwd }),
+      title: typeof value.title === 'string' ? value.title : '',
+      state: typeof value.state === 'string' ? value.state : undefined,
+      branch: typeof value.branch === 'string' ? value.branch : undefined,
+      baseBranch: typeof value.baseBranch === 'string' ? value.baseBranch : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistWorkspaceTarget(target) {
+  if (!target?.runId && !target?.cwd) return;
+  store.set(
+    WORKSPACE_OPEN_KEY,
+    JSON.stringify({
+      runId: target.runId || undefined,
+      cwd: target.cwd || undefined,
+      title: target.title || undefined,
+      state: target.state || undefined,
+      branch: target.branch || undefined,
+      baseBranch: target.baseBranch || undefined,
+    }),
+  );
+}
+
+function currentWorkspaceTarget() {
+  if (workspaceRun) {
+    const { id, cwd, title, state: runState, branch, baseBranch, worktreeRemoved } = workspaceRun;
+    return { runId: id, cwd, title, state: runState, branch, baseBranch, worktreeRemoved };
+  }
+  const cwd = workspaceFolder || state.chat?.cwd || state.chatCwd || store.get('il-home-folder', '');
+  return cwd ? { cwd, title: basename(cwd), state: workspaceFolder ? null : state.chat?.state } : null;
+}
+
+// Point every Workspace pane at the target and remember it for the next run.
+function syncWorkspaceTarget(target = currentWorkspaceTarget()) {
+  if (target) persistWorkspaceTarget(target);
+  paneDock?.syncWorkspace(target);
+}
+
+function showWorkspace(run = null, folder = '') {
+  workspaceRun = run;
+  workspaceFolder = folder;
+  paneDock?.open('changes');
+  syncWorkspaceTarget(currentWorkspaceTarget());
+}
+
+async function chooseWorkspaceFolder() {
+  try {
+    const title = 'Select a project folder';
+    const path = isTauri ? await invoke('pick_folder', { title, start: null }) : (await api('/pick-folder', { method: 'POST', body: { title } })).path;
+    if (!path) return;
+    const verified = await api('/folder/verify', { method: 'POST', body: { path } });
+    if (verified?.verified) showWorkspace(null, verified.path);
+  } catch (error) {
+    toast(errorMessage(error, 'Could not open the project folder.'), 'err');
+  }
+}
+
 function wireSplitView() {
+  // A window that had the Workspace open reopens on the same run or folder,
+  // before the chat list arrives, so its file and view do not flash empty.
+  if (!workspaceRun && !workspaceFolder) {
+    const restored = savedWorkspaceTarget();
+    if (restored) {
+      workspaceRun = restored.runId ? { ...restored, id: restored.runId } : null;
+      workspaceFolder = restored.runId ? '' : restored.cwd || '';
+    }
+  }
   let lastSplitStructure = '';
   paneDock = wirePaneDock({
     state, store, navigate, esc, icon, providerLabel, toast,
@@ -4791,6 +4881,21 @@ function wireSplitView() {
       cwd: () => state.chat?.cwd || state.chatCwd || state.runtime?.folder || '',
       chatId: () => state.chat?.threadId || `draft:${state.chatCwd || state.runtime?.folder || ''}`,
     }),
+    createWorkspace: (body, _actions, hooks) => {
+      const controller = createWorkspacePane(body, {
+        api, icon, store, target: currentWorkspaceTarget() || savedWorkspaceTarget(), onChooseFolder: chooseWorkspaceFolder,
+        onReview: result => {
+          if (result.action === 'discard' && workspaceRun?.id === result.runId) {
+            workspaceRun = { ...workspaceRun, worktreeRemoved: true };
+            syncWorkspaceTarget();
+          }
+          refreshRuns?.();
+          void refreshLiveRuns();
+        },
+      });
+      hooks.onTitle('Review changes and edit project files');
+      return { ...controller, reconnect: () => controller.refresh() };
+    },
     onLayoutChange: layout => {
       const count = layout.panes.length;
       queueMicrotask(updateSidebarWork);
@@ -4873,6 +4978,7 @@ function wireSplitView() {
   const browserOpen = () => !$('#browser-sidebar')?.hidden;
   const PANE_TOGGLES = [
     { kind: 'runs', icon: 'activity', title: 'Agent runs', note: 'Live runs beside the chat' },
+    { kind: 'changes', icon: 'code', title: 'Workspace', note: 'Review changes and edit files' },
     { kind: 'browser', icon: 'globe', title: 'Browser', note: 'Preview pages next to the chat' },
     { kind: 'terminal', icon: 'terminal', title: 'Terminal', note: 'Shell for the chat folder' },
   ];
@@ -4966,7 +5072,8 @@ function wireSplitView() {
     if (toggle) {
       if (toggle.dataset.splitToggle === 'browser') $('#tb-browser-btn')?.click();
       else paneDock.toggle(toggle.dataset.splitToggle);
-      openSplitMenu();
+      if (toggle.dataset.splitToggle === 'changes' && paneDock.isDocked('changes')) closeMenu();
+      else openSplitMenu();
       return;
     }
     if (closeAll) {
@@ -5041,7 +5148,7 @@ function wireSplitView() {
     event.dataTransfer.setDragImage(chip, 14, 14);
     requestAnimationFrame(() => chip.remove());
   }
-  const PANE_NAMES = { home: 'Home', chat: 'Chat', runs: 'Agent runs', sessions: 'Sessions', agents: 'Agent connections', tools: 'Tools & Skills', voice: 'Voice', feedback: 'Feedback', guide: 'Guide', terminal: 'Terminal' };
+  const PANE_NAMES = { home: 'Home', chat: 'Chat', runs: 'Agent runs', sessions: 'Sessions', agents: 'Agent connections', tools: 'Tools & Skills', voice: 'Voice', feedback: 'Feedback', guide: 'Guide', terminal: 'Terminal', changes: 'Workspace' };
   document.addEventListener('dragstart', event => {
     // A docked pane dragged by its header moves or swaps with another panel.
     const handle = event.target.closest?.('#pane-dock :is(.dock-pane-head, .dock-chat-head)');
@@ -5098,7 +5205,9 @@ function wireSplitView() {
     if (position.mode !== 'replace') paneDock.insert(kind, position.index + (position.oldKind && position.mode === 'after' ? 1 : 0));
     else if (position.oldKind) paneDock.replace(position.oldKind, kind);
     else if (kind.startsWith('chat:') && kind !== 'chat:new') openChatInMain?.(kind.slice(5));
-    else if (!kind.startsWith('chat:')) { paneDock.close(kind); navigate(kind); }
+    else if (!kind.startsWith('chat:') && kind !== 'changes' && kind !== 'terminal') {
+      if (paneDock.close(kind)) navigate(kind);
+    }
     else paneDock.openChat('new');
   });
 }
@@ -5116,7 +5225,7 @@ function rearrangePane(kind, position) {
     paneDock.move(kind, to);
     return;
   }
-  if (kind === 'terminal') return;
+  if (kind === 'terminal' || kind === 'changes') return;
   const current = state.currentView === 'chat' ? `chat:${state.chat?.threadId || state.selected || 'new'}` : state.currentView;
   const dockable = current.startsWith('chat:') || ['home', 'runs', 'sessions', 'agents', 'tools', 'voice', 'feedback', 'guide'].includes(current);
   if (!dockable) return;
@@ -5746,6 +5855,7 @@ function renderChat() {
   }
   const data = state.chat;
   paneDock?.syncTerminalChat?.();
+  syncWorkspaceTarget();
   paneDock?.syncAgentCommands?.();
   const messages = chatMessages();
   // The composer names the model this chat records; refresh it whenever the
@@ -7358,6 +7468,9 @@ function handleCompanionEvent(payload) {
   if (name === 'run.updated') {
     refreshRuns?.();
     void refreshLiveRuns();
+    // The terminal pane lists the chat's agent commands; a running tool's
+    // status and output can change without the chat re-rendering.
+    paneDock?.syncAgentCommands?.();
     return;
   }
   if (name === 'voice.updated') {
@@ -8889,6 +9002,36 @@ function refreshThreadInventory() {
   return threadInventoryPending;
 }
 
+// A live run that has started editing asks for the Workspace once. Probes are
+// one at a time and at most every few seconds, so a long run that only reads
+// never turns into a stream of Git work.
+function probeWorkspaceEdits(runs) {
+  if (!paneDock || !canUseCompanion() || workspaceEditProbes.reading) return;
+  const live = runs.filter((run) => isLiveRun(run) && run.cwd && !workspaceEditProbes.opened.has(run.id));
+  if (!live.length || Date.now() - workspaceEditProbes.at < 6000) return;
+  const run = live.find((entry) => !workspaceEditProbes.pending.has(entry.id));
+  if (!run) return;
+  workspaceEditProbes.at = Date.now();
+  workspaceEditProbes.reading = true;
+  workspaceEditProbes.pending.add(run.id);
+  api(`/workspace/changes?${new URLSearchParams({ runId: run.id })}`)
+    .then((result) => {
+      if (!Array.isArray(result?.files) || !result.files.length) return;
+      workspaceEditProbes.opened.add(run.id);
+      // An open workspace belongs to whoever opened it; do not retarget it.
+      if (paneDock.isDocked('changes')) return;
+      workspaceRun = run;
+      workspaceFolder = '';
+      paneDock.ensure('changes');
+      syncWorkspaceTarget(currentWorkspaceTarget());
+    })
+    .catch(() => {})
+    .finally(() => {
+      workspaceEditProbes.pending.delete(run.id);
+      workspaceEditProbes.reading = false;
+    });
+}
+
 // How many runs are live, for the sidebar and a docked runs pane, whether or
 // not the runs page is open. Coalesced: a run event during a read reads again.
 let liveRunsReading = false, liveRunsAgain = false;
@@ -8897,7 +9040,14 @@ async function refreshLiveRuns() {
   if (liveRunsReading) { liveRunsAgain = true; return; }
   liveRunsReading = true;
   try {
-    const live = runsOf(await api('/runs')).filter(isLiveRun).length;
+    const runs = runsOf(await api('/runs'));
+    const live = runs.filter(isLiveRun).length;
+    probeWorkspaceEdits(runs);
+    const updatedWorkspaceRun = workspaceRun && runs.find(run => run.id === workspaceRun.id);
+    if (updatedWorkspaceRun) {
+      workspaceRun = updatedWorkspaceRun;
+      syncWorkspaceTarget();
+    }
     if (live !== state.liveRuns) { state.liveRuns = live; updateSidebarWork(); }
   } catch {}
   finally {
@@ -9008,6 +9158,17 @@ function setMobileMenu(open) {
 let chatHistoryCompactOpen = false;
 let chatHistoryWideCollapsed = store.get('il-chat-history-collapsed', 'false') === 'true';
 
+// The docked list's width, read while it is not the wider pop-over, so the
+// fold rule in chat-history-fold.js weighs the list as it sits beside messages.
+let chatHistoryListWidth = 0;
+function chatHistoryFolds(width) {
+  const pane = $('#chat-history-pane');
+  if (pane && !$('#chat-split')?.classList.contains('history-open')) {
+    chatHistoryListWidth = Number.parseFloat(getComputedStyle(pane).width) || chatHistoryListWidth;
+  }
+  return foldsAt(width, { panelView: Boolean($('.main-split.has-panes')), listWidth: chatHistoryListWidth });
+}
+
 function syncChatHistoryLayout() {
   const view = $('#view-chat');
   const split = $('#chat-split');
@@ -9015,7 +9176,7 @@ function syncChatHistoryLayout() {
   if (!view || !split || !toggle) return;
   const width = getZoomedRect(view).width;
   if (!width) return;
-  const compact = width <= 580;
+  const compact = chatHistoryFolds(width);
   split.classList.toggle('history-compact', compact);
   if (compact) {
     split.classList.add('history-collapsed');
@@ -9035,7 +9196,7 @@ function syncChatHistoryLayout() {
 function setChatHistoryOpen(open) {
   const view = $('#view-chat');
   const width = view ? getZoomedRect(view).width : 0;
-  if (width <= 580) {
+  if (chatHistoryFolds(width)) {
     chatHistoryCompactOpen = open;
   }
   else {
@@ -9193,6 +9354,7 @@ function wire() {
   if ($('#settings-return')) $('#settings-return').onclick = event => { event.preventDefault(); navigate(event.currentTarget.hash.slice(1) || 'home'); };
   const runsController = wireRuns({api,invoke,isTauri,state,navigate,allModels,upgradeSelects,
     providerMark: provider => providerLogoMarkup(provider),
+    openWorkspace: run => showWorkspace(run),
     openThread: threadId => openChatInMain?.(threadId)});
   accountsController = wireAccounts({ api, state, toast, errorMessage, onChange: () => { queueProviderRefresh(true); renderChatModelSelect(); } });
   wireAccountAdding();
@@ -10497,6 +10659,8 @@ function renderEnvironmentChecks() {
   const codexReady = Boolean(codex?.connected || state.codexAccount?.type);
   const claudeInstalled = Boolean(claude?.installed ?? state.env?.claude?.found);
   const claudeReady = Boolean(claude?.signedIn || claude?.connected);
+  const opencode = providerById('opencode');
+  const opencodeReady = Boolean(opencode?.connected || opencode?.chatReady);
 
   const checks = {
     runtime: {
@@ -10519,10 +10683,14 @@ function renderEnvironmentChecks() {
         ? 'Connected'
         : !claude || state.providerError ? 'Checking provider connection…' : claudeInstalled ? 'Installed · connect an account' : 'Optional · install the Claude Code CLI',
     },
+    opencode: {
+      ok: opencodeReady,
+      text: opencodeReady ? 'Server running' : !opencode ? 'Checking provider connection…' : opencode.installed ? 'Installed · not connected' : 'Optional · not installed',
+    },
   };
 
   for (const [key, result] of Object.entries(checks)) {
-    if (!isTauri && !state.connected && ['codex','claude'].includes(key)) result.text = 'Connect the local service to check';
+    if (!isTauri && !state.connected && ['codex','claude','opencode'].includes(key)) result.text = 'Connect the local service to check';
     for (const host of $$(`[data-check="${key}"]`)) {
       const dot = host.querySelector('.status-dot');
       const detail = host.querySelector('.check-detail');
@@ -11619,6 +11787,11 @@ window.addEventListener('resize', () => {
   const histClear = $('#browser-history-clear');
   const chatMoreBtn = $('#chat-more-btn');
   const chatMoreMenu = $('#chat-more-menu');
+  $('#chat-workspace-btn')?.addEventListener('click', () => {
+    if (chatMoreMenu) chatMoreMenu.hidden = true;
+    chatMoreBtn?.setAttribute('aria-expanded', 'false');
+    showWorkspace();
+  });
 
   // Fork the open chat into a new chat with another provider.
   const forkDialog = $('#fork-dialog');

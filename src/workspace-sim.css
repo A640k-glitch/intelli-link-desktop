@@ -1,0 +1,335 @@
+/* Workspace simulation (workspace-sim.js): a small live mock of a run.
+   Theme tokens only; motion is opacity and transform transitions. */
+.wsim {
+  --wsim-gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--wsim-gap);
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--v2-inset);
+  color: var(--v2-text);
+  font-size: 12px;
+  line-height: 1.45;
+  contain: layout paint;
+}
+
+.wsim button {
+  font: inherit;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+}
+
+.wsim-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wsim-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wsim-chip,
+.wsim-play {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--v2-text-3);
+}
+
+.wsim-chip:hover,
+.wsim-play:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+.wsim-chip.is-on {
+  background: var(--v2-selected);
+  color: var(--v2-text);
+}
+
+.wsim-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--wsim-gap);
+  min-height: 236px;
+}
+
+.wsim-chat,
+.wsim-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--v2-sheet);
+}
+
+.wsim-bubble {
+  align-self: flex-end;
+  max-width: 90%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--v2-bubble, var(--v2-subtle));
+}
+
+.wsim-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wsim-run {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--v2-text-2);
+  font-weight: 500;
+}
+
+.wsim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v2-warn);
+}
+
+.wsim-run.is-done .wsim-dot {
+  background: var(--v2-success);
+}
+
+.wsim-line {
+  margin: 0;
+  padding-left: 13px;
+  color: var(--v2-text-2);
+}
+
+.wsim-composer {
+  margin-top: auto;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--v2-subtle);
+  color: var(--v2-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.wsim-typed {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.wsim-composer.is-typing .wsim-typed {
+  animation: wsim-type 1.3s steps(32, end) both;
+}
+
+.wsim-composer.is-empty .wsim-typed {
+  visibility: hidden;
+}
+
+@keyframes wsim-type {
+  from {
+    max-width: 0;
+  }
+}
+
+.wsim-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wsim-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v2-text-2);
+  text-align: left;
+}
+
+.wsim-file:hover,
+.wsim-file.is-on {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+.wsim-badge {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--v2-warn);
+  background: color-mix(in srgb, var(--v2-warn) 16%, transparent);
+}
+
+.wsim-badge.is-A {
+  color: var(--v2-success);
+  background: color-mix(in srgb, var(--v2-success) 16%, transparent);
+}
+
+.wsim-diff {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 92px;
+  padding-right: 12px;
+  border-radius: 8px;
+  background: var(--v2-inset);
+  overflow: hidden;
+}
+
+.wsim-code {
+  padding: 6px 0;
+  font: 11px/1.6 var(--mono, ui-monospace, monospace);
+}
+
+.wsim-code-line {
+  padding: 0 8px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--v2-text-2);
+}
+
+.wsim-code-line.is-add {
+  background: color-mix(in srgb, var(--v2-success) 26%, transparent);
+  color: var(--v2-text);
+}
+
+.wsim-code-line.is-remove {
+  background: color-mix(in srgb, var(--v2-danger) 26%, transparent);
+  color: var(--v2-text);
+}
+
+.wsim-dots {
+  position: absolute;
+  inset: 8px 3px 8px auto;
+  width: 6px;
+}
+
+.wsim-mark {
+  position: absolute;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--v2-success);
+}
+
+.wsim-mark.is-remove {
+  background: var(--v2-danger);
+}
+
+.wsim-mark:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--v2-raised);
+  box-shadow: var(--v2-shadow-pop);
+  color: var(--v2-text-2);
+  font: 500 10px/1.5 var(--mono, ui-monospace, monospace);
+  white-space: nowrap;
+}
+
+.wsim-term {
+  min-height: 24px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--v2-inset);
+  color: var(--v2-text-3);
+  font: 11px/1.5 var(--mono, ui-monospace, monospace);
+}
+
+.wsim-term.is-pass {
+  color: var(--v2-success);
+}
+
+/* Parts fade in as the run reaches them. */
+.wsim-bubble,
+.wsim-agent,
+.wsim-line,
+.wsim-file,
+.wsim-term {
+  transition:
+    opacity 0.32s ease,
+    transform 0.32s ease;
+}
+
+.wsim-bubble:not(.is-in),
+.wsim-agent:not(.is-in),
+.wsim-line:not(.is-in),
+.wsim-file:not(.is-in),
+.wsim-term:not(.is-in) {
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+}
+
+@container (max-width: 420px) {
+  .wsim-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wsim *,
+  .wsim *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Placement: Agent runs page. */
+#run-preview {
+  margin-top: 24px;
+  container-type: inline-size;
+}
+
+#run-preview h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+#window .dock-pane #view-runs #run-preview {
+  display: none;
+}
+
+/* Dialog and page button styles must not reach the mock's own controls. */
+html:not(#_):not(#__):not(#___):not(#____) #window .wsim :is(.wsim-chip, .wsim-play, .wsim-file) {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  box-shadow: none;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) #window .wsim .wsim-file {
+  padding: 0 6px;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) #window .wsim :is(.wsim-chip, .wsim-play, .wsim-file)::before,
+html:not(#_):not(#__):not(#___):not(#____) #window .wsim :is(.wsim-chip, .wsim-play, .wsim-file)::after {
+  content: none;
+}

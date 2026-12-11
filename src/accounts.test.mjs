@@ -39,7 +39,7 @@ test('OpenCode usage windows show on the active account for that provider only',
   const openCodeLimits = {
     integrationID: 'opencode',
     rows: [
-      { label: 'Rolling', usedPercent: 40, limited: false, resetsAt: new Date(2026, 11, 6, 19, 0).toISOString() },
+      { label: '5-hour', usedPercent: 40, limited: false, resetsAt: new Date(2026, 11, 6, 19, 0).toISOString() },
       { label: 'Weekly', usedPercent: 100, limited: true, resetsAt: new Date(2026, 11, 6, 13, 0).toISOString() },
     ],
   };
@@ -48,7 +48,7 @@ test('OpenCode usage windows show on the active account for that provider only',
   assert.deepEqual(
     rows.map((row) => [row.label, row.used, row.status]),
     [
-      ['Rolling', 40, 'allowed'],
+      ['5-hour', 40, 'allowed'],
       ['Weekly', null, 'allowed'],
     ],
   );

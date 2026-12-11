@@ -25,7 +25,7 @@ export function cleanChatTitle(text, fallback = 'Untitled chat') {
     .trim();
   if (!cleaned) return fallback;
   const requestMatch = cleaned.match(/##\s*My request:\s*(.+)$/i);
-  if (requestMatch && requestMatch[1].trim()) {
+  if (requestMatch?.[1].trim()) {
     cleaned = requestMatch[1].trim();
   } else {
     cleaned = cleaned

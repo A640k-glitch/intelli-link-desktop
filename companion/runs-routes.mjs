@@ -16,7 +16,6 @@ export function createRunsRoutes(deps) {
       launchProviderRun,
       launchRun,
       listRuns,
-      loadedCodexThreads,
       modelsForProvider,
       parseBody,
       persistRuns,
@@ -86,13 +85,6 @@ export function createRunsRoutes(deps) {
     }
     if (method === 'POST' && pathname === '/runs/remove-worktree') {
       const { id } = parseBody(bodyText);
-      // Codex keeps a finished thread loaded and watches its folder; unload it
-      // first or Windows refuses to delete the folder.
-      const threadId = listRuns().find((run) => run.id === id)?.threadId;
-      if (threadId && d.child) {
-        await rpc('thread/unsubscribe', { threadId }, 10000).catch(() => null);
-        loadedCodexThreads.delete(threadId);
-      }
       const result = await removeRunWorktree(id);
       persistRuns();
       return { status: 200, data: result };

@@ -1,0 +1,58 @@
+.workspace-pdf {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  block-size: 100%;
+}
+
+.workspace-pdf-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-block-end: 1px solid var(--v2-border);
+}
+
+.workspace-pdf-controls .workspace-button {
+  touch-action: manipulation;
+}
+
+.workspace-pdf-count {
+  color: var(--v2-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-pdf-surface {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 12px;
+  overflow: auto;
+  background-color: var(--v2-subtle);
+}
+
+.workspace-pdf-status {
+  margin: 8px 0;
+  color: var(--v2-text-2);
+  text-align: center;
+}
+
+.workspace-pdf canvas {
+  display: block;
+  margin-inline: auto;
+  background: white;
+}
+
+.workspace-pdf [hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .workspace-pdf-controls .workspace-button {
+    min-block-size: 44px;
+  }
+}

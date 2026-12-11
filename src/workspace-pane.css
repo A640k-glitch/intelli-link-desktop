@@ -1,0 +1,666 @@
+/* The pane's own toolbar already names the run or folder: the dock header
+   does not need a second, fixed description under the title. */
+#pane-dock .dock-pane.is-changes .dock-pane-title small {
+  display: none !important;
+}
+
+.workspace-pane {
+  --wp-gap: 6px;
+  --wp-row: 28px;
+  --wp-button: 24px;
+  /* The dock zooms its panes by --font-scale (text-zoom.css), so this size is
+     multiplied by it once more on screen: never below 13.5px as seen, and
+     14px times the text size otherwise. */
+  --wp-code-size: max(14px, calc(13.5px / var(--font-scale, 1)));
+  --wp-added: color-mix(in srgb, var(--v2-success) 26%, transparent);
+  --wp-removed: color-mix(in srgb, var(--v2-danger) 26%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px var(--wp-gap) var(--wp-gap);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--v2-text);
+  /* One step above the app's text, whatever that is: the pane follows the
+     window's font size and text zoom instead of tracking pixels itself. */
+  font-size: calc(1em + 1px);
+  container: workspace-pane / inline-size;
+}
+
+[data-density="compact"] .workspace-pane {
+  --wp-gap: 5px;
+  --wp-row: 26px;
+  --wp-button: 22px;
+  gap: 3px;
+}
+
+.workspace-pane [hidden] {
+  display: none !important;
+}
+
+.workspace-toolbar,
+.workspace-modes,
+.workspace-file-head,
+.workspace-feedback-actions,
+.workspace-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workspace-toolbar {
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 1px 1px;
+}
+
+.workspace-toolbar-context,
+.workspace-file-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.workspace-target,
+.workspace-target-detail,
+.workspace-file-title,
+.workspace-file-path,
+.workspace-row-name,
+.workspace-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-target {
+  font-size: 1.1em;
+  font-weight: 650;
+}
+
+.workspace-target-detail,
+.workspace-file-path,
+.workspace-row-detail {
+  color: var(--v2-text-2);
+  font-size: 1em;
+}
+
+.workspace-target-detail:empty {
+  display: none;
+}
+
+.workspace-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-height: var(--wp-button);
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--v2-subtle);
+  color: var(--v2-text);
+  font: inherit;
+  font-size: 1em;
+  font-weight: 550;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.workspace-button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.workspace-button:is(:hover, :focus-visible):not(:disabled),
+.workspace-button[aria-pressed="true"],
+.workspace-row[aria-current="true"] {
+  background: var(--v2-selected);
+}
+
+.workspace-button:active:not(:disabled),
+.workspace-row:active {
+  background: var(--v2-selected);
+}
+
+.workspace-button:focus-visible:not(:disabled),
+.workspace-row:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.workspace-primary,
+.workspace-save:not(:disabled) {
+  background: var(--v2-primary);
+  color: var(--v2-on-primary);
+}
+
+.workspace-primary:is(:hover, :focus-visible):not(:disabled),
+.workspace-save:is(:hover, :focus-visible):not(:disabled) {
+  background: color-mix(in srgb, var(--v2-primary) 86%, var(--v2-sheet));
+}
+
+.workspace-refresh {
+  background: transparent;
+  min-width: var(--wp-button);
+  padding-inline: 5px;
+}
+
+.workspace-refresh:focus-visible:not(:disabled) {
+  background: var(--v2-control);
+  color: var(--v2-primary);
+}
+
+.workspace-pane .ic,
+.workspace-pane svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.workspace-modes {
+  flex: none;
+  gap: 3px;
+}
+
+.workspace-modes .workspace-button {
+  padding: 3px 7px;
+  background: transparent;
+  color: var(--v2-text-2);
+}
+
+.workspace-modes .workspace-button[aria-pressed="true"] {
+  background: var(--v2-selected);
+  color: var(--v2-text);
+}
+
+.workspace-modes .workspace-button:focus-visible:not(:disabled),
+.workspace-modes .workspace-button:hover:not(:disabled) {
+  color: var(--v2-text);
+  background: var(--v2-selected);
+}
+
+.workspace-list-count {
+  flex: none;
+  min-width: 0;
+  color: var(--v2-text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.workspace-list-count:empty {
+  display: none;
+}
+
+.workspace-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  min-height: 110px;
+}
+
+.workspace-list {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(42%, 220px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.workspace-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-rows > li {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--wp-row);
+}
+
+.workspace-tree-children {
+  padding-inline-start: 12px;
+}
+
+.workspace-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--wp-row);
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--v2-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.workspace-row:is(:hover, :focus-visible) {
+  background: var(--v2-hover);
+}
+
+.workspace-row[aria-current="true"] {
+  background: var(--v2-selected);
+}
+
+.workspace-row-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--v2-text-2);
+}
+
+.workspace-row-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: var(--v2-control);
+  color: var(--v2-text-2);
+  font-size: .85em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.workspace-row-badge.is-added {
+  background: color-mix(in srgb, var(--v2-success) 16%, transparent);
+  color: var(--v2-success);
+}
+
+.workspace-row-badge.is-modified {
+  background: color-mix(in srgb, var(--v2-warn) 16%, transparent);
+  color: var(--v2-warn);
+}
+
+.workspace-row-badge.is-removed {
+  background: color-mix(in srgb, var(--v2-danger) 16%, transparent);
+  color: var(--v2-danger);
+}
+
+.workspace-row-badge.is-untracked {
+  background: color-mix(in srgb, var(--v2-text-2) 14%, transparent);
+  color: var(--v2-text-2);
+}
+
+.workspace-row[aria-expanded] .workspace-row-icon::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-inline-end: 7px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+  opacity: .8;
+}
+
+.workspace-row[aria-expanded="true"] .workspace-row-icon::before {
+  transform: rotate(45deg);
+}
+
+.workspace-row-copy {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+.workspace-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 550;
+}
+
+.workspace-row-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.workspace-counts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--v2-text-2);
+  font-size: 1em;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-added {
+  color: var(--v2-success);
+}
+
+.workspace-removed {
+  color: var(--v2-danger);
+}
+
+.workspace-document {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 80px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--v2-inset);
+  border-radius: 9px;
+}
+
+.workspace-file-head {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  background: var(--v2-subtle);
+}
+
+.workspace-file-title {
+  font-size: 1em;
+  font-weight: 650;
+}
+
+.workspace-file-path {
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.workspace-file-state {
+  color: var(--v2-text-2);
+  font-size: 1em;
+}
+
+.workspace-file-state:empty {
+  display: none;
+}
+
+.workspace-editor {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Change markers: a slim strip of dots by the right edge, one per change. */
+.workspace-editor .diff-markers {
+  position: absolute;
+  inset: 4px 2px 4px auto;
+  z-index: 3;
+  width: 8px;
+  pointer-events: none;
+}
+
+.workspace-editor .diff-marker {
+  position: absolute;
+  left: 1px;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.workspace-editor .diff-marker.is-add {
+  background: var(--v2-success);
+}
+
+.workspace-editor .diff-marker.is-remove {
+  background: var(--v2-danger);
+}
+
+.workspace-editor .diff-marker:hover {
+  transform: scale(1.35);
+}
+
+/* Tiny hover label to the left of the dot: count and line numbers. */
+.workspace-editor .diff-marker:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%) scale(0.74);
+  transform-origin: right center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--v2-raised);
+  box-shadow: var(--v2-shadow-pop);
+  color: var(--v2-text-2);
+  font: 500 11px/1.4 var(--mono, ui-monospace, monospace);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.workspace-editor .cm-editor {
+  height: 100%;
+  color: var(--v2-text);
+}
+
+.workspace-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  object-fit: contain;
+}
+
+.workspace-editor .cm-scroller {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--wp-code-size);
+  line-height: 1.55;
+}
+
+.workspace-editor .cm-gutters {
+  border: 0;
+  background: var(--v2-inset);
+  color: var(--v2-text-2);
+}
+
+.workspace-editor .cm-content {
+  caret-color: var(--v2-text);
+}
+
+.workspace-editor .cm-content:focus-visible {
+  background: var(--v2-hover);
+}
+
+.workspace-editor .cm-content ::selection {
+  background: var(--v2-selected);
+  color: var(--v2-text);
+}
+
+.workspace-editor .cm-editor.cm-merge-b .cm-changedLine,
+.workspace-editor .workspace-patch-add {
+  background: var(--wp-added);
+}
+
+.workspace-editor .cm-deletedChunk,
+.workspace-editor .workspace-patch-remove {
+  background: var(--wp-removed);
+}
+
+.workspace-editor .cm-editor.cm-merge-b .cm-changedText,
+.workspace-editor .cm-deletedChunk .cm-deletedText {
+  background: none;
+}
+
+.workspace-editor .cm-editor .cm-changeGutter {
+  width: 14px;
+  text-align: center;
+}
+
+.workspace-editor .cm-editor.cm-merge-b .cm-changedLineGutter {
+  background: var(--wp-added);
+  color: var(--v2-success);
+}
+
+.workspace-editor .cm-changedLineGutter::before {
+  content: "+" / "";
+}
+
+.workspace-editor .cm-editor .cm-deletedLineGutter {
+  background: var(--wp-removed);
+  color: var(--v2-danger);
+}
+
+.workspace-editor .cm-deletedLineGutter::before {
+  content: "−" / "";
+}
+
+.workspace-editor .workspace-patch-hunk {
+  color: var(--v2-text-2);
+  background: var(--v2-hover);
+}
+
+.workspace-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 6px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-editor > .workspace-empty {
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.workspace-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--v2-control);
+  color: var(--v2-text-2);
+}
+
+.workspace-empty p,
+.workspace-pending p,
+.workspace-conflict p,
+.workspace-inline-message,
+.workspace-review-status {
+  margin: 0;
+  color: var(--v2-text-2);
+  line-height: 1.4;
+}
+
+.workspace-empty p {
+  max-width: 32ch;
+}
+
+.workspace-empty .workspace-button {
+  margin-top: 3px;
+  background: var(--v2-control);
+}
+
+.workspace-pending,
+.workspace-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px;
+  background: var(--v2-subtle);
+}
+
+.workspace-pending {
+  border-radius: 8px;
+}
+
+.workspace-conflict p {
+  color: var(--v2-warn);
+}
+
+.workspace-inline-message {
+  padding: 6px 9px;
+}
+
+.workspace-inline-message.is-error,
+.workspace-review-status.is-error {
+  color: var(--v2-danger);
+  overflow-wrap: anywhere;
+}
+
+.workspace-review {
+  display: grid;
+  gap: 7px;
+  flex: none;
+}
+
+.workspace-review-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.workspace-feedback {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--v2-subtle);
+}
+
+.workspace-feedback label {
+  display: grid;
+  gap: 5px;
+  color: var(--v2-text-2);
+}
+
+.workspace-feedback textarea {
+  width: 100%;
+  max-height: 132px;
+  min-height: 45px;
+  padding: 6px 8px;
+  resize: vertical;
+  border: 0;
+  border-radius: 6px;
+  background: var(--v2-inset);
+  color: var(--v2-text);
+  font: inherit;
+}
+
+.workspace-feedback textarea:focus-visible {
+  background: var(--v2-selected);
+}
+
+.workspace-feedback-actions {
+  justify-content: flex-end;
+}
+
+@container workspace-pane (max-width: 460px) {
+  .workspace-list-count {
+    display: none;
+  }
+}
+
+@container workspace-pane (min-width: 540px) {
+  .workspace-body {
+    flex-direction: row;
+    gap: var(--wp-gap);
+  }
+
+  .workspace-list {
+    flex: 0 0 188px;
+    max-height: none;
+  }
+}

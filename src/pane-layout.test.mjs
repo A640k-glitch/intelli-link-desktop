@@ -1,6 +1,17 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLayout, openPane, closePane, resizePane, restoreLayout, renamePane, setOrientation, orientationOf, resizeDock, dockHeightOf } from './pane-layout.js';
+import test from 'node:test';
+import {
+  closePane,
+  dockHeightOf,
+  emptyLayout,
+  openPane,
+  orientationOf,
+  renamePane,
+  resizeDock,
+  resizePane,
+  restoreLayout,
+  setOrientation,
+} from './pane-layout.js';
 
 test('opening a view in a side pane docks it next to the main view and focuses it', () => {
   const layout = openPane(emptyLayout(), 'runs');
@@ -9,7 +20,10 @@ test('opening a view in a side pane docks it next to the main view and focuses i
 
 test('opening a view that is already docked focuses it instead of docking a second copy', () => {
   const layout = openPane(openPane(openPane(emptyLayout(), 'runs'), 'browser'), 'runs');
-  assert.deepEqual(layout.panes.map(pane => pane.kind), ['runs', 'browser']);
+  assert.deepEqual(
+    layout.panes.map((pane) => pane.kind),
+    ['runs', 'browser'],
+  );
   assert.equal(layout.focused, 'runs');
 });
 
@@ -17,7 +31,10 @@ const three = () => ['runs', 'sessions', 'browser'].reduce(openPane, emptyLayout
 
 test('closing the focused pane hands focus to the pane beside it; closing the last leaves the main view alone', () => {
   const afterMiddle = closePane(openPane(three(), 'sessions'), 'sessions');
-  assert.deepEqual(afterMiddle.panes.map(pane => pane.kind), ['runs', 'browser']);
+  assert.deepEqual(
+    afterMiddle.panes.map((pane) => pane.kind),
+    ['runs', 'browser'],
+  );
   assert.equal(afterMiddle.focused, 'browser');
   assert.deepEqual(closePane(closePane(afterMiddle, 'runs'), 'browser'), { panes: [], focused: '' });
 });
@@ -31,9 +48,20 @@ test('a pane can be dragged wider or narrower, but never below 360px or so wide 
 });
 
 test('a saved layout is restored, dropping views that no longer exist, duplicates and broken widths', () => {
-  const saved = JSON.stringify({ panes: [{ kind: 'runs', width: 500 }, { kind: 'gone', width: 300 }, { kind: 'runs', width: 300 }, { kind: 'browser', width: 'wide' }], focused: 'gone' });
+  const saved = JSON.stringify({
+    panes: [
+      { kind: 'runs', width: 500 },
+      { kind: 'gone', width: 300 },
+      { kind: 'runs', width: 300 },
+      { kind: 'browser', width: 'wide' },
+    ],
+    focused: 'gone',
+  });
   assert.deepEqual(restoreLayout(saved, ['runs', 'sessions', 'browser']), {
-    panes: [{ kind: 'runs', width: 500 }, { kind: 'browser', width: 420 }],
+    panes: [
+      { kind: 'runs', width: 500 },
+      { kind: 'browser', width: 420 },
+    ],
     focused: 'runs',
   });
   assert.deepEqual(restoreLayout('not json', ['runs']), { panes: [], focused: '' });
@@ -42,19 +70,48 @@ test('a saved layout is restored, dropping views that no longer exist, duplicate
 test('a workspace holds at most five views including the main page', () => {
   const kinds = ['runs', 'sessions', 'agents', 'tools', 'voice'];
   const layout = kinds.reduce((current, kind) => openPane(current, kind), emptyLayout());
-  assert.deepEqual(layout.panes.map(pane => pane.kind), kinds.slice(0, 4));
-  assert.deepEqual(restoreLayout(JSON.stringify({ panes: kinds.map(kind => ({ kind, width: 420 })) }), kinds).panes.map(pane => pane.kind), kinds.slice(0, 4));
+  assert.deepEqual(
+    layout.panes.map((pane) => pane.kind),
+    kinds.slice(0, 4),
+  );
+  assert.deepEqual(
+    restoreLayout(JSON.stringify({ panes: kinds.map((kind) => ({ kind, width: 420 })) }), kinds).panes.map(
+      (pane) => pane.kind,
+    ),
+    kinds.slice(0, 4),
+  );
 });
 
 test('side chats restore by thread, so each open chat comes back in its own pane', () => {
-  const saved = JSON.stringify({ panes: [{ kind: 'chat:t-1', width: 460 }, { kind: 'chat:t-2', width: 400 }, { kind: 'chat:', width: 400 }] });
-  const isKnown = kind => ['runs', 'sessions'].includes(kind) || /^chat:.+/.test(kind);
-  assert.deepEqual(restoreLayout(saved, isKnown).panes.map(pane => pane.kind), ['chat:t-1', 'chat:t-2']);
+  const saved = JSON.stringify({
+    panes: [
+      { kind: 'chat:t-1', width: 460 },
+      { kind: 'chat:t-2', width: 400 },
+      { kind: 'chat:', width: 400 },
+    ],
+  });
+  const isKnown = (kind) => ['runs', 'sessions'].includes(kind) || /^chat:.+/.test(kind);
+  assert.deepEqual(
+    restoreLayout(saved, isKnown).panes.map((pane) => pane.kind),
+    ['chat:t-1', 'chat:t-2'],
+  );
 });
 
 test('a docked chat that moves to a new thread keeps its place, width and focus', () => {
-  const layout = { panes: [{ kind: 'runs', width: 400 }, { kind: 'chat:old', width: 520 }], focused: 'chat:old' };
-  assert.deepEqual(renamePane(layout, 'chat:old', 'chat:new'), { panes: [{ kind: 'runs', width: 400 }, { kind: 'chat:new', width: 520 }], focused: 'chat:new' });
+  const layout = {
+    panes: [
+      { kind: 'runs', width: 400 },
+      { kind: 'chat:old', width: 520 },
+    ],
+    focused: 'chat:old',
+  };
+  assert.deepEqual(renamePane(layout, 'chat:old', 'chat:new'), {
+    panes: [
+      { kind: 'runs', width: 400 },
+      { kind: 'chat:new', width: 520 },
+    ],
+    focused: 'chat:new',
+  });
   assert.equal(renamePane(layout, 'chat:missing', 'chat:new'), layout);
 });
 
@@ -67,7 +124,7 @@ test('panes sit beside the main view by default; stacked puts them under it and 
   // Closing, opening and renaming panes keep the orientation.
   const changed = renamePane(closePane(openPane(stacked, 'chat:a'), 'runs'), 'chat:a', 'chat:b');
   assert.equal(orientationOf(changed), 'stacked');
-  assert.equal(orientationOf(restoreLayout(JSON.stringify(changed), kind => kind.startsWith('chat:'))), 'stacked');
+  assert.equal(orientationOf(restoreLayout(JSON.stringify(changed), (kind) => kind.startsWith('chat:'))), 'stacked');
   assert.equal(orientationOf(restoreLayout(JSON.stringify({ panes: [], orientation: 'upside' }), [])), 'side');
 });
 
@@ -100,12 +157,21 @@ test('stacked keeps its grid while every cell has room', () => {
 });
 
 test('with room for neither, panels share the room in the grid, so none becomes a sliver', () => {
-  assert.deepEqual(fitLayout({ orientation: 'side', count: 4, width: 700, height: 500 }), { mode: 'stacked', squeeze: true });
-  assert.deepEqual(fitLayout({ orientation: 'side', count: 2, width: 716, height: 850 }), { mode: 'stacked', squeeze: true });
+  assert.deepEqual(fitLayout({ orientation: 'side', count: 4, width: 700, height: 500 }), {
+    mode: 'stacked',
+    squeeze: true,
+  });
+  assert.deepEqual(fitLayout({ orientation: 'side', count: 2, width: 716, height: 850 }), {
+    mode: 'stacked',
+    squeeze: true,
+  });
 });
 
 test('wide enough side by side but too short: side by side shares the height', () => {
-  assert.deepEqual(fitLayout({ orientation: 'side', count: 2, width: 1200, height: 150 }), { mode: 'side', squeeze: true });
+  assert.deepEqual(fitLayout({ orientation: 'side', count: 2, width: 1200, height: 150 }), {
+    mode: 'side',
+    squeeze: true,
+  });
 });
 
 test('a new pane opens only if every panel keeps its minimum size', () => {
@@ -119,28 +185,44 @@ test('no panes needs no fitting', () => {
 });
 
 import { movePane, swapPanes } from './pane-layout.js';
+
 const four = () => ['a', 'b', 'c'].reduce(openPane, emptyLayout());
 
 test('a pane can be moved to another place in the row and keeps its width', () => {
   const layout = movePane(four(), 'a', 2);
-  assert.deepEqual(layout.panes.map(p => p.kind), ['b', 'c', 'a']);
-  assert.deepEqual(movePane(four(), 'c', 0).panes.map(p => p.kind), ['c', 'a', 'b']);
-  assert.deepEqual(movePane(four(), 'zz', 0).panes.map(p => p.kind), ['a', 'b', 'c']);
+  assert.deepEqual(
+    layout.panes.map((p) => p.kind),
+    ['b', 'c', 'a'],
+  );
+  assert.deepEqual(
+    movePane(four(), 'c', 0).panes.map((p) => p.kind),
+    ['c', 'a', 'b'],
+  );
+  assert.deepEqual(
+    movePane(four(), 'zz', 0).panes.map((p) => p.kind),
+    ['a', 'b', 'c'],
+  );
 });
 
 test('two panes can swap places', () => {
-  assert.deepEqual(swapPanes(four(), 'a', 'c').panes.map(p => p.kind), ['c', 'b', 'a']);
-  assert.deepEqual(swapPanes(four(), 'a', 'a').panes.map(p => p.kind), ['a', 'b', 'c']);
+  assert.deepEqual(
+    swapPanes(four(), 'a', 'c').panes.map((p) => p.kind),
+    ['c', 'b', 'a'],
+  );
+  assert.deepEqual(
+    swapPanes(four(), 'a', 'a').panes.map((p) => p.kind),
+    ['a', 'b', 'c'],
+  );
 });
 
 import { minWorkspaceWidth } from './pane-layout.js';
+
 test('the workspace needs the narrower of side by side and stacked', () => {
   assert.equal(minWorkspaceWidth(0, 800), 360);
   assert.equal(minWorkspaceWidth(2, 800), 728);
   assert.equal(minWorkspaceWidth(1, 300), 728);
   assert.equal(minWorkspaceWidth(1, 800), 360);
 });
-
 
 test('the narrowest workspace that keeps every panel at its minimum', () => {
   assert.equal(minWorkspaceWidth(0, 700), 360);
@@ -152,8 +234,23 @@ test('the narrowest workspace that keeps every panel at its minimum', () => {
 
 test('panes move and swap without losing any', () => {
   const layout = { panes: [{ kind: 'home' }, { kind: 'runs' }, { kind: 'sessions' }], focused: 'home' };
-  assert.deepEqual(movePane(layout, 'home', 2).panes.map(p => p.kind), ['runs', 'sessions', 'home']);
-  assert.deepEqual(swapPanes(layout, 'home', 'sessions').panes.map(p => p.kind), ['sessions', 'runs', 'home']);
+  assert.deepEqual(
+    movePane(layout, 'home', 2).panes.map((p) => p.kind),
+    ['runs', 'sessions', 'home'],
+  );
+  assert.deepEqual(
+    swapPanes(layout, 'home', 'sessions').panes.map((p) => p.kind),
+    ['sessions', 'runs', 'home'],
+  );
   assert.equal(movePane(layout, 'missing', 0), layout);
   assert.equal(swapPanes(layout, 'home', 'home'), layout);
+});
+
+test('a zoom or window change keeps each side pane at the same share of the room', async () => {
+  const { scalePaneWidths } = await import('./pane-layout.js');
+  const half = { ...openPane(emptyLayout(), 'changes'), orientation: 'side' };
+  half.panes = half.panes.map((pane) => ({ ...pane, width: 600 }));
+  assert.equal(scalePaneWidths(half, 1200, 1333).panes[0].width, 666);
+  assert.equal(scalePaneWidths(half, 1200, 1200), half);
+  assert.equal(scalePaneWidths(half, 0, 900), half);
 });

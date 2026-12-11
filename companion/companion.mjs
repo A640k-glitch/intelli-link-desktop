@@ -18,6 +18,7 @@
  */
 
 import http from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { openCodeQuestions } from './opencode-questions.mjs';
 import { composeAgentInstructions, MAIN_BRAIN, resolveAgentInstructions } from './agent-instructions.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
@@ -25,6 +26,9 @@ import { createInstructionsRoutes } from './instructions-routes.mjs';
 import { createThreadRoutes } from './thread-routes.mjs';
 import { createLibraryRoutes } from './library-routes.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
+import { createWorkspaceFileRoutes } from './workspace-files.mjs';
+import { createWorkspaceReviewRoutes } from './workspace-review.mjs';
+import { createWorkspaceTargetResolver, workspaceBusy, workspaceGit, worktreeBase } from './workspace-targets.mjs';
 import { createControlRoutes } from './control-routes.mjs';
 import { createChatRoutes } from './chat-routes.mjs';
 import { createProductFeedbackRoutes } from './product-feedback-routes.mjs';
@@ -32,7 +36,7 @@ import { createProviderRoutes } from './provider-routes.mjs';
 import { createCodexRoutes } from './codex-routes.mjs';
 import { createScheduleRoutes } from './schedule-routes.mjs';
 import { attachOpenCodeBrain, claudeInstructionArgs, writeInstructionsFile } from './brain-delivery.mjs';
-import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, clearFinishedRuns, removePendingFolders } from './agent-runs.mjs';
+import { listRuns, launchRun, interruptRun, onRunEvent, onRunChange, disconnectRuns, FULL_ACCESS_UNCONFIRMED, restoreRuns, removeRunWorktree, removeWorktreeForRun, sendRunReview, clearFinishedRuns, removePendingFolders, unloadCodexThread } from './agent-runs.mjs';
 import { runAdmission } from './run-admission.mjs';
 import { createUsageGate } from './usage-gate.mjs';
 import { createRequestGate } from './request-gate.mjs';
@@ -81,7 +85,10 @@ const HOST = '127.0.0.1';
 const PORT = Number(process.env.INTELLI_LINK_PORT || 4174);
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const execFileAsync = promisify(execFile);
-const CODEX_HOME = process.env.CODEX_HOME || join(homedir(), '.codex');
+const previewStateDir = !IPC && process.env.INTELLI_LINK_DEV_PAIRING === '1'
+  ? process.env.INTELLI_LINK_PREVIEW_STATE_DIR : null;
+const CODEX_HOME = (previewStateDir && isAbsolute(previewStateDir) ? previewStateDir : null) ||
+  process.env.CODEX_HOME || join(homedir(), '.codex');
 const LIBRARY_DIR = join(CODEX_HOME, 'intelli-link');
 const CONFIG_FILE = join(CODEX_HOME, 'config.toml');
 const SOURCES_FILE = join(LIBRARY_DIR, 'library.json');
@@ -195,7 +202,7 @@ function noteUsageLimit(provider, model, error) {
 }
 function retryOnUsableModel(session) {
   const entry = session.runId ? providerRuns.get(session.runId) : null;
-  if (!entry || !entry.defaultModel || entry.retried) return;
+  if (!entry || entry.run.branch || !entry.defaultModel || entry.retried) return;
   entry.retried = true;
   // The failed default attempt is replaced by the retry, so it leaves the list.
   providerRuns.delete(session.runId);
@@ -212,6 +219,7 @@ function usageBlocked(provider, model) {
 const changedRunIds = new Set();
 let runChangeTimer = null;
 function queueRunEvent(id) {
+  persistRuns();
   changedRunIds.add(id);
   if (runChangeTimer) return;
   runChangeTimer = setTimeout(() => {
@@ -679,7 +687,7 @@ let runSaveTimer = null;
 // Agent runs are kept so the Runs page still lists them after a restart.
 function persistRuns() {
   clearTimeout(runSaveTimer);
-  runSaveTimer = setTimeout(() => { try { stateStore?.saveAgentRuns(listRuns()); } catch {} }, 400);
+  runSaveTimer = setTimeout(() => { try { stateStore?.saveAgentRuns(allRunSnapshots()); } catch {} }, 400);
 }
 let scheduleService = null;
 let powerMonitor = null;
@@ -1457,7 +1465,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   if (attachments.length) {
     message = [message, '', 'Attached files (open each one before answering):', ...attachments.map(path => `- ${path}`)].join('\n');
   }
-  const permissionMode = await readClaudePermissionMode();
+  const permissionMode = manualClaudeReviewSessions.has(session) ? 'manual' : await readClaudePermissionMode();
   let proc;
   const instructionsFile = await brainFileForClaude();
   try {
@@ -2680,6 +2688,12 @@ function skillPrompt(skill, message) {
 }
 
 async function sendChat(message, fromVoice = false, cwd = null, model = null, attachments = [], effort = null, session = chat, skill = null, displayMessage = null) {
+  return withWorkspaceStart(session.cwd || cwd, () => sendChatInWorkspace(
+    message, fromVoice, cwd, model, attachments, effort, session, skill, displayMessage,
+  ));
+}
+
+async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, effort, session, skill, displayMessage) {
   if (session.state === 'working') {
     if (!message?.trim() && !attachments.length) throw Error('Enter a message before sending.');
     return steerActiveChat(session, message.trim(), fromVoice, model, attachments, effort, skill);
@@ -3043,6 +3057,8 @@ function providerRunSnapshot(entry) {
     provider: session.provider,
     model: session.model || run.model,
     cwd: session.cwd || run.cwd,
+    threadId: session.threadId || run.threadId || null,
+    lastActivityAt: session.updatedAt || run.lastActivityAt || run.startedAt,
     state: session.state || run.state,
     answer,
     error: session.error || null,
@@ -3050,7 +3066,21 @@ function providerRunSnapshot(entry) {
   };
 }
 
+function allRunSnapshots() {
+  return [...listRuns(), ...[...providerRuns.values()].map(providerRunSnapshot)]
+    .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+}
+
+function getWorkspaceRun(id) {
+  const entry = providerRuns.get(id);
+  return entry ? providerRunSnapshot(entry) : listRuns().find(run => run.id === id) || null;
+}
+
 async function launchProviderRun(input, provider) {
+  return withWorkspaceStart(input.cwd, () => launchProviderRunInWorkspace(input, provider));
+}
+
+async function launchProviderRunInWorkspace(input, provider) {
   const reservation = runAdmission.reserve(1).take();
   let activeRunId = null;
   try {
@@ -3077,6 +3107,7 @@ async function launchProviderRun(input, provider) {
   const id = randomUUID();
   let runCwd = cwd;
   let branch = null;
+  let project = {};
   if (input.worktree === true) {
     let root;
     try {
@@ -3089,7 +3120,9 @@ async function launchProviderRun(input, provider) {
     branch = `intelli-link/${id}`;
     runCwd = join(dirname(root), `${basename(root)}-agent-${id.slice(0, 8)}`);
     try {
-      await execFileAsync('git', ['-C', root, 'worktree', 'add', '-b', branch, runCwd, 'HEAD'], { windowsHide: true, timeout: 60000 });
+      const repoRoot = await realpath(root);
+      project = { repoRoot, ...(await worktreeBase(repoRoot)) };
+      await execFileAsync('git', ['-C', repoRoot, 'worktree', 'add', '-b', branch, runCwd, project.baseCommit], { windowsHide: true, timeout: 60000 });
     } catch (error) {
       throw Error(`Could not create the separate branch: ${String(error.stderr || error.message).trim()}`);
     }
@@ -3097,6 +3130,7 @@ async function launchProviderRun(input, provider) {
 
   const run = {
     id, title: input.task.trim(), cwd: runCwd, branch, state: 'starting',
+    ...project,
     provider, model: model.displayName || model.id, effort: input.effort || null, startedAt: new Date().toISOString(), answer: '', error: null, commands: [],
   };
   const session = {
@@ -4098,7 +4132,117 @@ const workspaceRoutes = createWorkspaceRoutes(() => ({
   CODEX_HOME,
   parseBody,
   startTeamChat,
+  rememberWorkspaceRoot: path => stateStore?.rememberWorkspaceRoot(path),
 }));
+
+const workspaceMutations = new Map();
+const activeWorkspaceMutation = new AsyncLocalStorage();
+const manualClaudeReviewSessions = new WeakSet();
+async function workspaceMutationKey(root) {
+  const common = await workspaceGit(root, 'rev-parse', '--path-format=absolute', '--git-common-dir').catch(() => root);
+  const physical = await realpath(common).catch(() => common);
+  return process.platform === 'win32' ? physical.toLowerCase() : physical;
+}
+
+async function withWorkspaceMutation(key, action, waitForPrevious = false) {
+  const held = activeWorkspaceMutation.getStore();
+  if (held && workspaceMutations.get(key) === held) return action();
+  while (workspaceMutations.has(key)) {
+    if (!waitForPrevious) throw Object.assign(new Error('Another operation is using this workspace. Try again when it finishes.'), { status: 409 });
+    await workspaceMutations.get(key).done;
+  }
+  const { promise: done, resolve: release } = Promise.withResolvers();
+  const entry = { done };
+  workspaceMutations.set(key, entry);
+  try { return await activeWorkspaceMutation.run(entry, action); }
+  finally {
+    workspaceMutations.delete(key);
+    release();
+  }
+}
+
+async function withWorkspaceStart(cwd, action) {
+  if (typeof cwd !== 'string' || !isAbsolute(cwd)) return action();
+  return withWorkspaceMutation(await workspaceMutationKey(cwd), action, true);
+}
+
+async function discardWorkspaceRun(id) {
+  const entry = providerRuns.get(id);
+  const run = getWorkspaceRun(id);
+  if (!run?.branch || workspaceBusy(run.state)) throw Object.assign(new Error('Wait for the run to finish before removing its worktree.'), { status: 409 });
+  if (!entry) {
+    await unloadCodexThread(run, rpc, loadedCodexThreads);
+    return removeRunWorktree(id);
+  }
+  const sessionRun = { ...entry.run, state: entry.session.state };
+  const result = await removeWorktreeForRun(sessionRun);
+  entry.run.worktreeRemoved = sessionRun.worktreeRemoved;
+  return result;
+}
+
+async function sendWorkspaceReview(run, message) {
+  const entry = providerRuns.get(run.id);
+  if (!entry) return sendRunReview(run.id, message, rpc, ensureCodexThreadLoaded);
+  const { session } = entry;
+  if (!session.threadId || workspaceBusy(session.state)) throw Error('This run cannot receive a new review message.');
+  const slot = runAdmission.reserve(1).take();
+  try {
+    slot.activate(run.id);
+    manualClaudeReviewSessions.add(session);
+    await sendChat(message, false, session.cwd, session.model, [], entry.run.effort, session);
+    if (session.state === 'failed') throw Error(session.error || 'The provider could not start a review turn.');
+    return { threadId: session.threadId };
+  } catch (error) {
+    slot.release();
+    runAdmission.finish(run.id);
+    throw error;
+  } finally {
+    manualClaudeReviewSessions.delete(session);
+  }
+}
+
+const workspaceReviewRoutes = createWorkspaceReviewRoutes({
+  getRun: getWorkspaceRun,
+  removeRunWorktree: discardWorkspaceRun,
+  sendFeedback: sendWorkspaceReview,
+  withMutation: async (id, action, reviewAction) => {
+    const run = getWorkspaceRun(id);
+    if (!run?.cwd) throw Object.assign(new Error('This run folder is no longer available.'), { status: 404 });
+    return withWorkspaceMutation(await workspaceMutationKey(run.cwd), async () => {
+      if (reviewAction === 'merge' && run.repoRoot) {
+        const target = await resolveWorkspaceTarget({ cwd: run.repoRoot });
+        if (!target.writable) throw Object.assign(new Error('Wait for work in the project checkout to finish before merging.'), { status: 409 });
+      }
+      return action();
+    });
+  },
+});
+async function removeWorkspaceBranchFolder(id) {
+  const run = getWorkspaceRun(id);
+  if (!run?.cwd) throw Object.assign(new Error('The worktree was not found.'), { status: 404 });
+  if (run.worktreeRemoved) return { removed: true, branch: run.branch };
+  return withWorkspaceMutation(await workspaceMutationKey(run.cwd), () => discardWorkspaceRun(id));
+}
+const resolveWorkspaceTarget = createWorkspaceTargetResolver({
+  getRun: getWorkspaceRun,
+  getProjects: () => [
+    ...(stateStore?.workspaceRoots() || []),
+    ...[...ownedChats.values()].map(session => session.cwd),
+    ...allRunSnapshots().filter(run => !run.worktreeRemoved).flatMap(run => [run.repoRoot, run.cwd]),
+  ],
+  getActiveWork: () => [...ownedChats.values(), ...allRunSnapshots()],
+  forbidden: root => Boolean(unsafeExtraRoot(root, EXTRA_ROOT_LIMITS)) ||
+    [CODEX_HOME, join(homedir(), '.ssh'), join(homedir(), '.claude'), join(homedir(), '.config', 'opencode')]
+      .some(path => root.toLowerCase() === path.toLowerCase() || inside(root, path) || inside(path, root)),
+  isReviewing: id => workspaceReviewRoutes.isReviewing?.(id),
+});
+const workspaceFileRoutes = createWorkspaceFileRoutes({
+  resolveTarget: resolveWorkspaceTarget,
+  withWrite: async (selector, action) => {
+    const { root } = await resolveWorkspaceTarget(selector);
+    return withWorkspaceMutation(await workspaceMutationKey(root), action);
+  },
+});
 
 const libraryRoutes = createLibraryRoutes(() => ({
   EXTRA_ROOT_LIMITS,
@@ -4176,7 +4320,7 @@ const runsRoutes = createRunsRoutes(() => ({
   interruptProviderRun,
   interruptRun,
   launchProviderRun,
-  launchRun,
+  launchRun: (input, ...args) => withWorkspaceStart(input.cwd, () => launchRun(input, ...args)),
   listRuns,
   loadedCodexThreads,
   modelsForProvider,
@@ -4188,7 +4332,7 @@ const runsRoutes = createRunsRoutes(() => ({
   readClaudePermissionMode,
   readLibraryConfig,
   refreshCodexUsage,
-  removeRunWorktree,
+  removeRunWorktree: removeWorkspaceBranchFolder,
   rpc,
   usageBlocked,
   usageGate,
@@ -4328,6 +4472,13 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
 
   const workspaceRoutesResult = await workspaceRoutes.handle(method, pathname, bodyText);
   if (workspaceRoutesResult) return workspaceRoutesResult;
+  const workspaceFileResult = await workspaceFileRoutes.handle(method, pathname, searchParams, bodyText);
+  if (workspaceFileResult) return workspaceFileResult;
+  const workspaceReviewResult = await workspaceReviewRoutes.handle(method, pathname, searchParams, bodyText);
+  if (workspaceReviewResult) {
+    if (workspaceReviewResult.data?.ok) queueRunEvent(workspaceReviewResult.data.runId);
+    return workspaceReviewResult;
+  }
 
   if (pathname === '/terminal' || pathname.startsWith('/terminal/')) {
     const result = await terminalRoute(method, pathname, searchParams, bodyText);
@@ -4535,9 +4686,11 @@ function startHttp() {
 
     let bodyText = '';
     if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const maxBody = pathname === '/chat/attachment' ? 44_001_000 : pathname === '/workspace/file' ? 3_160_000 : MAX_BODY;
+      req.setEncoding('utf8');
       for await (const part of req) {
         bodyText += part;
-        if (bodyText.length > (pathname === '/chat/attachment' ? 44_001_000 : MAX_BODY)) { json(res, 413, { error: 'Request body is too large' }); return; }
+        if (bodyText.length > maxBody) { json(res, 413, { error: 'Request body is too large' }); return; }
       }
     }
 
@@ -4580,9 +4733,6 @@ function startHttp() {
 /* ------------------------------------------------------------------ */
 
 spawnCodex();
-void ensureOpenCodeService().then(result => {
-  if (result?.ok) void startOpenCodeEvents();
-}).catch(() => {});
 
 async function initializeCodex() {
   if (!child) return;
@@ -4619,17 +4769,18 @@ async function ensureLibrary() {
 await ensureLibrary();
 
 stateStore = openStateStore(join(LIBRARY_DIR, 'intelli-link.sqlite'));
-restoreRuns(stateStore.agentRuns());
+const savedRuns = stateStore.agentRuns();
+restoreRuns(savedRuns.filter(run => !run.provider || run.provider === 'codex'));
 removePendingFolders().catch(() => {});
 scheduleService = createScheduleService({
   store: stateStore,
   policyVerified: true,
   dispatch: async (definition, occurrence) => {
     if (!child || !codexInitialized) throw new Error(codexExit || 'ChatGPT / Codex is offline.');
-    return launchRun({
+    return withWorkspaceStart(definition.cwd, async () => launchRun({
       task: definition.task, cwd: definition.cwd, model: definition.model, effort: definition.effort,
       unattendedPolicyVersion: 'codex-workspace-write-v1', origin: `schedule:${definition.id}`,
-    }, rpc, await agentInstructionsFor().catch(() => ''));
+    }, rpc, await agentInstructionsFor().catch(() => '')));
   },
   getRun: id => listRuns().find(run => run.id === id) || null,
 });
@@ -4670,8 +4821,21 @@ for (const session of restoredChats) {
   if (session.threadId) ownedChats.set(session.threadId, session);
   if (session.provider === 'opencode' && session.sessionId) openCodeSessions.set(session.sessionId, session);
 }
+for (const run of savedRuns) {
+  if (!['claude', 'opencode'].includes(run.provider)) continue;
+  const session = restoredChats.find(item => item.runId === run.id) || {
+    provider: run.provider, threadId: run.threadId, cwd: run.cwd, model: run.model, messages: [],
+  };
+  if (workspaceBusy(run.state)) session.state = run.provider === 'opencode' && session.sessionId ? 'working' : 'interrupted';
+  else session.state ||= run.state;
+  providerRuns.set(run.id, { run, session, provider: run.provider });
+}
 const selectedId = stateStore.selectedChatId();
 if (selectedId) chat = restoredChats.find(session => canonicalId(session) === selectedId) || chat;
+
+void ensureOpenCodeService().then(result => {
+  if (result?.ok) void startOpenCodeEvents();
+}).catch(() => {});
 
 let httpServer = null;
 if (IPC) {
@@ -4684,7 +4848,7 @@ async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   clearTimeout(runSaveTimer);
-  try { stateStore?.saveAgentRuns(listRuns()); } catch {}
+  try { stateStore?.saveAgentRuns(allRunSnapshots()); } catch {}
   const scheduleShutdown = scheduleService?.stop();
   for (const client of httpEventClients) client.end();
   httpEventClients.clear();

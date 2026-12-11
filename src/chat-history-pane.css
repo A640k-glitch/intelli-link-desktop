@@ -1,0 +1,20 @@
+/* Chats column (the chat history list beside the transcript).
+   Loaded after v2.css, so these win at the same specificity. */
+
+/* Its text and width follow Settings > Appearance > Text size (--font-scale). */
+html:not(#_):not(#__):not(#___) #window #view-chat #chat-history-pane { width: calc(clamp(200px, 22vw, 268px) * var(--font-scale, 1)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-head strong { font-size: calc(15px * var(--font-scale, 1)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .pane-tools .search input { font-size: calc(12px * var(--font-scale, 1)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-group-label { font-size: calc(11px * var(--font-scale, 1)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-item :is(.chat-item-copy, .chat-item-copy *) { font-size: calc(13px * var(--font-scale, 1)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-item .session-age { font-size: calc(12px * var(--font-scale, 1)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions .seg-btn { font-size: calc(12px * var(--font-scale, 1)) !important; }
+
+/* Panel view: the docked pane needs the room, so the Chats column narrows
+   noticeably while staying open and readable. */
+html:not(#_):not(#__):not(#___):not(#____) #window:has(.main-split.has-panes) #view-chat #chat-history-pane {
+  width: calc(clamp(184px, 17vw, 218px) * var(--font-scale, 1)) !important;
+  padding-inline: 6px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window:has(.main-split.has-panes) #view-chat #chat-history-pane :is(.chat-history-actions, .chat-history-list) { padding-inline: 4px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window:has(.main-split.has-panes) #view-chat #chat-history-pane .chat-history-item { gap: 6px !important; padding-inline: 6px !important; }

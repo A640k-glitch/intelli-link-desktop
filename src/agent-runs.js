@@ -3,12 +3,12 @@ import DOMPurify from './vendor/purify.es.js';
 import { RUN_ANSWER_SANITIZE } from './markdown-safe.js';
 import { splitMemoryCitations } from './message-text.js';
 import { isLiveRun } from './work-state.js';
-import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups } from './runs-board.js';
+import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups, orderRunsByActivity } from './runs-board.js';
 import { historyOf, runsOf, scheduleState } from './runs-payload.js';
 
 const PROVIDER_NAMES = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
 
-export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgradeSelects, providerMark = () => '', openThread = null}) {
+export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgradeSelects, providerMark = () => '', openThread = null, openWorkspace = null}) {
   const get = id => document.getElementById(id);
   const dialog = get('run-dialog');
   const teamDialog = get('team-dialog');
@@ -26,8 +26,6 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   const applyRunsLayout = count => {
     get('runs-section').closest('.runs-page')?.classList.toggle('has-runs', count > 0);
     get('runs-section').hidden = count === 0;
-    const examples = get('run-examples');
-    if (examples) examples.hidden = count > 0;
   };
   // The list's height alone is not enough: the stats strip and the selected
   // run's details also arrive with /runs, so hold the whole block's height.
@@ -492,6 +490,12 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       body.className = 'run-detail';
       body.innerHTML = '<header class="run-detail-head"><span class="run-mark" aria-hidden="true"></span><div><strong class="run-detail-title"></strong><small class="run-detail-started"></small></div></header><dl class="run-meta"></dl><p class="run-description"></p><p class="run-task"></p><div class="run-steps-wrap"><h3>Steps</h3><ol class="run-steps"></ol></div><div class="run-answer"></div><details class="run-output"><summary>Command output</summary><pre tabindex="0" aria-label="Agent command output"></pre></details><div class="run-actions"><button type="button" class="btn run-open-chat" hidden>Open chat</button><button type="button" class="btn quiet run-interrupt"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg>Stop</button><button type="button" class="btn quiet run-remove-worktree" hidden>Remove branch folder</button><button type="button" class="btn quiet run-schedule-action">Schedule this task</button></div>';
       entry = { row, body, run };
+      const review = document.createElement('button');
+      review.type = 'button';
+      review.className = 'btn run-review-workspace';
+      review.textContent = 'Review changes';
+      review.onclick = () => openWorkspace?.(entry.run);
+      body.querySelector('.run-actions').prepend(review);
       body.querySelector('.run-open-chat').onclick = () => { const id = entry.run.threadId; if (id) openThread?.(id); };
       body.querySelector('.run-interrupt').onclick = async event => {
         const button = event.currentTarget;
@@ -614,6 +618,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     body.querySelector('.run-open-chat').hidden = !(run.threadId && openThread);
     body.querySelector('.run-interrupt').hidden = !['starting','working'].includes(run.state);
     body.querySelector('.run-remove-worktree').hidden = !run.branch || run.worktreeRemoved || ['starting','working'].includes(run.state);
+    body.querySelector('.run-review-workspace').hidden = !run.cwd || run.worktreeRemoved || !openWorkspace;
     body.querySelector('.run-schedule-action').hidden = !['completed','failed','blocked','interrupted'].includes(run.state) || provider !== 'codex';
   }
   function renderStats(runs) {
@@ -628,7 +633,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   }
   function placeRows(runs) {
     // Working runs and the latest five finished stay in view; older ones go to History.
-    const live = run => ['starting','working'].includes(run.state) || runGroup(run) === 'attention';
+    const live = run => ['running', 'attention'].includes(runGroup(run));
     const finished = runs.filter(run => !live(run));
     const recent = runs.filter(run => live(run) || finished.slice(0, 5).includes(run));
     const older = finished.slice(5);
@@ -678,7 +683,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     polling = true;
     try {
       const [reply] = await Promise.all([api('/runs'), schedules]);
-      const runs = runsOf(reply);
+      const runs = orderRunsByActivity(runsOf(reply));
       if (notice.dataset.teamOpenError !== 'true') setNotice('');
       lastRuns = runs;
       const ids = new Set(runs.map(run=>run.id));

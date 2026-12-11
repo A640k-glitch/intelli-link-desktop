@@ -27,6 +27,14 @@
 <link rel="stylesheet" href="compact-menus.css?v=4.3.0" />
 <link rel="stylesheet" href="topbar-settings.css?v=4.3.0" />
   <link rel="stylesheet" href="composer-footer.css?v=4.3.0" />
+  <link rel="stylesheet" href="workspace-pane.css?v=4.3.0" />
+  <link rel="stylesheet" href="workspace-pdf.css?v=4.3.0" />
+  <link rel="stylesheet" href="chat-history-pane.css?v=4.3.0" />
+  <link rel="stylesheet" href="workspace-menu.css?v=4.3.0" />
+  <link rel="stylesheet" href="workspace-sim.css?v=4.3.0" />
+  <link rel="stylesheet" href="onboard-visuals.css?v=4.3.0" />
+  <link rel="stylesheet" href="connection-map.css?v=4.3.0" />
+  <link rel="stylesheet" href="sticky-headers.css?v=4.3.0" />
 </head>
 
 <body>
@@ -442,7 +450,7 @@
           <section class="view" id="view-home">
             <div class="page">
               <div class="page-inner">
-                <header class="workbench-head">
+                <header class="workbench-head" data-sticky-page-header>
                   <canvas class="orb-canvas workbench-orb" data-orb data-orb-points="70" aria-hidden="true"></canvas>
                   <div class="workbench-title">
                     <h1 id="home-greeting">Good evening</h1>
@@ -512,13 +520,16 @@
           <section class="view" id="view-agents" hidden>
             <div class="page">
               <div class="page-inner agents-page">
-                <header class="v2-page-head">
-                  <div>
-                    <h1>Agent connections</h1>
-                    <p>Connect the coding agents Intelli-Link can run for you.</p>
-                  </div>
-                  <button type="button" class="btn" id="agents-check" title="Check again" data-provider-action="providers-refresh" data-dock-actions><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg>Check again</button>
-                </header>
+                <div class="agents-sticky-header" data-sticky-page-header>
+                  <header class="v2-page-head">
+                    <div>
+                      <h1>Agent connections</h1>
+                      <p>Connect the coding agents Intelli-Link can run for you.</p>
+                    </div>
+                    <button type="button" class="btn" id="agents-check" title="Check again" data-provider-action="providers-refresh" data-dock-actions><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg>Check again</button>
+                  </header>
+                  <div class="agents-map" data-connection-map data-agents="codex,claude,opencode"></div>
+                </div>
                 <div class="home-login-code" id="home-login-code-row" hidden role="status"><span>Enter this code on
                     the ChatGPT sign-in page: <code id="home-login-code"></code></span><button class="btn tiny"
                     id="home-login-copy" type="button">Copy code</button></div>
@@ -537,7 +548,7 @@
           <section class="view" id="view-runs" hidden>
             <div class="page">
               <div class="page-inner runs-page">
-                <header class="run-header">
+                <header class="run-header" data-sticky-page-header>
                   <div class="page-identity">
                     <div>
                       <h1>Agent runs</h1>
@@ -596,22 +607,9 @@
                   <div id="schedule-list" aria-live="polite"></div>
                   <details class="schedule-history" id="schedule-history" hidden><summary>Run history</summary><div id="schedule-history-items"></div></details>
                 </section>
-                <section id="run-examples" aria-labelledby="run-examples-title">
-                  <h2 id="run-examples-title">Run examples</h2>
-                  <div class="run-gallery">
-                    <figure>
-                      <div class="run-sketch parallel" aria-hidden="true"><canvas data-page-model="branches"></canvas></div>
-                      <figcaption>Parallel tasks</figcaption>
-                    </figure>
-                    <figure>
-                      <div class="run-sketch tree" aria-hidden="true"><canvas data-page-model="folder"></canvas></div>
-                      <figcaption>Isolated worktree</figcaption>
-                    </figure>
-                    <figure>
-                      <div class="run-sketch output" aria-hidden="true"><canvas data-page-model="terminal"></canvas></div>
-                      <figcaption>Command output</figcaption>
-                    </figure>
-                  </div>
+                <section id="run-preview" aria-labelledby="run-preview-title">
+                  <h2 id="run-preview-title">How a run works</h2>
+                  <div data-workspace-sim></div>
                 </section>
               </div>
             </div>
@@ -674,7 +672,7 @@
           <section class="view" id="view-tools" hidden>
             <div class="page">
               <div class="page-inner tools-page">
-                <header class="v2-page-head">
+                <header class="v2-page-head" data-sticky-page-header>
                   <div>
                     <h1>Tools &amp; Skills</h1>
                     <p>What your agents can use. Edits save straight to your library folders.</p>
@@ -742,6 +740,7 @@
                           <button type="button" class="chat-service-pill" id="chat-service-pill" hidden>Start local service</button>
                         </div>
                         <button type="button" class="popmenu-item" id="chat-browser-btn" role="menuitem" aria-expanded="false" aria-controls="browser-sidebar"><svg class="ic" aria-hidden="true"><use href="#i-globe" /></svg><span>In-app browser</span></button>
+                        <button type="button" class="popmenu-item" id="chat-workspace-btn" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-code" /></svg><span>Review and edit files</span></button>
                         <button type="button" class="popmenu-item" id="chat-fork-btn" role="menuitem"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h0a6 6 0 0 0 6-6V3M12 15v6"/></svg><span>Continue with another provider</span></button>
                         <button type="button" class="popmenu-item" id="team-open" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-team" /></svg><span>Start an agent team</span></button>
                         <div class="chat-process-manager" id="chat-process-manager" hidden>
@@ -883,7 +882,7 @@
           <section class="view" id="view-voice" hidden>
             <div class="page">
               <div class="page-inner voice-page">
-                <header class="v2-page-head">
+                <header class="v2-page-head" data-sticky-page-header>
                   <div>
                     <h1>Voice</h1>
                     <p>Say “Intelli-Link”, then speak your request. It goes to the current chat and the reply is read aloud.</p>
@@ -932,7 +931,7 @@
           <section class="view" id="view-feedback" hidden>
             <div class="page">
               <div class="page-inner feedback-page">
-                <header class="v2-page-head">
+                <header class="v2-page-head" data-sticky-page-header>
                   <div>
                     <h1>Feedback</h1>
                     <p id="feedback-sub">Tell us what is working and what is not. We read every note.</p>
@@ -1031,9 +1030,11 @@
                   <option value="about">About</option>
                 </select></div>
               <div class="page">
-                <button type="button" class="settings-modal-close" id="settings-close" aria-label="Close settings" title="Close (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-close" /></svg></button>
                 <div class="page-inner">
-                  <header class="settings-head"><h1 id="settings-heading">Appearance</h1><p id="settings-sub">Make Intelli-Link look the way you like.</p></header>
+                  <header class="settings-head" data-sticky-page-header>
+                    <button type="button" class="settings-modal-close" id="settings-close" aria-label="Close settings" title="Close (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-close" /></svg></button>
+                    <h1 id="settings-heading">Appearance</h1><p id="settings-sub">Make Intelli-Link look the way you like.</p>
+                  </header>
                   <div class="settings-pane" id="pane-appearance" hidden>
                     <section class="set-block" aria-labelledby="set-theme-label">
                       <h2 class="set-label" id="set-theme-label">Theme</h2>
@@ -1303,7 +1304,7 @@
           <section class="view" id="view-profile" hidden>
             <div class="page">
               <div class="page-inner">
-                <header class="profile-header">
+                <header class="profile-header" data-sticky-page-header>
                   <div class="profile-id">
                     <div class="profile-name-row">
                       <input id="profile-name-input" class="name-input" value="User" maxlength="28"
@@ -1413,7 +1414,7 @@
           <section class="view" id="view-guide" hidden>
             <div class="page">
               <div class="page-inner">
-                <header class="v2-page-head">
+                <header class="v2-page-head" data-sticky-page-header>
                   <h1>Guide</h1>
                   <p>Get Intelli-Link ready in a few steps.</p>
                 </header>
@@ -1918,6 +1919,8 @@
             <h2>Check this computer</h2>
             <p>The local service links Intelli-Link to your coding agents. The desktop app runs it for you.</p>
           </div>
+          <!-- Live connection map, drawn by connection-map.js. -->
+          <div data-connection-map data-agents="codex,claude"></div>
           <div class="ob-env">
             <div class="check" data-check="runtime"><span class="status-dot sm"></span>
               <div><strong>Local service</strong><small class="check-detail">Checking…</small></div>
@@ -1947,6 +1950,14 @@
           <div class="ob-hero">
             <h2>Connect an agent</h2>
             <p>Sign in with the accounts you already use. Add more later in Settings.</p>
+          </div>
+          <!-- A short chat with each agent, looping through them; the dots are live account state. -->
+          <div class="ob-agentchat" data-agent-preview>
+            <div class="ob-agent-tabs" role="group" aria-label="Preview an agent">
+              <button type="button" class="ob-agent-tab is-on" data-agent="codex" data-check="codex"><span class="status-dot sm"></span>Codex</button>
+              <button type="button" class="ob-agent-tab" data-agent="claude" data-check="claude"><span class="status-dot sm"></span>Claude</button>
+            </div>
+            <div class="ob-agent-thread" data-agent-thread></div>
           </div>
           <div class="ob-providers">
             <button class="ob-provider" data-action="codex-login">
@@ -2545,9 +2556,11 @@
     <iframe id="attachment-preview-pdf" title="PDF preview" hidden></iframe>
   </dialog>
   <script type="module" src="pixel-logo.js"></script>
+  <script type="module" src="connection-map.js?v=4.3.0"></script>
   <script type="module" src="app.js?v=4.3.0"></script>
   <script type="module" src="core-model.js"></script>
-  <script type="module" src="page-models.js"></script>
+  <script type="module" src="workspace-sim.js"></script>
+  <script type="module" src="onboard-visuals.js"></script>
   <script type="module" src="v2-shell.js"></script>
 </body>
 

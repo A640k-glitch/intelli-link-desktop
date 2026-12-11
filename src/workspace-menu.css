@@ -1,0 +1,9 @@
+/* Workspace menu (the Intelli-Link title button): it takes the main sidebar's shade
+ (the window tone) and the active theme's v2 text tokens. Loaded after v2.css. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #workspace-menu { background: var(--v2-window) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-item { color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-item .ic { color: var(--v2-text-3) !important; stroke: currentColor !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-item:is(:hover, .active), html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-item:is(:hover, .active) .ic { color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-item.danger, html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-item.danger .ic { color: var(--v2-danger) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-head strong { color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #workspace-menu .popmenu-head small { color: var(--v2-text-3) !important; }

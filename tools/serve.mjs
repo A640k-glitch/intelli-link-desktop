@@ -11,6 +11,8 @@ if (!Number.isInteger(companionPort) || companionPort < 1 || companionPort > 655
   throw new Error('Invalid preview companion port.');
 }
 const companionOrigin = 'http://127.0.0.1:' + companionPort;
+const previewMode = process.env.INTELLI_LINK_PREVIEW_STATE_DIR
+  ? '<meta name="intellilink-preview-mode" content="isolated">' : '';
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -61,7 +63,7 @@ http.createServer(async (req, res) => {
     const data = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
     res.end(pathname === '/index.html'
-      ? data.toString('utf8').replace('<head>', '<head><meta name="intellilink-companion" content="' + companionOrigin + '">')
+      ? data.toString('utf8').replace('<head>', '<head><meta name="intellilink-companion" content="' + companionOrigin + '">' + previewMode)
       : data);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' });

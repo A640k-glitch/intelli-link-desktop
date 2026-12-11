@@ -55,6 +55,7 @@ export function createWorkspaceRoutes(deps) {
           data: { error: `The selected folder is unavailable or cannot be used: ${error.message}` },
         };
       }
+      d.rememberWorkspaceRoot?.(verifiedPath);
       return { status: 200, data: { path: verifiedPath, verified: true } };
     }
 
