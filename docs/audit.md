@@ -76,3 +76,16 @@ Accepted side effect of S1, same as the chat path: GFM task-list checkboxes, ima
 | Capability routes | this phase | `/capability` GET, PUT and POST moved from `handleRoute` into `companion/capability-routes.mjs` (injected access check); `handleRoute` is 130 lines shorter. | 6 unit tests with injected deps, 1 test through the real companion. |
 
 Remaining: none from this list. Not changed on purpose: dev pairing, which only works with `INTELLI_LINK_DEV_PAIRING=1`, answers no-Origin requests only when they carry `Sec-Fetch-Site: same-origin` or `none`; that keeps web pages out, but a local program can send the header (accepted for development). `/threads` stays whole at boot (333 KB, about 3 ms to parse; the 93 KB of previews are not what is slow).
+
+## Follow-up status — 2026-12-12
+
+| Item | Status |
+| --- | --- |
+| Stray `terminals.disposeAll()` | Removed; source-guard test `voice-terminals.test.mjs`. |
+| `/api/session/active` shape | Fixed in `opencode-active.mjs`; the live server answers `{ data: { <sessionID>: state } }`. |
+| `chatIsWorking` x3 | One predicate, `isChatWorking` in `work-state.js`; `side-chat.js` re-exports it. |
+| Split/dock width constants | `app.js` reads `MIN_PANE_WIDTH` and `MIN_MAIN_WIDTH` from `pane-layout.js`. |
+| Model-menu duplication | Main and docked chats already share `modelMenuMarkup`; the row-writing block is now `setModelRows`. The home menu is a separate design and stays. |
+| `src/mascot.png` | Already gone; nothing references it. `src/vendor/three` is used by `pixel-logo.js` and stays. |
+| `handleRoute` if-chain | Already delegated to route modules (124 lines now). Duplicated UUID, auth-header and effort checks collapsed into `session-ids.mjs`, `opencode-auth.mjs`, `model-efforts.mjs`. |
+| `app.js` size, `wire()`, chat render duplicate of `chat-pane.js`, CSS `!important` and dead CSS | Not done. These need the layout gate re-baselined by the owner first; a move without it cannot be shown to preserve the layout. |
