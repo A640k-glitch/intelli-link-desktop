@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { listClaudeThreads, readClaudeTranscript } from './claude-history.mjs';
+import { listClaudeThreads, readClaudeImage, readClaudeTranscript } from './claude-history.mjs';
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), 'intelli-link-claude-'));
@@ -74,7 +74,7 @@ test('Claude Code sessions are listed with their folder, title, and model', asyn
   }
 });
 
-test('Claude transcripts show user and assistant text but skip sidechains and tool-only turns', async () => {
+test('Claude transcripts show user, assistant, and structured tool actions while skipping sidechains', async () => {
   const { home, sessionId } = await fixture();
   try {
     const transcript = await readClaudeTranscript({ home, sessionId });
@@ -83,6 +83,7 @@ test('Claude transcripts show user and assistant text but skip sidechains and to
       [
         ['user', 'Fix the failing test in the parser'],
         ['assistant', 'I found the failing assertion.'],
+        ['tool', 'Read parser.js'],
       ],
     );
   } finally {
@@ -133,6 +134,70 @@ test('listing a huge transcript stops looking for the model once the title is kn
     assert.equal(huge.name, 'Plan the release');
     assert.equal(huge.model, null);
     assert.equal(threads.find((thread) => thread.sessionId === nearId).model, 'claude-late');
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('Claude transcripts pair tool_use with tool_result outputs and expose base64 images via readClaudeImage', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'intelli-link-claude-img-'));
+  const folder = join(home, '.claude', 'projects', 'C--work-img');
+  await mkdir(folder, { recursive: true });
+  const sessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const msgId = '11111111-2222-4333-8444-555555555555';
+  const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVxsAAAAASUVORK5CYII=';
+  const lines = [
+    JSON.stringify({
+      type: 'user',
+      isSidechain: false,
+      uuid: msgId,
+      timestamp: '2026-12-11T10:00:00Z',
+      cwd: 'C:\\work\\img',
+      sessionId,
+      message: {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Check this screenshot' },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: pngB64 } },
+        ],
+      },
+    }),
+    JSON.stringify({
+      type: 'assistant',
+      isSidechain: false,
+      uuid: 'a-tool',
+      timestamp: '2026-12-11T10:00:02Z',
+      sessionId,
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'tu_1', name: 'Read', input: { file_path: 'MEMORY.md' } }],
+      },
+    }),
+    JSON.stringify({
+      type: 'user',
+      isSidechain: false,
+      uuid: 'u-res',
+      timestamp: '2026-12-11T10:00:03Z',
+      sessionId,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: '# Project Memory\nKeep paths explicit.' }],
+      },
+    }),
+  ];
+  await writeFile(join(folder, `${sessionId}.jsonl`), `${lines.join('\n')}\n`);
+  try {
+    const transcript = await readClaudeTranscript({ home, sessionId });
+    const userMsg = transcript.messages.find((m) => m.id === msgId);
+    assert.equal(userMsg.attachments.length, 1);
+    assert.equal(userMsg.attachments[0].provider, 'claude');
+    assert.equal(userMsg.attachments[0].mime, 'image/png');
+    const img = await readClaudeImage({ home, sessionId, messageId: msgId, index: 0 });
+    assert.equal(img.image, `data:image/png;base64,${pngB64}`);
+
+    const toolMsg = transcript.messages.find((m) => m.role === 'tool');
+    assert.equal(toolMsg.text, 'Read MEMORY.md');
+    assert.match(toolMsg.output, /Project Memory/);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

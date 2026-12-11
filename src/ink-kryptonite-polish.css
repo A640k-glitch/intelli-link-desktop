@@ -1,0 +1,173 @@
+/* Ink & Kryptonite visual finish — colors, surface tones, and subtle edges only.
+   Strictly scoped to data-theme="pitch-black" (Ink) and data-theme="kryptonite" (Kryptonite).
+   Zero position, grid, height, padding, or font-size overrides: all four themes share
+   identical layout and density. */
+
+html[data-theme="pitch-black"]:not(#_):not(#__):not(#___):not(#____),
+html[data-theme="pitch-black"]:not(#_):not(#__):not(#___):not(#____) #window {
+  --polish-rail: #030305;
+  --polish-modal-bg: #0a0a0d;
+  --polish-modal-nav: #030305;
+  --polish-surface: #0e0e12;
+  --polish-active-pill: #1b1b22;
+  --polish-bubble: #14141a;
+  --polish-inset: #050507;
+  --polish-edge: rgba(255, 255, 255, 0.08);
+  --polish-edge-focus: rgba(255, 255, 255, 0.18);
+  --polish-sheet-edge: var(--polish-edge);
+  --polish-composer-shadow: inset 0 0 0 1px var(--polish-edge), 0 2px 12px rgba(0, 0, 0, 0.55);
+  --polish-composer-focus: inset 0 0 0 1px var(--polish-edge-focus), 0 4px 16px rgba(0, 0, 0, 0.65);
+  --polish-pop-shadow: 0 0 0 1px var(--polish-edge), 0 14px 36px rgba(0, 0, 0, 0.8);
+
+  --v2-window: #000000;
+  --v2-sheet: #060608;
+  --v2-subtle: var(--polish-surface);
+  --v2-raised: var(--polish-surface);
+  --v2-inset: var(--polish-inset);
+  --v2-bubble: var(--polish-bubble);
+  --v2-code: #0c0c10;
+  --v2-hover: rgba(255, 255, 255, 0.055);
+  --v2-selected: rgba(255, 255, 255, 0.095);
+  --v2-text: #f5f5f7;
+  --v2-text-2: #a5a5b0;
+  --v2-text-3: #787884;
+  --v2-primary: #ffffff;
+  --v2-on-primary: #000000;
+  --v2-shadow-sheet: none;
+  --v2-shadow-raised: var(--polish-composer-shadow);
+  --v2-shadow-pop: var(--polish-pop-shadow);
+}
+
+html[data-theme="pitch-black"][data-contrast="strong"]:not(#_):not(#__):not(#___):not(#____),
+html[data-theme="pitch-black"][data-contrast="strong"]:not(#_):not(#__):not(#___):not(#____) #window {
+  --polish-rail: #040406;
+  --polish-modal-bg: #0b0b0f;
+  --polish-modal-nav: #030305;
+  --polish-surface: #111116;
+  --polish-active-pill: #20202a;
+  --polish-bubble: #16161d;
+  --polish-edge: rgba(255, 255, 255, 0.22);
+  --polish-edge-focus: rgba(255, 255, 255, 0.44);
+  --polish-sheet-edge: var(--polish-edge);
+  --v2-window: #000000;
+  --v2-sheet: #070709;
+  --v2-code: #0d0d12;
+  --v2-text: #ffffff;
+  --v2-text-2: #e4e4e7;
+  --v2-text-3: #b4b4c0;
+}
+
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____),
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____) #window {
+  --polish-rail: rgba(4, 18, 11, 0.42);
+  --polish-modal-bg: rgba(9, 34, 21, 0.92);
+  --polish-modal-nav: rgba(4, 20, 12, 0.84);
+  --polish-surface: rgba(11, 40, 26, 0.84);
+  --polish-active-pill: rgba(25, 76, 50, 0.9);
+  --polish-bubble: #123c27;
+  --polish-inset: rgba(4, 20, 12, 0.72);
+  --polish-edge: rgba(185, 255, 212, 0.1);
+  --polish-edge-focus: rgba(125, 255, 176, 0.28);
+  --polish-composer-shadow: inset 0 0 0 1px var(--polish-edge), 0 4px 16px rgba(0, 0, 0, 0.28);
+  --polish-composer-focus: inset 0 0 0 1px var(--polish-edge-focus), 0 4px 20px rgba(0, 0, 0, 0.38);
+  --polish-pop-shadow: 0 0 0 1px var(--polish-edge), 0 14px 36px rgba(0, 0, 0, 0.52);
+
+  --v2-bubble: var(--polish-bubble);
+  --v2-subtle: #0f3221;
+  --v2-raised: var(--polish-surface);
+  --v2-inset: var(--polish-inset);
+}
+
+html[data-theme="kryptonite"][data-contrast="strong"]:not(#_):not(#__):not(#___):not(#____),
+html[data-theme="kryptonite"][data-contrast="strong"]:not(#_):not(#__):not(#___):not(#____) #window {
+  --polish-rail: rgba(2, 12, 7, 0.62);
+  --polish-modal-bg: rgba(5, 22, 13, 0.96);
+  --polish-modal-nav: rgba(2, 13, 7, 0.92);
+  --polish-surface: rgba(6, 24, 15, 0.94);
+  --polish-active-pill: rgba(22, 68, 44, 0.98);
+  --polish-bubble: #0d2e1e;
+  --polish-edge: rgba(185, 255, 212, 0.22);
+  --polish-edge-focus: rgba(157, 255, 196, 0.44);
+}
+
+/* Pure color, surface & edge polish — zero layout/sizing changes */
+html:is([data-theme="pitch-black"], [data-theme="kryptonite"]):not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) {
+  & :is(#window, dialog, [popover], .popmenu) :is(.seg, .mini-chips, .theme-switch-group, .contrast-switch-group, .font-scale-group, .zoom-presets, .seg-group) {
+    background: var(--polish-inset) !important;
+  }
+
+  & :is(#window, dialog, [popover], .popmenu) :is(
+      .seg-btn:is(.active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]),
+      .mini-chip:is(.active, [aria-pressed="true"]),
+      .effort-chip.active,
+      .tools-chip[aria-pressed="true"],
+      #cmdk-filters button.active,
+      .ob-theme.active
+    ) {
+    background: var(--polish-active-pill) !important;
+    color: var(--v2-text) !important;
+    box-shadow: none !important;
+  }
+
+  & #window #view-chat #chat-history-pane {
+    background: var(--polish-rail) !important;
+  }
+
+  & #window :is(.app-body > .main:not(:has(.main-split.has-panes)), .main-split.has-panes .view-stack, .main-split.has-panes .dock-pane) {
+    position: relative;
+  }
+
+  & #window :is(.app-body > .main:not(:has(.main-split.has-panes)), .main-split.has-panes .view-stack, .main-split.has-panes .dock-pane)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--polish-sheet-edge, var(--polish-edge));
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  & #window .chat-msg.me .chat-bubble {
+    background: var(--polish-bubble) !important;
+    box-shadow: inset 0 0 0 1px var(--polish-edge) !important;
+  }
+
+  & #window .message-table-scroll {
+    box-shadow: inset 0 0 0 1px var(--polish-edge) !important;
+  }
+
+  & #window :is(#view-home .quick, form.chat-compose)::before {
+    background: var(--polish-surface) !important;
+    box-shadow: var(--polish-composer-shadow) !important;
+    transition: box-shadow 0.14s ease;
+  }
+
+  & #window :is(#view-home .quick, form.chat-compose):focus-within::before {
+    box-shadow: var(--polish-composer-focus) !important;
+  }
+
+  & #window #view-settings .settings-layout {
+    background: var(--polish-modal-bg) !important;
+    box-shadow: var(--polish-pop-shadow) !important;
+  }
+
+  & #window #view-settings .settings-modal-nav {
+    background: var(--polish-modal-nav) !important;
+  }
+
+  & #window #view-settings #settings-tabs .nav-item:is(.active, [aria-selected="true"], [aria-current]),
+  & #window #view-settings .theme-card[aria-checked="true"] {
+    background: var(--polish-active-pill) !important;
+    box-shadow: none !important;
+  }
+
+  & :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout, dialog.dialog, .dialog-card, .fork-card) {
+    box-shadow: var(--polish-pop-shadow) !important;
+  }
+}
+
+@media (forced-colors: active) {
+  html:is([data-theme="pitch-black"], [data-theme="kryptonite"]) #window :is(form.chat-compose::before, #view-home .quick::before, .chat-msg.me .chat-bubble, #view-settings .settings-layout) {
+    border: 1px solid CanvasText !important;
+  }
+}

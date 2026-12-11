@@ -45,3 +45,31 @@ test('runs of lines are counted, and the hover label names their lines', () => {
   assert.equal(markerLabel({ kind: 'add', line: 9, count: 1 }), '+1 \u00b7 line 9');
   assert.equal(markerLabel({ kind: 'remove', line: 40, count: 2 }, { merged: true }), '\u22122 \u00b7 above line 40');
 });
+
+test('no-newline notices do not shift subsequent marker line numbers', () => {
+  const diff = [
+    '@@ -1,2 +1,2 @@',
+    ' first',
+    '-old',
+    '\\ No newline at end of file',
+    '+new',
+    '\\ No newline at end of file',
+  ].join('\n');
+  const markers = changeMarkers(diff, { lines: 2, merged: true });
+  assert.deepEqual(
+    markers.map(({ kind, line, count }) => ({ kind, line, count })),
+    [
+      { kind: 'remove', line: 2, count: 1 },
+      { kind: 'add', line: 2, count: 1 },
+    ],
+  );
+});
+
+test('a fully deleted file clamps marker line and position within bounds', () => {
+  const diff = ['@@ -1,3 +0,0 @@', '-one', '-two', '-three'].join('\n');
+  const [marker] = changeMarkers(diff, { lines: 1, merged: true });
+  assert.equal(marker.kind, 'remove');
+  assert.equal(marker.line, 1);
+  assert.equal(marker.count, 3);
+  assert.ok(marker.at >= 0 && marker.at <= 1);
+});

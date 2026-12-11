@@ -1,0 +1,262 @@
+/* Minimal, collapsible Turn Activity & persistent step checklist for all
+   providers (Claude Code, Codex, OpenCode) in both live and historical chats. */
+
+.turn-activity-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 8px 34px;
+  max-width: 720px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--v2-text-2);
+}
+
+.turn-steps {
+  margin: 0;
+  padding: 8px 11px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 10px;
+  background: var(--v2-subtle);
+}
+
+.turn-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--v2-text-2);
+}
+
+.turn-step.is-in_progress {
+  color: var(--v2-text);
+  font-weight: 550;
+}
+
+.turn-step.is-pending {
+  color: var(--v2-text-3);
+}
+
+.turn-step.is-failed {
+  color: var(--v2-danger);
+}
+
+.turn-step-mark {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.turn-step.is-done .turn-step-mark {
+  color: var(--v2-text-2);
+}
+
+.turn-step.is-in_progress .turn-step-mark {
+  color: var(--v2-text);
+}
+
+.turn-step-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-activity {
+  margin: 0;
+}
+
+.turn-activity > summary.turn-activity-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  color: var(--v2-text-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.turn-activity > summary.turn-activity-head::-webkit-details-marker {
+  display: none;
+}
+
+.turn-activity > summary.turn-activity-head:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+
+.turn-activity.is-active > summary.turn-activity-head {
+  color: var(--v2-text);
+}
+
+.turn-activity-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-activity-meta {
+  flex: none;
+  color: var(--v2-text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.turn-activity-chevron {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border: solid var(--v2-text-3);
+  border-width: 0 1.25px 1.25px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.14s ease;
+}
+
+.turn-activity[open] > summary.turn-activity-head .turn-activity-chevron {
+  transform: rotate(45deg);
+}
+
+.turn-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+  padding-left: 8px;
+}
+
+.turn-action {
+  margin: 0;
+}
+
+.turn-action > summary.turn-action-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  color: var(--v2-text-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.turn-action > summary.turn-action-row::-webkit-details-marker {
+  display: none;
+}
+
+.turn-action > summary.turn-action-row:hover,
+.turn-action[open] > summary.turn-action-row {
+  background: var(--v2-hover);
+}
+
+.turn-action.is-active > summary.turn-action-row {
+  background: var(--v2-subtle);
+  color: var(--v2-text);
+}
+
+.turn-action-verb {
+  flex: none;
+  color: var(--v2-text-3);
+}
+
+.turn-action-badge {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--v2-accent, var(--v2-text-2));
+}
+
+.turn-action-badge.is-js,
+.turn-action-badge.is-jsx {
+  color: #e5c07b;
+}
+
+.turn-action-badge.is-ts,
+.turn-action-badge.is-tsx,
+.turn-action-badge.is-css {
+  color: #61afef;
+}
+
+.turn-action-badge.is-rs {
+  color: #e06c75;
+}
+
+.turn-action-badge.is-md,
+.turn-action-badge.is-json {
+  color: #98c379;
+}
+
+.turn-action-target {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--v2-text);
+}
+
+.turn-action-counts {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-action-added {
+  color: var(--v2-success);
+}
+
+.turn-action-removed {
+  color: var(--v2-danger);
+}
+
+.turn-action-status {
+  flex: none;
+  font-size: 11px;
+  color: var(--v2-text-3);
+}
+
+.turn-action.is-failed .turn-action-status {
+  color: var(--v2-danger);
+}
+
+.turn-action-chevron {
+  flex: none;
+  margin-left: auto;
+  width: 4px;
+  height: 4px;
+  border: solid var(--v2-text-3);
+  border-width: 0 1.25px 1.25px 0;
+  transform: rotate(-45deg);
+  opacity: 0.7;
+}
+
+.turn-action[open] > summary.turn-action-row .turn-action-chevron {
+  transform: rotate(45deg);
+}
+
+.turn-action-output {
+  margin: 3px 0 6px 8px;
+  padding: 8px 10px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--v2-code, var(--v2-inset));
+  color: var(--v2-text-2);
+  font: 11.5px/1.5 var(--mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

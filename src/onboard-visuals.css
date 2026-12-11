@@ -12,6 +12,7 @@
   padding: 12px;
   border-radius: 12px;
   background: var(--v2-inset);
+  contain: layout style;
 }
 
 #onboard-dialog .ob-agent-tabs {

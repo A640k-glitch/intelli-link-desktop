@@ -1,7 +1,7 @@
 {
   "name": "intelli-link-desktop",
   "productName": "Intelli-Link",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "Intelli-Link Agent Workspace — Windows desktop app",
   "private": true,
   "type": "module",

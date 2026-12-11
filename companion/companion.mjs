@@ -55,7 +55,7 @@ import { createOpenCodeAccounts } from './opencode-accounts.mjs';
 import { createScheduleService } from './schedule-service.mjs';
 import { openStateStore, canonicalId } from './state-store.mjs';
 import { displayUserText, mergeThreadHistory, openCodeUserText } from './thread-history.mjs';
-import { listClaudeThreads, readClaudeTranscript, claudeUsageEntries } from './claude-history.mjs';
+import { listClaudeThreads, readClaudeTranscript, readClaudeImage, claudeUsageEntries } from './claude-history.mjs';
 import { fetchClaudeUsage, readClaudeCliToken, currentClaudeUsage, mergeClaudeUsage } from './claude-usage.mjs';
 import { forkContextFrom, withForkContext, forkedMessageText } from './chat-fork.mjs';
 import { createTeamRelay } from './team-relay.mjs';
@@ -276,29 +276,38 @@ function scriptInvocation(file, args) {
   };
 }
 
-function runVersion(command) {
+async function runVersionAsync(command) {
+  if (!command) return null;
   try {
     const isScript = /\.(cmd|bat)$/i.test(command);
     const run = isScript ? scriptInvocation(command, ['--version']) : { command, args: ['--version'], options: {} };
-    const out = execFileSync(run.command, run.args, {
+    const { stdout } = await execFileAsync(run.command, run.args, {
       encoding: 'utf8', timeout: 8000, windowsHide: true, ...run.options,
     });
-    return String(out || '').trim().split(/\r?\n/)[0] || 'unknown';
+    return String(stdout || '').trim().split(/\r?\n/)[0] || 'unknown';
   } catch {
     return null;
   }
 }
 
 function findOnPath(name) {
-  const finder = process.platform === 'win32' ? 'where.exe' : 'which';
-  try {
-    const out = execFileSync(finder, [name], {
-      encoding: 'utf8', timeout: 5000, windowsHide: true,
-    });
-    return out.split(/\r?\n/).map(line => line.trim()).find(Boolean) || null;
-  } catch {
-    return null;
+  const pathEnv = process.env.PATH || process.env.Path || '';
+  const dirs = pathEnv.split(process.platform === 'win32' ? ';' : ':').filter(Boolean);
+  const exts = process.platform === 'win32'
+    ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+    : [''];
+  const hasExt = Boolean(extname(name));
+  for (const dir of dirs) {
+    const clean = dir.replace(/^"|"$/g, '');
+    if (!clean) continue;
+    const candidates = hasExt ? [join(clean, name)] : exts.map(ext => join(clean, name + ext));
+    for (const candidate of candidates) {
+      try {
+        if (existsSync(candidate)) return candidate;
+      } catch {}
+    }
   }
+  return null;
 }
 
 function findCodex() {
@@ -331,7 +340,7 @@ function findCodex() {
 }
 
 const codexPath = findCodex();
-const codexVersion = codexPath ? runVersion(codexPath) : null;
+let codexVersion = null;
 
 function findClaude() {
   const candidates = [];
@@ -359,7 +368,7 @@ function findClaude() {
 }
 
 const claudePath = findClaude();
-const claudeVersion = claudePath ? runVersion(claudePath) : null;
+let claudeVersion = null;
 
 function findOpenCode() {
   if (process.env.INTELLI_LINK_DISABLE_OPENCODE === '1') return null;
@@ -379,7 +388,13 @@ function findOpenCode() {
 }
 
 const opencodePath = findOpenCode();
-const opencodeVersion = opencodePath ? runVersion(opencodePath) : null;
+let opencodeVersion = null;
+// Probe CLI versions asynchronously in parallel so companion startup is instant.
+const versionsReady = Promise.all([
+  runVersionAsync(codexPath).then(v => { codexVersion = v; }),
+  runVersionAsync(claudePath).then(v => { claudeVersion = v; }),
+  runVersionAsync(opencodePath).then(v => { opencodeVersion = v; }),
+]);
 
 /* ------------------------------------------------------------------ */
 /* OpenCode background service                                        */
@@ -2049,13 +2064,14 @@ async function syncOpenCodeSession(session, { quick = false } = {}) {
       const toolOutput = Array.isArray(state.content)
         ? state.content.filter(item => item.type === 'text').map(item => item.text || '').join('\n')
         : '';
+      const hasSteps = state.input && (Array.isArray(state.input.todos) || Array.isArray(state.input.plan) || Array.isArray(state.input.steps));
       entries.push({
         id: 'tool:' + (tool.id || row.id),
         role: 'tool',
         text: openCodeToolLabel(tool),
         status: state.status === 'running' ? 'Running' : state.status === 'error' ? 'Failed' : 'Completed',
         command: state.input?.command || '',
-        output: toolOutput,
+        output: hasSteps ? JSON.stringify(state.input) : toolOutput,
         exitCode: state.metadata?.exit,
         at: openCodeIsoTime(tool.time?.created || row.time?.created),
       });
@@ -3416,6 +3432,9 @@ async function recentConversation(id) {
         if (toolCall) {
           command.text = recordedToolLabel(payload);
           command.command = recordedToolInput(payload) || command.command || '';
+          if (payload.name === 'update_plan' && typeof payload.arguments === 'string') {
+            command.output = payload.arguments;
+          }
         }
         if (payload.command) command.command = Array.isArray(payload.command) ? payload.command.join(' ') : payload.command;
         if (toolResult || payload.type === 'exec_command_end') {
@@ -3792,7 +3811,7 @@ let capabilityCache = { at: 0, key: '', items: null };
 async function scanCapabilities(force = false, cwd = null, { workspace = true } = {}) {
   const roots = await activeRoots(cwd, { workspace });
   const key = JSON.stringify(roots);
-  if (!force && capabilityCache.items && capabilityCache.key === key && Date.now() - capabilityCache.at < 2500) {
+  if (!force && capabilityCache.items && capabilityCache.key === key && Date.now() - capabilityCache.at < 15000) {
     return capabilityCache.items;
   }
   const items = [];
@@ -4091,6 +4110,7 @@ const chatRoutes = createChatRoutes(() => ({
   providerForModel,
   publicChat,
   readClaudeTranscript,
+  readClaudeImage,
   readLibraryConfig,
   reasoningOf,
   recentConversation,
@@ -4359,6 +4379,7 @@ const liveRoutes = createLiveRoutes(() => ({
   opencodeFetch,
   ownedChats,
   readClaudeTranscript,
+  readClaudeImage,
   readRecordedEntry,
   recentConversation,
   recordedImageData,
@@ -4408,13 +4429,26 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { ...result, data: { ...result.data, workingThreadIds: activeIds } };
   }
   if (!fresh && method === 'GET' && pathname === '/providers') {
-    if (searchParams.get('refresh') !== 'true') return cachedRoute('providers', 10000, () => handleRoute(method, pathname, searchParams, bodyText, true));
+    if (searchParams.get('refresh') !== 'true') {
+      return cachedRoute('providers', 30000, async () => {
+        await versionsReady;
+        return handleRoute(method, pathname, searchParams, bodyText, true);
+      });
+    }
+    await versionsReady;
     const result = await handleRoute(method, pathname, searchParams, bodyText, true);
     if (result?.status === 200) routeCache.set('providers', { at: Date.now(), result });
     return result;
   }
-  // A change may alter both lists; the next read starts a rebuild.
-  if (method !== 'GET') for (const entry of routeCache.values()) entry.at = 0;
+  // A change may alter cached lists; keep the expensive /providers snapshot warm
+  // unless the mutation actually touches providers, accounts, login or settings.
+  if (method !== 'GET') {
+    const touchesProviders = /^\/(?:providers|accounts|auth|login|logout|codex|claude|opencode|settings)/i.test(pathname);
+    for (const [key, entry] of routeCache.entries()) {
+      if (key === 'providers' && !touchesProviders) continue;
+      entry.at = 0;
+    }
+  }
   // Pairing and health checks must remain available while Codex initializes.
   if (method === 'GET' && pathname === '/health') {
     return {
@@ -4784,14 +4818,20 @@ scheduleService = createScheduleService({
   },
   getRun: id => listRuns().find(run => run.id === id) || null,
 });
-const powerMonitorReady = await new Promise(resolvePromise => {
+// Start Windows sleep detection in the background so PowerShell startup (~1.2s)
+// never blocks the companion from answering /health and /state immediately.
+scheduleService.setAvailable(false);
+(() => {
   let resolved = false;
   let timeout = null;
   const complete = ready => {
     if (resolved) return;
     resolved = true;
     if (timeout) clearTimeout(timeout);
-    resolvePromise(ready);
+    scheduleService?.setAvailable(ready);
+    if (!ready && !shuttingDown) {
+      appendLog('Scheduled runs are unavailable because Windows sleep detection could not start.');
+    }
   };
   try {
     powerMonitor = spawn('powershell.exe', [
@@ -4812,9 +4852,7 @@ const powerMonitorReady = await new Promise(resolvePromise => {
     });
     timeout = setTimeout(() => complete(false), 5000);
   } catch { complete(false); }
-});
-scheduleService.setAvailable(powerMonitorReady);
-if (!powerMonitorReady) appendLog('Scheduled runs are unavailable because Windows sleep detection could not start.');
+})();
 await scheduleService.start().catch(error => appendLog(`Scheduled runs are unavailable: ${error.message}`));
 const restoredChats = stateStore.restoreOwnedChats();
 for (const session of restoredChats) {

@@ -1,3 +1,19 @@
+/* Single source of truth for diff colors across Workspace (sidebar, editor,
+   diff markers) and run demos (workspace-sim). Deep OLED dark + GitHub Light HC. */
+:root {
+  --il-diff-add-bg: #0b2e16;
+  --il-diff-del-bg: #3d0e14;
+  --il-diff-add-fg: #3fb950;
+  --il-diff-del-fg: #f85149;
+}
+
+html[data-theme="white"] {
+  --il-diff-add-bg: #a7e8be;
+  --il-diff-del-bg: #f5b4bc;
+  --il-diff-add-fg: #0b5222;
+  --il-diff-del-fg: #990f22;
+}
+
 /* The pane's own toolbar already names the run or folder: the dock header
    does not need a second, fixed description under the title. */
 #pane-dock .dock-pane.is-changes .dock-pane-title small {
@@ -12,8 +28,10 @@
      multiplied by it once more on screen: never below 13.5px as seen, and
      14px times the text size otherwise. */
   --wp-code-size: max(14px, calc(13.5px / var(--font-scale, 1)));
-  --wp-added: color-mix(in srgb, var(--v2-success) 26%, transparent);
-  --wp-removed: color-mix(in srgb, var(--v2-danger) 26%, transparent);
+  --wp-added: var(--il-diff-add-bg);
+  --wp-removed: var(--il-diff-del-bg);
+  --wp-added-gutter: var(--il-diff-add-fg);
+  --wp-removed-gutter: var(--il-diff-del-fg);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -278,8 +296,8 @@
 }
 
 .workspace-row-badge.is-added {
-  background: color-mix(in srgb, var(--v2-success) 16%, transparent);
-  color: var(--v2-success);
+  background: var(--il-diff-add-bg);
+  color: var(--il-diff-add-fg);
 }
 
 .workspace-row-badge.is-modified {
@@ -288,8 +306,8 @@
 }
 
 .workspace-row-badge.is-removed {
-  background: color-mix(in srgb, var(--v2-danger) 16%, transparent);
-  color: var(--v2-danger);
+  background: var(--il-diff-del-bg);
+  color: var(--il-diff-del-fg);
 }
 
 .workspace-row-badge.is-untracked {
@@ -341,11 +359,94 @@
 }
 
 .workspace-added {
-  color: var(--v2-success);
+  color: var(--il-diff-add-fg);
 }
 
 .workspace-removed {
-  color: var(--v2-danger);
+  color: var(--il-diff-del-fg);
+}
+
+.workspace-history {
+  margin-top: 6px;
+}
+
+.workspace-history:first-child {
+  margin-top: 0;
+}
+
+.workspace-section-head {
+  padding: 4px 6px 2px;
+  color: var(--v2-text-2);
+  font-size: .85em;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+.workspace-commits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-commit {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--wp-row);
+}
+
+.workspace-commit-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--wp-row);
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--v2-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.workspace-commit-head::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border: solid var(--v2-text-2);
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+  opacity: .8;
+}
+
+.workspace-commit-head[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+
+.workspace-commit-head:is(:hover, :focus-visible) {
+  background: var(--v2-hover);
+}
+
+.workspace-commit-subject {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.workspace-commit-meta {
+  flex: none;
+  color: var(--v2-text-2);
+  font-size: .85em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.workspace-commit-files {
+  padding-inline-start: 10px;
 }
 
 .workspace-document {
@@ -414,11 +515,11 @@
 }
 
 .workspace-editor .diff-marker.is-add {
-  background: var(--v2-success);
+  background: var(--wp-added-gutter, var(--v2-success));
 }
 
 .workspace-editor .diff-marker.is-remove {
-  background: var(--v2-danger);
+  background: var(--wp-removed-gutter, var(--v2-danger));
 }
 
 .workspace-editor .diff-marker:hover {
@@ -503,7 +604,7 @@
 
 .workspace-editor .cm-editor.cm-merge-b .cm-changedLineGutter {
   background: var(--wp-added);
-  color: var(--v2-success);
+  color: var(--wp-added-gutter, var(--v2-success));
 }
 
 .workspace-editor .cm-changedLineGutter::before {
@@ -512,7 +613,7 @@
 
 .workspace-editor .cm-editor .cm-deletedLineGutter {
   background: var(--wp-removed);
-  color: var(--v2-danger);
+  color: var(--wp-removed-gutter, var(--v2-danger));
 }
 
 .workspace-editor .cm-deletedLineGutter::before {
@@ -663,4 +764,35 @@
     flex: 0 0 188px;
     max-height: none;
   }
+}
+
+/* Kryptonite: render the code/diff preview with Ink's neutral OLED dark tokens so
+   diff highlights stay readable instead of green-on-green. */
+html[data-theme="kryptonite"] .workspace-document {
+  --v2-inset: #08080a;
+  --v2-subtle: #131317;
+  --v2-raised: #1a1a1f;
+  --v2-hover: rgba(255, 255, 255, 0.045);
+  --v2-selected: rgba(255, 255, 255, 0.09);
+  --v2-text: #f2f3f5;
+  --v2-text-2: #a5a5ae;
+  --v2-text-3: #7e7e88;
+  --v2-success: #3fb950;
+  --v2-danger: #f85149;
+  color: var(--v2-text);
+}
+
+/* Chalk: bolder code weight and deeper text inside the code preview. */
+html[data-theme="white"] .workspace-document {
+  --v2-text: #11100e;
+  --v2-text-2: #46433d;
+  color: var(--v2-text);
+}
+
+html[data-theme="white"] .workspace-document :is(.cm-content, .cm-gutters) {
+  font-weight: 500;
+}
+
+html[data-theme="white"] .workspace-document :is(.cm-changedLineGutter, .cm-deletedLineGutter) {
+  font-weight: 700;
 }

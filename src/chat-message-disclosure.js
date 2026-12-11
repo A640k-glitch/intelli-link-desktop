@@ -27,23 +27,24 @@ export function syncChatUserMessageDisclosures(pairs) {
   const items = [];
   for (const [row, bubble] of pairs) {
     if (!row?.classList.contains('me') || !bubble || bubble.hidden) continue;
-    const button = disclosureButton(row, bubble);
-    bubble.classList.remove('is-collapsed');
-    button.hidden = true;
+    const button = bubble.querySelector('[data-chat-message-disclosure]');
+    if (bubble.classList.contains('is-collapsed')) bubble.classList.remove('is-collapsed');
+    if (button && !button.hidden) button.hidden = true;
     items.push({ row, bubble, button });
   }
   const isLong = items.map(({ bubble }) => bubble.scrollHeight > CHAT_USER_MESSAGE_COLLAPSE_HEIGHT + 2);
   items.forEach(({ row, bubble, button }, index) => {
     if (!isLong[index]) {
-      button.remove();
-      delete row.dataset.chatMessageExpanded;
+      if (button) button.remove();
+      if ('chatMessageExpanded' in row.dataset) delete row.dataset.chatMessageExpanded;
       return;
     }
-    button.hidden = false;
+    const control = button || disclosureButton(row, bubble);
+    control.hidden = false;
     const expanded = row.dataset.chatMessageExpanded === 'true';
     bubble.classList.toggle('is-collapsed', !expanded);
-    button.textContent = expanded ? 'Show less' : 'Show more';
-    button.setAttribute('aria-expanded', String(expanded));
+    control.textContent = expanded ? 'Show less' : 'Show more';
+    control.setAttribute('aria-expanded', String(expanded));
   });
 }
 

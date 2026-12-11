@@ -21,6 +21,8 @@ import { wireAccounts } from './accounts.js';
 import { createBrowserViews } from './browser-views.js';
 import { splitMemoryCitations } from './message-text.js';
 import { messageProvider, normalizeMessages } from './transcript-messages.js';
+import { activitySummary, formatElapsed, groupTranscriptItems } from './turn-activity.js';
+import { isDocReaderOpen, isReadableDocPath, openDocReader } from './doc-reader.js';
 import { runsOf } from './runs-payload.js';
 import { wirePaneDock, flashPanel } from './pane-dock.js';
 import { createTerminalPane } from './terminal-view.js';
@@ -40,6 +42,7 @@ let refreshRuns;
 let paneDock = null;
 let workspaceRun = null;
 let workspaceFolder = '';
+let restoredWorkspaceFolder = '';
 // The workspace target opened last, so a fresh window shows that run or folder
 // straight away instead of waiting for the chat to load.
 const WORKSPACE_OPEN_KEY = 'il-workspace-open-v1';
@@ -855,17 +858,27 @@ function autoSize(input, min = 4, max = 34) {
 }
 
 function autosizeTextarea(el) {
-  if (!el || !el.getClientRects().length) return;
+  if (!el || !el.offsetParent) return;
+  const value = el.value || '';
+  // Fast path: short single-line input already sized to its minimum height
+  // skips style writes and forced layouts on every keystroke.
+  if (el.dataset.autosizeMin && !value.includes('\n') && value.length <= 40) {
+    const min = Number(el.dataset.autosizeMin);
+    if (el.style.height === `${min}px` && el.scrollHeight <= min + 1) return;
+  }
   const styles = getComputedStyle(el);
   const max = parseFloat(styles.maxHeight);
   const min = parseFloat(styles.minHeight) || 0;
+  if (min > 0) el.dataset.autosizeMin = String(min);
   // Measure without a scrollbar so wrapping cannot oscillate between keystrokes.
   el.style.overflowY = 'hidden';
   el.style.height = 'auto';
   const content = Math.ceil(el.scrollHeight);
   const height = Math.max(min, Number.isFinite(max) ? Math.min(content, max) : content);
-  el.style.height = `${height}px`;
-  el.style.overflowY = content > height + 1 ? 'auto' : 'hidden';
+  const nextHeight = `${height}px`;
+  const nextOverflow = content > height + 1 ? 'auto' : 'hidden';
+  if (el.style.height !== nextHeight) el.style.height = nextHeight;
+  if (el.style.overflowY !== nextOverflow) el.style.overflowY = nextOverflow;
 }
 
 let lastToastMsg = '';
@@ -1393,6 +1406,7 @@ function navigate(route, options = {}) {
     requestAnimationFrame(() => $(`#pane-${settingsTarget.pane}`)?.scrollIntoView({ block: 'start' }));
   }
 
+  if (view === 'home') { renderHome(); renderTargets(); }
   if (view === 'sessions') {
     renderSessions();
     requestAnimationFrame(() => { if (state.currentView === 'sessions') restorePendingPageMemory('sessions'); });
@@ -2281,6 +2295,7 @@ function placeSessionFocus() {
 }
 
 function renderSessions() {
+  if (state.currentView !== 'sessions' && !paneDock?.isDocked('sessions')) return;
   const list = $('#session-list');
   if (!list) return;
   parkSessionFocus();
@@ -3063,11 +3078,11 @@ function renderTargets() {
   const quick = $('#quick-target');
   const feedback = $('#feedback-target');
   const pairs = [
-    [quick, 'No session selected'],
-    [feedback, 'Choose a session'],
+    [quick, 'No session selected', state.currentView === 'home' || Boolean(paneDock?.isDocked('home'))],
+    [feedback, 'Choose a session', state.currentView === 'feedback' || Boolean(paneDock?.isDocked('feedback'))],
   ];
-  for (const [select, placeholder] of pairs) {
-    if (!select) continue;
+  for (const [select, placeholder, visible] of pairs) {
+    if (!select || !visible) continue;
     const current = select.value;
     select.replaceChildren(new Option(placeholder, ''));
     for (const thread of state.threads) select.add(new Option(sessionTitle(thread), thread.id));
@@ -4061,8 +4076,8 @@ function watchRecordedImages(host) {
 function recordedAttachmentMarkup(attachments, threadId = '') {
   if (!attachments.length) return '';
   return '<div class="message-attachments">' + attachments.map((attachment, index) => {
-    const ref = ['opencode', 'local'].includes(attachment.provider)
-      ? new URLSearchParams({ provider: attachment.provider, id: threadId, messageId: attachment.messageId, index: attachment.index })
+    const ref = ['opencode', 'local', 'claude'].includes(attachment.provider)
+      ? new URLSearchParams({ provider: attachment.provider, id: attachment.threadId || threadId, messageId: attachment.messageId, index: attachment.index })
       : new URLSearchParams({ id: attachment.threadId || threadId, offset: attachment.offset, index: attachment.index });
     const label = attachment?.name || attachment?.filename || `Attached image ${index + 1}`;
     return `<button type="button" class="recorded-image" data-recorded-image="${esc(ref.toString())}" aria-label="Preview ${esc(label)}"></button>`;
@@ -4415,8 +4430,10 @@ const codeTokens = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)(\s*:
 
 function paintCode(element, text, diff = false) {
   if (element.codeSource === text) return false;
-  const selection = window.getSelection();
-  if (selection && !selection.isCollapsed && element.contains(selection.anchorNode)) return false;
+  if (element.isConnected) {
+    const selection = window.getSelection();
+    if (selection?.anchorNode && element.contains(selection.anchorNode) && !selection.isCollapsed) return false;
+  }
   element.codeSource = text;
   element.classList.add('syntax-code');
   if (text.length > 32000) {
@@ -4486,7 +4503,9 @@ function renderMessage(bubble, outputs, text, includeOutputs) {
     const href = link.getAttribute('href') || '';
     let path = /^file:\/\/\/[a-z]:\//i.test(href) ? href.slice(8) : href;
     try { path = decodeURIComponent(path); } catch { continue; }
-    if (!/^[a-z]:[\\/]/i.test(path)) continue;
+    const isAbsLocal = /^[a-z]:[\\/]/i.test(path);
+    const isRelDoc = !isAbsLocal && !/^[a-z][a-z0-9+.-]*:/i.test(path) && !path.startsWith('#') && !path.startsWith('//') && !path.includes('..') && isReadableDocPath(path);
+    if (!isAbsLocal && !isRelDoc) continue;
     const marker = 'https://intelli-link.invalid/local-file/' + crypto.randomUUID();
     localPaths.set(marker, path);
     link.setAttribute('href', marker);
@@ -4510,13 +4529,26 @@ function renderMessage(bubble, outputs, text, includeOutputs) {
     for (const cell of table.querySelectorAll('th, td')) if (cell.textContent.trim().length <= 24) cell.className = 'is-short';
   }
   for (const code of template.content.querySelectorAll('pre code')) paintCode(code, code.textContent, diffBlocks.has(code));
+  const FILE_REF_PATTERN = /^(?:[\w.@/-]+[\\/])?[\w.-]+\.(?:[cm]?js|tsx?|css|html|json|md|markdown|txt|docx|rs|py|toml|ya?ml|sh|ps1|sql|svg|png|jpe?g|webp|gif|pdf)(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)?$/i;
+  for (const inlineCode of template.content.querySelectorAll(':not(pre) > code')) {
+    const refText = (inlineCode.textContent || '').trim();
+    if (FILE_REF_PATTERN.test(refText)) {
+      inlineCode.classList.add('file-ref');
+      if (isReadableDocPath(refText)) {
+        inlineCode.dataset.docRef = refText;
+        inlineCode.title = 'Open in reader';
+        inlineCode.style.cursor = 'pointer';
+      }
+    }
+  }
   const cards = new Map();
   for (const link of template.content.querySelectorAll('a')) {
     const localPath = localPaths.get(link.getAttribute('href'));
     if (localPath) {
+      const readable = isReadableDocPath(localPath);
       link.href = '#';
       link.dataset.localPath = localPath;
-      link.title = 'Show in File Explorer';
+      link.title = readable ? 'Open in reader' : 'Show in File Explorer';
       const paragraph = link.parentElement;
       const standalone = paragraph?.tagName === 'P' && paragraph.textContent.trim() === link.textContent.trim();
       if (includeOutputs && standalone) {
@@ -4527,7 +4559,7 @@ function renderMessage(bubble, outputs, text, includeOutputs) {
         const address = document.createElement('small');
         address.textContent = localPath;
         const action = document.createElement('span');
-        action.textContent = 'Show in Explorer';
+        action.textContent = readable ? 'Open' : 'Show in Explorer';
         card.append(title, address, action);
         cards.set(localPath, card);
         paragraph.remove();
@@ -4818,9 +4850,48 @@ function currentWorkspaceTarget() {
     const { id, cwd, title, state: runState, branch, baseBranch, worktreeRemoved } = workspaceRun;
     return { runId: id, cwd, title, state: runState, branch, baseBranch, worktreeRemoved };
   }
-  const cwd = workspaceFolder || state.chat?.cwd || state.chatCwd || store.get('il-home-folder', '');
+  const chatCwd = state.chat?.cwd || state.chatCwd;
+  if (chatCwd) restoredWorkspaceFolder = '';
+  const cwd = workspaceFolder || chatCwd || restoredWorkspaceFolder || store.get('il-home-folder', '');
   return cwd ? { cwd, title: basename(cwd), state: workspaceFolder ? null : state.chat?.state } : null;
 }
+
+function resolveReadableDocTarget(rawPath) {
+  if (typeof rawPath !== 'string') return null;
+  const cleaned = rawPath.trim().replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/i, '');
+  if (!isReadableDocPath(cleaned)) return null;
+  const candidates = [];
+  const pushRoot = (root) => {
+    if (typeof root === 'string' && root.trim() && !candidates.includes(root.trim())) candidates.push(root.trim());
+  };
+  pushRoot(currentWorkspaceTarget()?.cwd);
+  pushRoot(state.chat?.cwd);
+  pushRoot(state.chatCwd);
+  pushRoot(state.runtime?.folder);
+  for (const project of state.projects || []) pushRoot(typeof project === 'string' ? project : project?.path || project?.cwd);
+
+  const normalized = cleaned.replace(/\\/g, '/');
+  if (/^[a-z]:\//i.test(normalized)) {
+    const lowerFile = normalized.toLowerCase();
+    for (const root of candidates) {
+      const normRoot = root.replace(/\\/g, '/').replace(/\/+$/, '');
+      const prefix = `${normRoot.toLowerCase()}/`;
+      if (lowerFile.startsWith(prefix)) {
+        const rel = normalized.slice(normRoot.length + 1);
+        if (rel && !rel.includes('..')) return { cwd: root, path: rel };
+      }
+    }
+    return null;
+  }
+  const rel = normalized.replace(/^\.\/+/, '');
+  if (!rel || rel.startsWith('/') || rel.includes('..') || !candidates.length) return null;
+  return { cwd: candidates[0], path: rel };
+}
+
+window.openDocReader = (path, cwd) => {
+  const target = cwd ? { cwd, path } : resolveReadableDocTarget(path);
+  return target ? openDocReader({ ...target, api }) : null;
+};
 
 // Point every Workspace pane at the target and remember it for the next run.
 function syncWorkspaceTarget(target = currentWorkspaceTarget()) {
@@ -4831,6 +4902,7 @@ function syncWorkspaceTarget(target = currentWorkspaceTarget()) {
 function showWorkspace(run = null, folder = '') {
   workspaceRun = run;
   workspaceFolder = folder;
+  restoredWorkspaceFolder = '';
   paneDock?.open('changes');
   syncWorkspaceTarget(currentWorkspaceTarget());
 }
@@ -4854,7 +4926,7 @@ function wireSplitView() {
     const restored = savedWorkspaceTarget();
     if (restored) {
       workspaceRun = restored.runId ? { ...restored, id: restored.runId } : null;
-      workspaceFolder = restored.runId ? '' : restored.cwd || '';
+      restoredWorkspaceFolder = restored.runId ? '' : restored.cwd || '';
     }
   }
   let lastSplitStructure = '';
@@ -5263,6 +5335,14 @@ async function loadRecordedOutput(row, threadId, message) {
   if (!row.open || row.dataset.loaded || !threadId || message.output) return;
   if (message.outputOffset == null && /^(started|running|in.?progress)$/i.test(message.status)) return;
   const source = row.dataset.source;
+  const threadProvider = message.provider || threadById(threadId)?.provider || state.chat?.provider || '';
+  // Only Codex rollouts support /live/process (byte offset) and /thread?id=...;
+  // Claude Code and OpenCode already carry their recorded tool outputs inline.
+  if (message.outputOffset == null && (threadProvider === 'claude' || threadProvider === 'opencode' || String(threadId).startsWith('ses_'))) {
+    row.dataset.loaded = 'done';
+    paintCode(row.querySelector('pre'), terminalText(message) || message.text || 'No recorded output for this step.');
+    return;
+  }
   row.dataset.loaded = 'loading';
   try {
     if (message.outputOffset != null) {
@@ -5755,9 +5835,12 @@ function renderChatSessionMeta(data, sessionLabel) {
 }
 
 function refreshChatUserMessageDisclosures() {
-  document.querySelectorAll('#chat-transcript .chat-msg.me .chat-bubble').forEach(bubble => {
-    syncChatUserMessageDisclosure(bubble.closest('.chat-msg'), bubble);
-  });
+  const pairs = [];
+  for (const bubble of document.querySelectorAll('#chat-transcript .chat-msg.me .chat-bubble')) {
+    const row = bubble.closest('.chat-msg');
+    if (row) pairs.push([row, bubble]);
+  }
+  if (pairs.length) syncChatUserMessageDisclosures(pairs);
 }
 
 let renderedChatModelSignature = '';
@@ -6029,6 +6112,155 @@ function fillThinking(thinking) {
     .finally(() => { meta.loading = false; });
 }
 
+function renderTurnActivityRow(wrap, group, { threadId, working, busy }) {
+  let changed = false;
+  const stepsEl = wrap.querySelector('.turn-steps');
+  const details = wrap.querySelector('.turn-activity');
+  const titleEl = wrap.querySelector('.turn-activity-title');
+  const metaEl = wrap.querySelector('.turn-activity-meta');
+  const listEl = wrap.querySelector('.turn-activity-list');
+
+  // Persistent checklist card (only shown when the agent emitted structured steps).
+  const steps = group.steps || [];
+  const stepsSig = steps.length ? JSON.stringify(steps) : '';
+  if (stepsEl.dataset.sig !== stepsSig) {
+    stepsEl.dataset.sig = stepsSig;
+    stepsEl.hidden = !steps.length;
+    if (steps.length) {
+      const marks = { done: '✓', in_progress: '⠿', failed: '✕', pending: '○' };
+      stepsEl.replaceChildren(...steps.map(step => {
+        const li = document.createElement('li');
+        li.className = `turn-step is-${step.status}`;
+        const mark = document.createElement('span');
+        mark.className = 'turn-step-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = marks[step.status] || '○';
+        const title = document.createElement('span');
+        title.className = 'turn-step-title';
+        title.textContent = step.title;
+        li.append(mark, title);
+        return li;
+      }));
+    } else {
+      stepsEl.replaceChildren();
+    }
+    changed = true;
+  }
+
+  // Collapsible action list (hidden only if the group carried steps with zero actions).
+  details.hidden = !group.entries.length;
+  if (!group.entries.length) return changed;
+
+  details.classList.toggle('is-active', Boolean(group.active));
+  const elapsedMs = group.startedAt
+    ? (group.active ? Math.max(0, Date.now() - group.startedAt) : Math.max(0, group.endedAt - group.startedAt))
+    : 0;
+  const elapsedText = formatElapsed(elapsedMs);
+  const countText = `${group.entries.length} ${group.entries.length === 1 ? 'step' : 'steps'}`;
+  changed = updateChatText(titleEl, activitySummary(group)) || changed;
+  changed = updateChatText(metaEl, [elapsedText || countText].filter(Boolean).join(' · ')) || changed;
+
+  if (details.dataset.userOpen === 'true') details.open = true;
+  else if (details.dataset.userOpen === 'false') details.open = false;
+  else details.open = Boolean(group.active);
+
+  const existing = new Map();
+  for (const child of listEl.children) existing.set(child.dataset.actionKey, child);
+  const keepKeys = new Set();
+
+  group.entries.forEach(({ message, index, action }, entryIdx) => {
+    if (working) terminalHint.note(message);
+    const actionKey = JSON.stringify([threadId, message.id || index]);
+    keepKeys.add(actionKey);
+    let item = existing.get(actionKey);
+    if (!item) {
+      item = document.createElement('details');
+      item.className = 'turn-action';
+      item.dataset.actionKey = actionKey;
+      item.innerHTML =
+        '<summary class="turn-action-row">' +
+          '<span class="turn-action-verb"></span>' +
+          '<span class="turn-action-badge" hidden></span>' +
+          '<span class="turn-action-target"></span>' +
+          '<span class="turn-action-counts" hidden></span>' +
+          '<span class="turn-action-status" hidden></span>' +
+          '<span class="turn-action-chevron" aria-hidden="true"></span>' +
+        '</summary>' +
+        '<pre class="turn-action-output"></pre>';
+      changed = true;
+    }
+    if (listEl.children[entryIdx] !== item) listEl.insertBefore(item, listEl.children[entryIdx] || null);
+    item.classList.toggle('is-active', Boolean(working && action.active));
+    item.classList.toggle('is-failed', Boolean(action.failed));
+
+    const verbEl = item.querySelector('.turn-action-verb');
+    const badgeEl = item.querySelector('.turn-action-badge');
+    const targetEl = item.querySelector('.turn-action-target');
+    const countsEl = item.querySelector('.turn-action-counts');
+    const statusEl = item.querySelector('.turn-action-status');
+    const summaryEl = item.querySelector('summary');
+
+    verbEl.hidden = !action.verb;
+    if (action.verb) changed = updateChatText(verbEl, action.verb) || changed;
+
+    badgeEl.hidden = !action.badge;
+    if (action.badge) {
+      badgeEl.className = `turn-action-badge${action.ext ? ` is-${action.ext}` : ''}`;
+      changed = updateChatText(badgeEl, action.badge) || changed;
+    }
+
+    changed = updateChatText(targetEl, action.target) || changed;
+    summaryEl.title = action.detail || action.target;
+
+    const hasCounts = Number.isFinite(action.added) || Number.isFinite(action.removed);
+    countsEl.hidden = !hasCounts;
+    if (hasCounts) {
+      const sig = `${action.added ?? ''}:${action.removed ?? ''}`;
+      if (countsEl.dataset.sig !== sig) {
+        countsEl.dataset.sig = sig;
+        countsEl.replaceChildren();
+        if (Number.isFinite(action.added)) {
+          const add = document.createElement('span');
+          add.className = 'turn-action-added';
+          add.textContent = `+${action.added}`;
+          countsEl.append(add);
+        }
+        if (Number.isFinite(action.removed)) {
+          const rem = document.createElement('span');
+          rem.className = 'turn-action-removed';
+          rem.textContent = `-${action.removed}`;
+          countsEl.append(rem);
+        }
+      }
+    }
+
+    const statusLabel = action.exitCode != null && action.exitCode !== 0
+      ? `Exited with code ${action.exitCode}`
+      : action.failed ? 'Failed' : '';
+    statusEl.hidden = !statusLabel;
+    if (statusLabel) changed = updateChatText(statusEl, statusLabel) || changed;
+
+    const instruction = action.kind === 'instruction';
+    const updateOutput = () => paintCode(
+      item.querySelector('pre'),
+      instruction
+        ? message.text
+        : (message.output || message.command)
+          ? terminalText(message) || item.dataset.transcript || (item.dataset.loaded === 'done' ? 'No recorded output for this step.' : 'Reading session transcript…')
+          : message.text,
+    );
+    item.ontoggle = () => {
+      if (!item.open) return;
+      updateOutput();
+      if (!working && !busy) loadRecordedOutput(item, threadId, message);
+    };
+    if (item.open) changed = updateOutput() || changed;
+  });
+
+  for (const [key, node] of existing) if (!keepKeys.has(key)) node.remove();
+  return changed;
+}
+
 function renderTranscriptRows(host, scroller, { threadId, provider, messages, working, busy }) {
   const perfParts = window.__perfTrace ? { provider: 0, create: 0, insert: 0, when: 0, selection: 0, userText: 0, markdown: 0, disclosure: 0, thinking: 0, timestamp: 0, other: 0 } : null;
   const wasFollowing = scroller && scroller.dataset.userScrolledUp !== 'true'
@@ -6047,7 +6279,8 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
     inner.className = 'chat-inner';
     host.replaceChildren(inner);
   }
-  const keys = messages.map((message, index) => JSON.stringify([data?.threadId, message.role, message.id || index]));
+  const grouped = groupTranscriptItems(messages, { threadId: data?.threadId, working });
+  const keys = grouped.map(item => item.key);
   const visibleKeys = new Set(keys);
   const rows = new Map();
   for (const row of inner.children) rows.set(row.dataset.key, row);
@@ -6055,8 +6288,8 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
   const selectionAnchor = selection && !selection.isCollapsed ? selection.anchorNode : null;
   const optimistic = inner.querySelector('[data-optimistic]');
   if (optimistic) {
-    const match = messages.findIndex(message => /user|human/.test(message.role)
-      && message.text === optimistic.dataset.messageText && !rows.has(keys[messages.indexOf(message)]));
+    const match = grouped.findIndex(item => item.type === 'message' && /user|human/.test(item.message.role)
+      && item.message.text === optimistic.dataset.messageText && !rows.has(item.key));
     if (match >= 0) {
       optimistic.dataset.key = keys[match];
       delete optimistic.dataset.optimistic;
@@ -6066,23 +6299,50 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
   }
   for (const [key, row] of rows) if (!visibleKeys.has(key)) row.remove();
   let changed = false;
-  messages.forEach((message, index) => {
+  grouped.forEach((item, domIndex) => {
     const rowStarted = perfParts ? performance.now() : 0;
+    const key = item.key;
+    let row = rows.get(key);
+    if (item.type === 'activity') {
+      if (!row || !row.classList.contains('turn-activity-wrap')) {
+        row?.remove();
+        row = document.createElement('div');
+        row.className = 'turn-activity-wrap';
+        row.dataset.key = key;
+        row.innerHTML =
+          '<ul class="turn-steps" hidden aria-label="Agent steps"></ul>' +
+          '<details class="turn-activity">' +
+            '<summary class="turn-activity-head">' +
+              '<span class="turn-activity-title"></span>' +
+              '<span class="turn-activity-meta"></span>' +
+              '<span class="turn-activity-chevron" aria-hidden="true"></span>' +
+            '</summary>' +
+            '<div class="turn-activity-list"></div>' +
+          '</details>';
+        const details = row.querySelector('.turn-activity');
+        details.addEventListener('click', event => {
+          if (!event.target.closest('summary.turn-activity-head')) return;
+          setTimeout(() => { details.dataset.userOpen = String(details.open); }, 0);
+        });
+        changed = true;
+      }
+      if (inner.children[domIndex] !== row) inner.insertBefore(row, inner.children[domIndex] || null);
+      changed = renderTurnActivityRow(row, item, { threadId: data?.threadId, working, busy }) || changed;
+      if (perfParts) perfParts.other += performance.now() - rowStarted;
+      return;
+    }
+    const { message, index } = item;
     const user = /user|human/.test(message.role);
-    const instruction = message.outputType === 'instruction' || message.role === 'instruction';
-    const tool = instruction || message.outputType === 'tool' || /tool|command|activity/.test(message.role);
     const providerStarted = perfParts ? performance.now() : 0;
     const prov = resolveMessageProvider(message, index, messages, provider);
     if (perfParts) perfParts.provider += performance.now() - providerStarted;
-    const key = keys[index];
-    let row = rows.get(key);
     if (!row) {
       const createStarted = perfParts ? performance.now() : 0;
-      const next = document.createElement(tool ? 'details' : 'div');
-      next.className = tool ? 'chat-tool' : user ? `chat-msg me provider-${prov}` : `chat-msg agent provider-${prov}`;
+      const next = document.createElement('div');
+      next.className = user ? `chat-msg me provider-${prov}` : `chat-msg agent provider-${prov}`;
       next.dataset.provider = prov;
       next.dataset.key = key;
-      next.innerHTML = tool ? '<summary>' + icon(instruction ? 'info' : message.command || /command|terminal/i.test(message.text) ? 'terminal' : 'tools') + '<span></span></summary><pre></pre>' :
+      next.innerHTML =
         (user ? '<span class="chat-avatar me">' + esc(initials(state.name)) + '</span>'
           : `<span class="chat-avatar is-provider" title="${esc(providerLabel(prov))}">${providerLogoMarkup(prov)}</span>`) +
         '<div class="chat-message-content">' +
@@ -6094,61 +6354,20 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
       row = next;
       if (perfParts) perfParts.create += performance.now() - createStarted;
       changed = true;
-      if (tool) {
-        row.addEventListener('click', event => {
-          if (!event.target.closest('summary')) return;
-          setTimeout(() => {
-            row.dataset.userOpen = String(row.open);
-            delete row.dataset.autoExpanded;
-          }, 0);
-        });
-      }
     } else {
-      const cls = tool ? 'chat-tool' : user ? `chat-msg me provider-${prov}` : `chat-msg agent provider-${prov}`;
+      const cls = user ? `chat-msg me provider-${prov}` : `chat-msg agent provider-${prov}`;
       if (row.className !== cls) row.className = cls;
       const avatar = row.dataset.provider !== prov && row.querySelector(':scope > .chat-avatar.is-provider');
       if (avatar) { avatar.title = providerLabel(prov); avatar.innerHTML = providerLogoMarkup(prov); }
       row.dataset.provider = prov;
     }
     const insertStarted = perfParts ? performance.now() : 0;
-    if (inner.children[index] !== row) inner.insertBefore(row, inner.children[index] || null);
+    if (inner.children[domIndex] !== row) inner.insertBefore(row, inner.children[domIndex] || null);
     if (perfParts) perfParts.insert += performance.now() - insertStarted;
     const whenStarted = perfParts ? performance.now() : 0;
     const when = messageTimestamp(message);
     if (perfParts) perfParts.when += performance.now() - whenStarted;
-    if (tool) {
-      if (working) terminalHint.note(message);
-      const duration = processDuration(message);
-      const activeOperation = working && /^(started|running|in.?progress|background process started)$/i.test(message.status || '');
-      const summary = row.querySelector('summary');
-      summary.title = [duration && 'Ran for ' + duration, when?.toLocaleString()].filter(Boolean).join(' · ');
-      row.classList.toggle('chat-instruction-output', instruction);
-      const operationLabel = message.command?.split(/\r?\n/, 1)[0].trim() || message.text;
-      changed = updateChatText(summary.querySelector('span'), [instruction ? 'Project instructions' : operationLabel, instruction ? 'Loaded' : message.status, message.exitCode != null ? 'exit ' + message.exitCode : '', duration].filter(Boolean).join(' · ')) || changed;
-      const source = JSON.stringify([data?.threadId, message.id || [index, message.text]]);
-      if (row.dataset.source !== source) {
-        row.open = false;
-        delete row.dataset.userOpen;
-        delete row.dataset.autoExpanded;
-        row.dataset.source = source;
-        delete row.dataset.loaded;
-        delete row.dataset.transcript;
-      }
-      if (row.dataset.userOpen === 'true') {
-        row.open = true;
-      } else if (row.dataset.userOpen === 'false') {
-        row.open = false;
-      }
-      const updateOutput = () => paintCode(row.querySelector('pre'), instruction ? message.text : (message.output || message.command) ? terminalText(message) || row.dataset.transcript || (row.dataset.loaded === 'done' ? 'This event has no recorded terminal transcript.' : 'Reading session transcript…') : message.text);
-      row.ontoggle = () => {
-        if (!row.open) return;
-        updateOutput();
-        if (!working && !busy) loadRecordedOutput(row, data?.threadId, message);
-      };
-      if (row.open) {
-        changed = updateOutput() || changed;
-      }
-    } else {
+    {
       const bubble = row.querySelector('.chat-bubble');
       const presentation = messagePresentation(message, user);
       const hasText = Boolean(presentation.text);
@@ -6226,11 +6445,9 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
       }
       if (perfParts) perfParts.thinking += performance.now() - thinkingStarted;
     }
-    if (!tool) {
-      const timestampStarted = perfParts ? performance.now() : 0;
-      setMessageTime(row.querySelector('time'), when);
-      if (perfParts) perfParts.timestamp += performance.now() - timestampStarted;
-    }
+    const timestampStarted = perfParts ? performance.now() : 0;
+    setMessageTime(row.querySelector('time'), when);
+    if (perfParts) perfParts.timestamp += performance.now() - timestampStarted;
     if (perfParts) perfParts.other += performance.now() - rowStarted;
   });
   const disclosureStarted = perfParts ? performance.now() : 0;
@@ -9212,7 +9429,7 @@ function wirePageZoom() {
 
   // Touchpad pinch and Ctrl+wheel zoom
   window.addEventListener('wheel', event => {
-    if (!event.ctrlKey) return;
+    if (!event.ctrlKey || isDocReaderOpen()) return;
     event.preventDefault();
     const current = parseInt(store.get('il-zoom', '100'), 10) || 100;
     const delta = event.deltaY;
@@ -9223,6 +9440,7 @@ function wirePageZoom() {
 
   // Touchscreen / precision two-finger pinch
   window.addEventListener('touchstart', event => {
+    if (isDocReaderOpen()) { touchStartDist = 0; return; }
     if (event.touches.length === 2) {
       const dx = event.touches[0].clientX - event.touches[1].clientX;
       const dy = event.touches[0].clientY - event.touches[1].clientY;
@@ -9232,6 +9450,7 @@ function wirePageZoom() {
   }, { passive: true });
 
   window.addEventListener('touchmove', event => {
+    if (isDocReaderOpen()) return;
     if (event.touches.length === 2 && touchStartDist > 0) {
       event.preventDefault();
       const dx = event.touches[0].clientX - event.touches[1].clientX;
@@ -9249,7 +9468,7 @@ function wirePageZoom() {
 
   // Keyboard zoom controls (Ctrl + Plus, Ctrl + Minus, Ctrl + 0)
   window.addEventListener('keydown', event => {
-    if (!event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!event.ctrlKey || event.metaKey || event.altKey || isDocReaderOpen()) return;
     if (event.key === '=' || event.key === '+') {
       event.preventDefault();
       const current = parseInt(store.get('il-zoom', '100'), 10) || 100;
@@ -9458,9 +9677,24 @@ function wire() {
       return;
     }
 
+    const docRef = event.target.closest('.message-prose :not(pre) > code.file-ref[data-doc-ref]');
+    if (docRef) {
+      const target = resolveReadableDocTarget(docRef.dataset.docRef);
+      if (target) {
+        event.preventDefault();
+        void openDocReader({ ...target, api });
+        return;
+      }
+    }
+
     const outputLink = event.target.closest('.message-output,.message-prose a');
     if (outputLink?.dataset.localPath) {
       event.preventDefault();
+      const target = resolveReadableDocTarget(outputLink.dataset.localPath);
+      if (target) {
+        void openDocReader({ ...target, api });
+        return;
+      }
       if (isTauri) invoke('reveal_in_explorer', { path: outputLink.dataset.localPath })
         .catch(error => toast(errorMessage(error, 'Could not show that file in Explorer'), 'err'));
       else toast('Open the desktop app to show this file in Explorer.', 'info');
@@ -9549,9 +9783,12 @@ function wire() {
     renderCapabilities();
   });
 
+  let sessionSearchTimer = 0;
   $('#session-search')?.addEventListener('input', event => {
     state.query = event.target.value;
-    renderSessions();
+    clearTimeout(sessionSearchTimer);
+    if (!state.query.trim()) { renderSessions(); return; }
+    sessionSearchTimer = setTimeout(renderSessions, 80);
   });
 
   $('#tool-search')?.addEventListener('input', event => {
@@ -9877,8 +10114,11 @@ function wire() {
   // the window. Keep the history in overlay mode as soon as its own view narrows.
   if (window.ResizeObserver) new ResizeObserver(syncChatHistoryLayout).observe($('#view-chat'));
   $('#chat-sidebar-new')?.addEventListener('click', openNewChatDialog);
-  $('#chat-history-search')?.addEventListener('input', () => {
-    renderChatHistory();
+  let chatHistorySearchTimer = 0;
+  $('#chat-history-search')?.addEventListener('input', event => {
+    clearTimeout(chatHistorySearchTimer);
+    if (!event.target.value.trim()) { renderChatHistory(); return; }
+    chatHistorySearchTimer = setTimeout(renderChatHistory, 80);
   });
   $('#chat-history-filter')?.addEventListener('click', event => {
     const btn = event.target.closest('.seg-btn');

@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "intelli-link-desktop"
-version = "1.0.0"
+version = "1.0.3"
 dependencies = [
  "reqwest 0.12.28",
  "rfd",

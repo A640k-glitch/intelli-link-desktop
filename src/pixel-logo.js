@@ -126,6 +126,7 @@ function createEngine(THREE) {
 
 let engine = null;
 const originals = new Map(); // mascot <img> -> its original src
+const measuredWidths = new WeakMap(); // mascot <img> -> last observed CSS px width
 const frames = new Map(); // `${theme}|${grid}|${px}|${index}` -> data URL
 let cachedTheme = null;
 const started = performance.now();
@@ -147,30 +148,40 @@ function frameUrl(theme, cssPx, index) {
   return url;
 }
 
-// Puts the right frame into every visible mascot image.
+// Puts the right frame into every visible mascot image. Returns true if any
+// visible mascot is actively animated (not marked data-pixel-still).
 function paint() {
-  if (!engine || document.hidden) return;
+  if (!engine || document.hidden) return false;
   const theme = currentTheme();
-  const index = motionOff() ? 'still' : Math.floor(((performance.now() - started) / 1000) * FPS) % FRAMES;
+  const stillAll = motionOff();
+  const index = stillAll ? 'still' : Math.floor(((performance.now() - started) / 1000) * FPS) % FRAMES;
+  let hasAnimated = false;
   for (const img of originals.keys()) {
     if (!img.isConnected) {
       originals.delete(img);
       sizes.unobserve(img);
       continue;
     }
-    const cssPx = Math.round(img.getBoundingClientRect().width);
+    let cssPx = measuredWidths.get(img);
+    if (cssPx === undefined) {
+      cssPx = Math.round(img.getBoundingClientRect().width);
+      measuredWidths.set(img, cssPx);
+    }
     if (!cssPx) continue; // not on screen: no work until it shows (ResizeObserver calls back)
+    const isStill = stillAll || img.hasAttribute('data-pixel-still');
+    if (!isStill) hasAnimated = true;
     // data-pixel-still: an idle mark (a chat icon at rest) holds its first frame.
-    const url = frameUrl(theme, cssPx, img.hasAttribute('data-pixel-still') ? 'still' : index);
+    const url = frameUrl(theme, cssPx, isStill ? 'still' : index);
     if (img.getAttribute('src') !== url) img.setAttribute('src', url);
   }
+  return hasAnimated;
 }
 
 let timer = 0;
 function loop() {
   timer = 0;
-  paint();
-  if (engine && !motionOff() && !document.hidden) timer = setTimeout(loop, 1000 / FPS);
+  const hasAnimated = paint();
+  if (hasAnimated && engine && !motionOff() && !document.hidden) timer = setTimeout(loop, 1000 / FPS);
 }
 
 // After any change of theme, motion setting, visibility, size or content.
@@ -189,7 +200,12 @@ function refresh() {
   });
 }
 
-const sizes = new ResizeObserver(refresh);
+const sizes = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    measuredWidths.set(entry.target, Math.round(entry.contentRect.width));
+  }
+  refresh();
+});
 function adopt(scope) {
   let found = 0;
   const imgs = scope.tagName === 'IMG' ? [scope] : (scope.querySelectorAll?.('img') ?? []);

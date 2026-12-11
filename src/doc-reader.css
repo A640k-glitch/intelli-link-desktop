@@ -1,0 +1,300 @@
+/* Minimal popout document reader: no outer borders/container, blurred backdrop,
+   circular close button beside the reader, smooth pinch/wheel zoom. */
+
+dialog.doc-reader:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  overflow: hidden !important;
+  color: #16181d;
+  contain: layout style;
+}
+
+dialog.doc-reader:not([open]) {
+  display: none !important;
+}
+
+dialog.doc-reader::backdrop {
+  background: rgba(6, 7, 10, 0.54) !important;
+  backdrop-filter: blur(20px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.1) !important;
+}
+
+html[data-theme="white"] dialog.doc-reader::backdrop {
+  background: rgba(18, 22, 30, 0.34) !important;
+}
+
+.doc-reader-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  display: block;
+  padding: 28px 24px 56px;
+  box-sizing: border-box;
+  touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.doc-reader-frame {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: max-content;
+  margin: 0 auto;
+}
+
+.doc-reader-content {
+  position: relative;
+}
+
+.doc-reader-close {
+  position: sticky;
+  top: 0;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 24, 30, 0.78);
+  color: #f5f5f7;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+  z-index: 2;
+}
+
+.doc-reader-close:hover {
+  background: rgba(40, 40, 48, 0.9);
+  transform: scale(1.06);
+}
+
+.doc-reader-close:active {
+  transform: scale(0.96);
+}
+
+.doc-reader-close:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.doc-reader-close svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* Standard paper sheet for Word (.docx), Markdown (.md), and text documents */
+.doc-reader-sheet {
+  width: min(840px, calc(100vw - 116px));
+  min-height: 420px;
+  padding: 56px 64px 64px;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #181a1f;
+  border-radius: 4px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.42);
+  font-family: "Calibri", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+.doc-reader-sheet > :first-child {
+  margin-top: 0;
+}
+
+.doc-reader-sheet > :last-child {
+  margin-bottom: 0;
+}
+
+.doc-reader-sheet h1 {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+  margin: 0 0 14px;
+  color: #101216;
+}
+
+.doc-reader-sheet h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 650;
+  margin: 24px 0 10px;
+  color: #14171c;
+}
+
+.doc-reader-sheet h3 {
+  font-size: 16.5px;
+  line-height: 1.35;
+  font-weight: 600;
+  margin: 20px 0 8px;
+  color: #181b21;
+}
+
+.doc-reader-sheet h4,
+.doc-reader-sheet h5,
+.doc-reader-sheet h6 {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  margin: 16px 0 6px;
+  color: #20242c;
+}
+
+.doc-reader-sheet p {
+  margin: 0 0 12px;
+}
+
+.doc-reader-sheet ul,
+.doc-reader-sheet ol {
+  margin: 0 0 14px;
+  padding-left: 24px;
+}
+
+.doc-reader-sheet li {
+  margin: 0 0 5px;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) dialog.doc-reader .doc-reader-sheet blockquote {
+  margin: 14px 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid #cbd5e1 !important;
+  color: #475467;
+}
+
+.doc-reader-sheet pre {
+  margin: 14px 0;
+  padding: 14px 16px;
+  background: #f5f6f8;
+  color: #1d2026;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.doc-reader-sheet :not(pre) > code {
+  padding: 1px 5px;
+  background: #f2f4f7;
+  color: #1d2026;
+  border-radius: 3px;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 0.9em;
+}
+
+.doc-reader-sheet a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) dialog.doc-reader .doc-reader-sheet hr {
+  border: 0;
+  border-top: 1px solid #e4e7ec !important;
+  margin: 22px 0;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) dialog.doc-reader .doc-reader-sheet table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+html:not(#_):not(#__):not(#___):not(#____) dialog.doc-reader .doc-reader-sheet th,
+html:not(#_):not(#__):not(#___):not(#____) dialog.doc-reader .doc-reader-sheet td {
+  padding: 8px 12px;
+  border: 1px solid #d8dde6 !important;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.doc-reader-sheet thead th,
+.doc-reader-sheet tr:first-child th {
+  background: #f5f7fa;
+  font-weight: 600;
+}
+
+.doc-reader-plain {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #181a1f;
+  background: transparent;
+  padding: 0;
+}
+
+/* PDF pages stacked directly with zero chrome */
+.doc-reader-pdf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.doc-reader-pdf canvas {
+  display: block;
+  background: #ffffff;
+  border-radius: 3px;
+  box-shadow: 0 18px 56px rgba(0, 0, 0, 0.42);
+}
+
+/* Direct image view */
+.doc-reader-image {
+  display: block;
+  max-width: min(1100px, calc(100vw - 160px));
+  max-height: calc(100vh - 96px);
+  width: auto;
+  height: auto;
+  border-radius: 4px;
+  box-shadow: 0 18px 56px rgba(0, 0, 0, 0.45);
+}
+
+.doc-reader-status {
+  padding: 14px 20px;
+  border-radius: 999px;
+  background: rgba(18, 18, 22, 0.76);
+  color: #f4f4f6;
+  font-size: 13.5px;
+  line-height: 1.4;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 720px) {
+  .doc-reader-viewport {
+    padding: 16px 12px 48px;
+  }
+
+  .doc-reader-sheet {
+    width: calc(100vw - 76px);
+    padding: 28px 20px 36px;
+  }
+}

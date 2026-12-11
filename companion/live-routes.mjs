@@ -189,6 +189,16 @@ export function createLiveRoutes(deps) {
           return { status: 404, data: { error: 'The recorded image is no longer available.' } };
         }
       }
+      if (provider === 'claude') {
+        const messageId = searchParams.get('messageId') || '';
+        if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(messageId) || !/^\d{1,2}$/.test(index)) {
+          return { status: 400, data: { error: 'Invalid Claude image reference.' } };
+        }
+        const result = await d.readClaudeImage?.({ sessionId: id, messageId, index: Number(index) });
+        if (result?.tooLarge) return { status: 413, data: { error: 'The recorded image is too large to preview.' } };
+        if (!result?.image) return { status: 404, data: { error: 'The recorded image is unavailable.' } };
+        return { status: 200, data: { image: result.image } };
+      }
       if (provider === 'opencode') {
         const messageId = searchParams.get('messageId') || '';
         if (

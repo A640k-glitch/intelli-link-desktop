@@ -24,6 +24,7 @@ const CHANGE_BADGES = {
   unmerged: { letter: '!', tone: 'removed', label: 'Unmerged' },
 };
 const NUMBERS = new Intl.NumberFormat();
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const BUSY_STATES = new Set(['starting', 'working', 'responding', 'running', 'inprogress', 'in_progress']);
 const working = (target) => BUSY_STATES.has(String(target?.state || '').toLowerCase());
 const targetKey = (target) => (target?.runId ? `run:${target.runId}` : target?.cwd || '');
@@ -46,10 +47,10 @@ const PREVIEW_TYPES = new Map([
   ['.webp', 'image/webp'],
 ]);
 const MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
-// The pane keeps itself current while it is open. A Git read is the costly
-// part, so the project tree refreshes every second round; the open file and
-// the changes list refresh on every round.
-const LIVE_POLL_MS = 4000;
+// Poll faster while an agent is actively editing; relax when idle so Windows
+// does not spawn Git subprocesses every few seconds in the background.
+const LIVE_POLL_BUSY_MS = 4000;
+const LIVE_POLL_IDLE_MS = 12000;
 // What each run or folder had open last: its view (Changes or Project) and the
 // file that was being read. Reopening the pane puts the person back there.
 const LAST_KEY = 'il-workspace-last-v1';
@@ -161,13 +162,16 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
   let listSignature = '';
   let documentSignature = '';
   let previewRevision = '';
-  // The Git status of the open changed file, so a restored document keeps it.
+  // The Git status and optional commit hash of the open changed file, so a
+  // restored document keeps its context.
   let lastChange = '';
   let lastChangedAt = 0;
+  let activeCommit = '';
   let polling = false;
   let pollRound = 0;
   let pollTimer = 0;
   const expandedFolders = new Set();
+  const expandedCommits = new Set();
 
   if (icon) refreshButton.innerHTML = icon('refresh');
   if (!refreshButton.firstElementChild) refreshButton.textContent = 'Refresh';
@@ -189,13 +193,19 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     return { mode: entry.mode, file: file?.path ? file : null };
   }
 
-  function remember({ path = location, source: wasSource = source, view = mode, change = lastChange } = {}) {
+  function remember({
+    path = location,
+    source: wasSource = source,
+    view = mode,
+    change = lastChange,
+    commit = activeCommit,
+  } = {}) {
     const key = targetKey(target);
     if (!key) return;
     const map = readLast();
     const entry = map[key] && typeof map[key] === 'object' ? map[key] : {};
     const files = entry.files && typeof entry.files === 'object' ? { ...entry.files } : {};
-    if (path) files[view] = { path, source: Boolean(wasSource), change: change || '' };
+    if (path) files[view] = { path, source: Boolean(wasSource), change: change || '', commit: commit || '' };
     map[key] = { mode: view, files };
     const keys = Object.keys(map);
     for (const stale of keys.slice(0, Math.max(0, keys.length - LAST_LIMIT))) delete map[stale];
@@ -236,7 +246,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
 
   function listSignatureOf(result, changes) {
     if (changes) {
-      return (result.files || [])
+      const filesSig = (result.files || [])
         .map((file) =>
           [
             file.path,
@@ -249,6 +259,10 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
           ].join('\u0000'),
         )
         .join('\u0001');
+      const commitsSig = (result.commits || [])
+        .map((commit) => `${commit.hash}:${commit.totalFiles ?? commit.files?.length ?? 0}`)
+        .join('\u0001');
+      return `${filesSig}\u0002${commitsSig}`;
     }
     return [
       result.truncated ? 'more' : '',
@@ -296,12 +310,13 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     return error?.status === 403 ? fallback : error?.message || fallback;
   }
 
-  function row({ title, secondary, iconName, badge, path, status, changedAt, activate }) {
+  function row({ title, secondary, iconName, badge, path, commit = '', status, changedAt, activate }) {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'workspace-row';
     button.dataset.path = path;
+    if (commit) button.dataset.commit = commit;
     button.title = path;
     if (badge) {
       const mark = document.createElement('span');
@@ -335,7 +350,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     if (status) button.append(status);
     // When the change happened shows on hover, so the narrow list keeps its room.
     const when = changedPhrase(changedAt);
-    if (when) button.title = `${path}\n${when} · ${new Date(changedAt).toLocaleString()}`;
+    if (when) button.title = `${path}\n${when} · ${DATE_FORMAT.format(changedAt)}`;
     button.addEventListener('click', activate);
     item.append(button);
     return { item, button };
@@ -343,8 +358,11 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
 
   function showSelection() {
     for (const button of list.querySelectorAll('button[data-path]:not([aria-expanded])')) {
-      if (button.dataset.path === location) button.setAttribute('aria-current', 'true');
-      else button.removeAttribute('aria-current');
+      if (button.dataset.path === location && (button.dataset.commit || '') === activeCommit) {
+        button.setAttribute('aria-current', 'true');
+      } else {
+        button.removeAttribute('aria-current');
+      }
     }
   }
 
@@ -356,11 +374,13 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     saveButton.textContent = saving ? 'Saving…' : 'Save';
     if (!file) {
       // A changed image or PDF previews even in Changes mode, so it is not a
-      // "Unified diff"; a deleted file has no preview and stays one.
-      const mime = location && !source && lastChange !== 'deleted' ? PREVIEW_TYPES.get(extOf(location)) : null;
+      // "Unified diff"; a deleted file or historical commit diff stays one.
+      const mime =
+        location && !source && !activeCommit && lastChange !== 'deleted' ? PREVIEW_TYPES.get(extOf(location)) : null;
       if (mime) fileState.textContent = mime === APPLICATION_PDF ? 'PDF' : 'Image';
-      else if (mode === 'changes' && location) fileState.textContent = 'Unified diff';
-      else fileState.textContent = '';
+      else if (mode === 'changes' && location) {
+        fileState.textContent = activeCommit ? `Commit ${activeCommit.slice(0, 7)}` : 'Unified diff';
+      } else fileState.textContent = '';
     } else if (saving) fileState.textContent = 'Saving…';
     else if (conflictOpen) fileState.textContent = 'Conflict';
     else if (readOnly) fileState.textContent = changed ? 'Unsaved · Read-only' : 'Read-only';
@@ -378,6 +398,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
 
   function clearDocument() {
     ++viewRequest;
+    editorSlot.querySelector('.diff-markers')?._cleanup?.();
     editor?.destroy();
     editor = null;
     preview?.destroy();
@@ -386,6 +407,8 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     location = '';
     source = false;
     lastChange = '';
+    lastChangedAt = 0;
+    activeCommit = '';
     conflictOpen = false;
     documentSignature = '';
     previewRevision = '';
@@ -439,41 +462,146 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     return counts;
   }
 
-  function drawChanges(files) {
-    count.textContent = `${NUMBERS.format(files.length)} ${files.length === 1 ? 'file' : 'files'}`;
-    if (files.length === 0) {
+  function changeRowElement(change, { commit = '', changedAt = change.mtimeMs } = {}) {
+    const parts = change.path.split('/');
+    const title = parts.pop();
+    const folder = parts.join('/');
+    const label = CHANGE_LABELS[change.status] || 'Changed';
+    // One line per row: the badge carries the status, the dim tail the
+    // folder (or the old name for a rename).
+    const detail = change.oldPath ? `From ${change.oldPath}` : folder;
+    return row({
+      title,
+      path: change.path,
+      commit,
+      secondary: detail,
+      badge: CHANGE_BADGES[change.status] || { letter: '•', tone: 'neutral', label },
+      status: changeCounts(change, label),
+      changedAt,
+      activate: () => openDocument(change.path, { change: change.status, changedAt, commit }),
+    }).item;
+  }
+
+  function updatePathTimestamp(changedAt) {
+    if (!location || !changedAt || mode !== 'changes') return;
+    lastChangedAt = changedAt;
+    const pathLabel = find('.workspace-file-path');
+    const when = changedPhrase(changedAt);
+    pathLabel.textContent = when ? `${location} · ${when}` : location;
+    pathLabel.title = when ? `${location}\n${when} · ${DATE_FORMAT.format(changedAt)}` : location;
+  }
+
+  function drawChanges(files, commits = []) {
+    if (files.length > 0) {
+      count.textContent = `${NUMBERS.format(files.length)} ${files.length === 1 ? 'file' : 'files'}`;
+    } else if (commits.length > 0) {
+      count.textContent = `${NUMBERS.format(commits.length)} ${commits.length === 1 ? 'commit' : 'commits'}`;
+    } else {
+      count.textContent = '0 files';
+    }
+    if (files.length === 0 && commits.length === 0) {
       empty(list, 'No changes');
+      if (location && !activeCommit && !dirty() && !saving) {
+        clearDocument();
+        showDocumentPrompt();
+      }
       return;
     }
-    // The file edited most recently leads the list. Deleted files have no
-    // modification time and follow the rest, in path order.
-    const ordered = [...files].sort(
-      (a, b) => (Number(b.mtimeMs) || 0) - (Number(a.mtimeMs) || 0) || a.path.localeCompare(b.path),
-    );
-    const rows = document.createElement('ul');
-    rows.className = 'workspace-rows';
-    rows.setAttribute('aria-label', 'Changed files');
-    for (const change of ordered) {
-      const parts = change.path.split('/');
-      const title = parts.pop();
-      const folder = parts.join('/');
-      const label = CHANGE_LABELS[change.status] || 'Changed';
-      // One line per row: the badge carries the status, the dim tail the
-      // folder (or the old name for a rename).
-      const detail = change.oldPath ? `From ${change.oldPath}` : folder;
-      rows.append(
-        row({
-          title,
-          path: change.path,
-          secondary: detail,
-          badge: CHANGE_BADGES[change.status] || { letter: '•', tone: 'neutral', label },
-          status: changeCounts(change, label),
-          changedAt: change.mtimeMs,
-          activate: () => openDocument(change.path, { change: change.status, changedAt: change.mtimeMs }),
-        }).item,
+    const fragment = document.createDocumentFragment();
+    if (files.length > 0) {
+      // The file edited most recently leads the list. Deleted files have no
+      // modification time and follow the rest, in path order.
+      const ordered = [...files].sort(
+        (a, b) => (Number(b.mtimeMs) || 0) - (Number(a.mtimeMs) || 0) || a.path.localeCompare(b.path),
       );
+      const rows = document.createElement('ul');
+      rows.className = 'workspace-rows';
+      rows.setAttribute('aria-label', 'Changed files');
+      for (const change of ordered) rows.append(changeRowElement(change));
+      fragment.append(rows);
+      if (location && !activeCommit) {
+        const current = files.find((item) => item.path === location);
+        if (current?.mtimeMs && !lastChangedAt) updatePathTimestamp(current.mtimeMs);
+        else if (!current && !dirty() && !saving) {
+          clearDocument();
+          showDocumentPrompt();
+        }
+      }
+    } else if (location && !activeCommit && !dirty() && !saving) {
+      clearDocument();
+      showDocumentPrompt();
     }
-    list.replaceChildren(rows);
+    if (commits.length > 0) {
+      if (files.length === 0 && expandedCommits.size === 0) {
+        expandedCommits.add(activeCommit || commits[0].hash);
+      }
+      const section = document.createElement('div');
+      section.className = 'workspace-history';
+      const heading = document.createElement('div');
+      heading.className = 'workspace-section-head';
+      heading.textContent = files.length === 0 ? 'Working tree clean · Recent commits' : 'Recent commits';
+      section.append(heading);
+      const commitList = document.createElement('ul');
+      commitList.className = 'workspace-commits';
+      commitList.setAttribute('aria-label', 'Recent commits');
+      for (const commit of commits) {
+        const item = document.createElement('li');
+        item.className = 'workspace-commit';
+        const open = expandedCommits.has(commit.hash);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'workspace-commit-head';
+        button.setAttribute('aria-expanded', String(open));
+        const subject = document.createElement('span');
+        subject.className = 'workspace-commit-subject';
+        subject.textContent = commit.subject;
+        const meta = document.createElement('span');
+        meta.className = 'workspace-commit-meta';
+        const total = commit.totalFiles ?? commit.files.length;
+        const when = changedPhrase(commit.committedAt).replace(/^Changed /, '');
+        meta.textContent = [commit.shortHash, `${NUMBERS.format(total)}f`, when].filter(Boolean).join(' · ');
+        button.title = `${commit.subject}\n${commit.shortHash} · ${DATE_FORMAT.format(commit.committedAt)}`;
+        button.append(subject, meta);
+        const body = document.createElement('div');
+        body.className = 'workspace-commit-files';
+        body.hidden = !open;
+        let rendered = false;
+        const renderFiles = () => {
+          if (rendered) return;
+          rendered = true;
+          const rows = document.createElement('ul');
+          rows.className = 'workspace-rows';
+          for (const change of commit.files) {
+            rows.append(changeRowElement(change, { commit: commit.hash, changedAt: commit.committedAt }));
+          }
+          body.append(rows);
+          if (total > commit.files.length) {
+            const notice = document.createElement('p');
+            notice.className = 'workspace-inline-message';
+            notice.textContent = `Showing first ${NUMBERS.format(commit.files.length)} of ${NUMBERS.format(total)} files.`;
+            body.append(notice);
+          }
+        };
+        if (open) renderFiles();
+        button.addEventListener('click', () => {
+          const nextOpen = body.hidden;
+          body.hidden = !nextOpen;
+          button.setAttribute('aria-expanded', String(nextOpen));
+          if (nextOpen) {
+            expandedCommits.add(commit.hash);
+            renderFiles();
+            showSelection();
+          } else {
+            expandedCommits.delete(commit.hash);
+          }
+        });
+        item.append(button, body);
+        commitList.append(item);
+      }
+      section.append(commitList);
+      fragment.append(section);
+    }
+    list.replaceChildren(fragment);
     showSelection();
   }
 
@@ -558,16 +686,17 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     if (!silent) empty(list, changes ? 'Checking for changes…' : 'Loading project files…');
     try {
       const result = await request(changes ? 'changes' : 'tree');
-      if (loadId !== listRequest) return;
+      if (loadId !== listRequest) return false;
       const signature = listSignatureOf(result, changes);
-      if (silent && signature === listSignature) return;
+      if (silent && signature === listSignature) return false;
       listSignature = signature;
-      if (changes) drawChanges(result.files || []);
+      if (changes) drawChanges(result.files || [], result.commits || []);
       else drawTree(list, result.entries || [], loadId, result.truncated);
       showSelection();
+      return true;
     } catch (error) {
       // A background read keeps the list that is already there.
-      if (loadId !== listRequest || silent) return;
+      if (loadId !== listRequest || silent) return false;
       const needsFolder = onChooseFolder && (error.status === 404 || (!target?.runId && error.status === 403));
       empty(
         list,
@@ -580,6 +709,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
         ),
         { action: needsFolder ? { label: 'Choose Folder', run: onChooseFolder } : { label: 'Retry', run: loadList } },
       );
+      return false;
     }
   }
 
@@ -623,9 +753,12 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
 
   async function loadDocument(
     path,
-    { reload = false, asSource = false, change = '', changedAt = 0, restoring = false } = {},
+    { reload = false, asSource = false, change = '', changedAt = 0, commit = '', restoring = false } = {},
   ) {
-    if (!hasTarget() || (!reload && path === location && asSource === source)) return false;
+    const nextCommit = commit || (reload ? activeCommit : '');
+    if (!hasTarget() || (!reload && path === location && asSource === source && nextCommit === activeCommit)) {
+      return false;
+    }
     if (!reload && !confirmLeave()) return false;
     if (!reload && pendingTarget) {
       applyPendingTarget();
@@ -638,6 +771,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     clearDocument();
     lastChange = change || (reload ? previousChange : '');
     lastChangedAt = changedAt || (reload ? previousChangedAt : 0);
+    activeCommit = mode === 'changes' ? nextCommit : '';
     location = path;
     source = asSource;
     showSelection();
@@ -647,16 +781,19 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     // The header says when the open change happened.
     const when = mode === 'changes' ? changedPhrase(lastChangedAt) : '';
     pathLabel.textContent = when ? `${path} · ${when}` : path;
-    pathLabel.title = when ? `${path}\n${when} · ${new Date(lastChangedAt).toLocaleString()}` : path;
-    fileState.textContent = mode === 'changes' ? 'Unified diff' : '';
+    pathLabel.title = when ? `${path}\n${when} · ${DATE_FORMAT.format(lastChangedAt)}` : path;
+    fileState.textContent =
+      mode === 'changes' ? (activeCommit ? `Commit ${activeCommit.slice(0, 7)}` : 'Unified diff') : '';
     empty(editorSlot, 'Loading file…');
     const loadId = ++viewRequest;
     const changes = mode === 'changes';
     const extension = extOf(path);
     // A changed image or PDF is still worth seeing as a picture: the diff has
-    // no text to show, and the Preview is the current file. A deleted file has
-    // nothing left to read, so it stays on the diff path.
-    const mime = !source && change !== 'deleted' && extension ? PREVIEW_TYPES.get(extension) : null;
+    // no text to show, and the Preview is the current file. A deleted file or
+    // historical commit diff has no live working-tree preview, so it stays on
+    // the diff path.
+    const mime =
+      !source && !activeCommit && lastChange !== 'deleted' && extension ? PREVIEW_TYPES.get(extension) : null;
     sourceButton.hidden = changes || extension !== '.svg';
     sourceButton.textContent = source ? 'Preview' : 'Edit Source';
     activeLoads += 1;
@@ -667,7 +804,11 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
         if (loadId === viewRequest) documentSignature = previewRevision;
         return true;
       }
-      const data = await request(changes ? 'diff' : 'file', path);
+      const data = await request(
+        changes ? 'diff' : 'file',
+        path,
+        changes && activeCommit ? { commit: activeCommit } : undefined,
+      );
       if (loadId !== viewRequest) return false;
       if (changes && data.state === 'binary') {
         empty(editorSlot, 'Binary file', 'There is no text diff for this file.');
@@ -704,6 +845,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
         const lines = (useMerge ? data.text : data.diff).split(/\r\n|\r|\n/).length;
         mountChangeMarkers(editorSlot, changeMarkers(data.diff, { lines, merged: useMerge }), editor.scrollToLine, {
           merged: useMerge,
+          positionFor: editor.markerPosition,
         });
         documentSignature = diffSignature(data);
       } else {
@@ -821,9 +963,9 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
   }
 
   async function pollDocument() {
-    if (!hasTarget() || !location || dirty() || saving || reviewing || conflictOpen) return;
+    if (!hasTarget() || !location || dirty() || saving || reviewing || conflictOpen || activeCommit) return;
     if (preview) {
-      if (mode !== 'project' || source || !previewRevision) return;
+      if (source || !previewRevision) return;
       const meta = await request('preview', location, { meta: '1' }).catch(() => null);
       if (!meta?.revision || meta.revision === previewRevision) return;
       await openDocument(location, { reload: true, asSource: source });
@@ -842,17 +984,33 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     await openDocument(location, { reload: true, asSource: source });
   }
 
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    if (destroyed) return;
+    const delay = working(target) ? LIVE_POLL_BUSY_MS : LIVE_POLL_IDLE_MS;
+    pollTimer = setTimeout(() => void pollLive(), delay);
+  }
+
   // A silent read keeps the pane current while it is open. The list is redrawn
   // only when its signature changes, so scroll position and selection survive.
   async function pollLive() {
-    if (destroyed || polling || document.hidden) return;
+    if (destroyed || polling || document.hidden) {
+      schedulePoll();
+      return;
+    }
     polling = true;
     try {
       pollRound += 1;
-      if (mode === 'changes' || pollRound % 2 === 1) await loadList({ silent: true });
-      await pollDocument();
+      let listChanged = false;
+      if (mode === 'changes' || pollRound % 2 === 1) {
+        listChanged = Boolean(await loadList({ silent: true }));
+      }
+      // In Changes mode, skip polling the diff when the file list signature did
+      // not change — avoiding redundant Git subprocesses on every idle tick.
+      if (mode !== 'changes' || listChanged) await pollDocument();
     } finally {
       polling = false;
+      schedulePoll();
     }
   }
 
@@ -970,6 +1128,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     const saved = lastFor(targetKey(next));
     if (saved?.mode === 'changes' || saved?.mode === 'project') setMode(saved.mode);
     expandedFolders.clear();
+    expandedCommits.clear();
     reviewFinished = false;
     note.value = '';
     toggleFeedback(false);
@@ -983,14 +1142,17 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     // a moment later.
     const restore = saved?.file?.path && hasTarget() ? saved.file : null;
     if (restore) {
+      if (restore.commit) expandedCommits.add(restore.commit);
       void openDocument(restore.path, {
         reload: true,
         asSource: Boolean(restore.source),
         change: restore.change || '',
+        commit: restore.commit || '',
         restoring: true,
       });
     }
     void loadList();
+    schedulePoll();
   }
 
   function setTarget(next) {
@@ -1003,6 +1165,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       updateEditorState();
       updateReview();
       if (wasWorking && !working(next)) refresh();
+      else if (wasWorking !== working(next)) schedulePoll();
       return;
     }
     if (dirty() || saving || reviewing) {
@@ -1052,9 +1215,13 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     event.preventDefault();
     event.returnValue = true;
   };
+  const onVisible = () => {
+    if (!document.hidden && !destroyed) void pollLive();
+  };
   window.addEventListener('beforeunload', beforeUnload);
+  window.addEventListener('focus', onVisible);
+  document.addEventListener('visibilitychange', onVisible);
   applyTarget(initialTarget);
-  pollTimer = setInterval(() => void pollLive(), LIVE_POLL_MS);
 
   return {
     setTarget,
@@ -1062,12 +1229,15 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     canClose: confirmLeave,
     destroy() {
       destroyed = true;
-      clearInterval(pollTimer);
+      clearTimeout(pollTimer);
       ++listRequest;
       ++viewRequest;
+      editorSlot.querySelector('.diff-markers')?._cleanup?.();
       editor?.destroy();
       preview?.destroy();
       window.removeEventListener('beforeunload', beforeUnload);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
       root.remove();
     },
   };

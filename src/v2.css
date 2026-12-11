@@ -321,6 +321,19 @@ html:not(#_):not(#__):not(#___) #window .user-bubble {
 }
 html:not(#_):not(#__):not(#___) #window :is(pre, .codebox) { border: 0 !important; background: var(--v2-code) !important; border-radius: 12px !important; }
 html:not(#_):not(#__):not(#___) #window :not(pre) > code { border: 0 !important; background: var(--v2-code) !important; }
+html:not(#_):not(#__):not(#___) #window .message-prose a,
+html:not(#_):not(#__):not(#___) #window .message-prose :not(pre) > code.file-ref {
+  color: #60a5fa !important;
+  text-decoration: none;
+}
+html:not(#_):not(#__):not(#___) #window .message-prose a:hover {
+  color: #93c5fd !important;
+  text-decoration: underline;
+}
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .message-prose a,
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .message-prose :not(pre) > code.file-ref {
+  color: #1d4ed8 !important;
+}
 
 /* ---------- line sweep: no dividers or outlines anywhere ----------
    Border colour goes transparent (widths stay, so layout does not shift).
@@ -2792,7 +2805,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window .main-split.is-stacked[data-p
 /* No focus or highlight rings anywhere (the person's standing choice): not
    on keyboard focus, not when a dialog or menu moves focus, not on fields.
    Keep this the last focus rule; do not add rings back. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) *:is(:focus, :focus-visible, :focus-within) { outline: 0 none !important; outline-offset: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) *:is(:focus, :focus-visible) { outline: 0 none !important; outline-offset: 0 !important; }
 
 /* =====================================================================
    The workspace always fits the window: no sideways (or downward) scroll

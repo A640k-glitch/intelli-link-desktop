@@ -10,22 +10,32 @@ export function changeMarkers(diff = '', { lines, merged = false }) {
   const total = merged ? lines + rows.filter(isRemoved).length : lines;
   if (!total) return markers;
   let newLine = 0;
+  let inHunk = false;
   let deleted = 0;
   let previous = '';
   rows.forEach((text, index) => {
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(text);
     if (hunk) {
-      newLine = Number(hunk[1]);
+      inHunk = true;
+      newLine = Math.max(1, Number(hunk[1]));
       previous = '';
       return;
     }
+    if (!inHunk) return;
+    if (text.startsWith('\\')) return;
     const kind = isRemoved(text) ? 'remove' : isAdded(text) ? 'add' : '';
+    const isContext = text.startsWith(' ');
+    if (!kind && !isContext) {
+      inHunk = false;
+      previous = '';
+      return;
+    }
     const line = merged ? newLine : index + 1;
     const row = merged ? newLine + deleted : line;
+    const at = Math.min(1, Math.max(0, (row - 1) / total));
     if (kind && kind === previous) markers[markers.length - 1].count++;
-    else if (kind) markers.push({ kind, line, count: 1, at: (row - 1) / total });
+    else if (kind) markers.push({ kind, line, count: 1, at });
     previous = kind;
-    if (!newLine) return;
     if (kind === 'remove') deleted++;
     else newLine++;
   });
@@ -50,13 +60,17 @@ function isRemoved(text) {
 }
 
 // Draw the strip inside `host` (the editor slot). Clicking a dot hands its
-// line to `scrollToLine`.
-export function mountChangeMarkers(host, markers, scrollToLine, { merged = false } = {}) {
-  host.querySelector('.diff-markers')?.remove();
+// line and kind to `scrollToLine`, and when `positionFor` is provided, dots
+// track real wrapped line positions across panel resizes.
+export function mountChangeMarkers(host, markers, scrollToLine, { merged = false, positionFor } = {}) {
+  const previous = host.querySelector('.diff-markers');
+  previous?._cleanup?.();
+  previous?.remove();
   if (!markers.length) return;
   const strip = document.createElement('div');
   strip.className = 'diff-markers';
   strip.setAttribute('aria-label', 'Changes in this file');
+  const dots = [];
   for (const marker of markers) {
     const dot = document.createElement('button');
     dot.type = 'button';
@@ -65,8 +79,40 @@ export function mountChangeMarkers(host, markers, scrollToLine, { merged = false
     const label = markerLabel(marker, { merged });
     dot.dataset.tip = label;
     dot.setAttribute('aria-label', label);
-    dot.addEventListener('click', () => scrollToLine(marker.line));
+    dot.addEventListener('click', () => scrollToLine(marker.line, { kind: marker.kind, merged }));
     strip.append(dot);
+    dots.push({ dot, marker });
   }
   host.append(strip);
+  if (typeof positionFor === 'function') {
+    let raf = 0;
+    const place = () => {
+      raf = 0;
+      if (!strip.isConnected) return;
+      const stripHeight = strip.clientHeight || host.clientHeight || 0;
+      const minGap = stripHeight > 0 ? Math.min(8, stripHeight / Math.max(dots.length + 1, 1)) : 0;
+      let lastPx = -Infinity;
+      for (const { dot, marker } of dots) {
+        const fraction = positionFor({ line: marker.line, kind: marker.kind, merged });
+        const raw = Number.isFinite(fraction) ? Math.min(0.99, Math.max(0.01, fraction)) : marker.at;
+        if (stripHeight > 0 && minGap > 0) {
+          const px = Math.max(2, Math.min(stripHeight - 8, Math.max(raw * stripHeight, lastPx + minGap)));
+          lastPx = px;
+          dot.style.top = `${Math.round(px)}px`;
+        } else {
+          dot.style.top = `${(raw * 100).toFixed(3)}%`;
+        }
+      }
+    };
+    const schedule = () => {
+      if (!raf && strip.isConnected) raf = requestAnimationFrame(place);
+    };
+    schedule();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    observer?.observe(host);
+    strip._cleanup = () => {
+      if (raf) cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }
 }

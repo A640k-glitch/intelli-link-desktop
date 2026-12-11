@@ -4,6 +4,7 @@ import { link, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { deflateRawSync } from 'node:zlib';
 import { createWorkspaceFileRoutes } from './workspace-files.mjs';
 
 async function fixture(t, options = {}) {
@@ -252,4 +253,148 @@ test('the preview route recognizes the other supported image headers', async (t)
     assert.equal(preview.data.mime, mime, path);
     assert.deepEqual(Buffer.from(preview.data.data, 'base64'), bytes, path);
   }
+});
+
+test('changes include recent commit file history and diff supports inspecting a commit file', async (t) => {
+  const { root, git, read } = await fixture(t);
+  initializeGit(git);
+  await writeFile(join(root, 'alpha.txt'), 'one\ntwo\n');
+  git('add', '.');
+  git('commit', '-qm', 'Initial commit');
+  const firstHash = git('rev-parse', 'HEAD');
+
+  await writeFile(join(root, 'alpha.txt'), 'one\ntwo\nthree\n');
+  await writeFile(join(root, 'beta.txt'), 'brand new\n');
+  git('add', '.');
+  git('commit', '-qm', 'Update alpha and add beta');
+  const secondHash = git('rev-parse', 'HEAD');
+
+  const clean = await read('changes');
+  assert.equal(clean.status, 200);
+  assert.deepEqual(clean.data.files, []);
+  assert.equal(clean.data.commits.length, 2);
+  assert.equal(clean.data.commits[0].hash, secondHash);
+  assert.equal(clean.data.commits[0].shortHash, secondHash.slice(0, 7));
+  assert.equal(clean.data.commits[0].subject, 'Update alpha and add beta');
+  assert.equal(typeof clean.data.commits[0].committedAt, 'number');
+  assert.deepEqual(
+    clean.data.commits[0].files.map((f) => [f.path, f.status, f.added, f.removed]),
+    [
+      ['alpha.txt', 'modified', 1, 0],
+      ['beta.txt', 'added', 1, 0],
+    ],
+  );
+  assert.equal(clean.data.commits[1].hash, firstHash);
+  assert.deepEqual(
+    clean.data.commits[1].files.map((f) => [f.path, f.status, f.added, f.removed]),
+    [['alpha.txt', 'added', 2, 0]],
+  );
+
+  const secondDiff = await read('diff', { path: 'alpha.txt', commit: secondHash });
+  assert.equal(secondDiff.status, 200);
+  assert.equal(secondDiff.data.originalText, 'one\ntwo\n');
+  assert.equal(secondDiff.data.text, 'one\ntwo\nthree\n');
+  assert.match(secondDiff.data.diff, /^\+three$/m);
+
+  const rootDiff = await read('diff', { path: 'alpha.txt', commit: firstHash });
+  assert.equal(rootDiff.status, 200);
+  assert.equal(rootDiff.data.originalText, '');
+  assert.equal(rootDiff.data.text, 'one\ntwo\n');
+  assert.match(rootDiff.data.diff, /^\+one$/m);
+
+  assert.equal((await read('diff', { path: 'alpha.txt', commit: 'not-a-sha' })).status, 400);
+});
+
+test('large untracked files keep their mtimeMs in changes', async (t) => {
+  const { root, git, read } = await fixture(t);
+  initializeGit(git);
+  await writeFile(join(root, 'huge-untracked.txt'), Buffer.alloc(2 * 1024 * 1024 + 64, 'a'));
+  const result = await read('changes');
+  assert.equal(result.status, 200);
+  const entry = result.data.files.find((file) => file.path === 'huge-untracked.txt');
+  assert.ok(entry);
+  assert.equal(entry.added, null);
+  assert.equal(entry.removed, null);
+  assert.equal(typeof entry.mtimeMs, 'number');
+});
+
+function buildMinimalZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const { name, data, deflate = true } of entries) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const raw = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
+    const payload = deflate ? deflateRawSync(raw) : raw;
+    const method = deflate ? 8 : 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(payload.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    locals.push(local, nameBuf, payload);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(payload.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, nameBuf);
+    offset += local.length + nameBuf.length + payload.length;
+  }
+  const cdSize = centrals.reduce((sum, b) => sum + b.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, ...centrals, eocd]);
+}
+
+test('preview parses valid docx documents into structured blocks and rejects fake docx files', async (t) => {
+  const { root, read } = await fixture(t);
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Project Brief</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Plain and </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t> italic</w:t></w:r></w:p>
+    <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/></w:numPr></w:pPr><w:r><w:t>First item</w:t></w:r></w:p>
+    <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/></w:numPr></w:pPr><w:r><w:t>Second item</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr><w:tc><w:p><w:r><w:t>Col A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Col B</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:tc><w:p><w:r><w:t>1 &amp; 2</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Done</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+  </w:body>
+</w:document>`;
+  await writeFile(join(root, 'brief.docx'), buildMinimalZip([{ name: 'word/document.xml', data: documentXml }]));
+  await writeFile(join(root, 'fake.docx'), 'not a zip file');
+
+  const ok = await read('preview', { path: 'brief.docx' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.mime, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  assert.deepEqual(ok.data.blocks, [
+    { type: 'heading', level: 1, runs: [{ text: 'Project Brief' }] },
+    {
+      type: 'paragraph',
+      runs: [{ text: 'Plain and ' }, { text: 'bold', bold: true }, { text: ' italic', italic: true }],
+    },
+    { type: 'list', items: [[{ text: 'First item' }], [{ text: 'Second item' }]] },
+    {
+      type: 'table',
+      rows: [
+        [[{ text: 'Col A' }], [{ text: 'Col B' }]],
+        [[{ text: '1 & 2' }], [{ text: 'Done' }]],
+      ],
+    },
+  ]);
+
+  const bad = await read('preview', { path: 'fake.docx' });
+  assert.equal(bad.status, 415);
 });

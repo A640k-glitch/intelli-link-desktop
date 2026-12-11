@@ -3,7 +3,7 @@
 // session under ~/.claude/projects/<encoded-cwd>/<session-id>.jsonl.
 
 import { createReadStream } from 'node:fs';
-import { open, readdir, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -170,22 +170,140 @@ const parsedTranscripts = new Map();
 const KEEP_MESSAGES = 2000;
 const KEEP_TRANSCRIPTS = 8; // most recently read transcripts stay parsed
 
-function transcriptMessage(line) {
+const CLAUDE_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const MAX_TOOL_OUTPUT = 4000;
+
+function toolResultText(content) {
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+    .map((part) => part.text)
+    .join('\n')
+    .trim();
+}
+
+function claudeToolFallbackOutput(name, input) {
+  if (name === 'Edit' && (input.old_string || input.new_string)) {
+    const parts = [];
+    if (input.file_path) parts.push(`File: ${input.file_path}`);
+    if (input.old_string) parts.push(`--- before\n${String(input.old_string).slice(0, 1200)}`);
+    if (input.new_string) parts.push(`+++ after\n${String(input.new_string).slice(0, 1200)}`);
+    return parts.join('\n');
+  }
+  if (name === 'Write' && input.file_path) {
+    return `File: ${input.file_path}\n${String(input.content || '').slice(0, 1600)}`;
+  }
+  if (name === 'Read' && input.file_path) {
+    const range = input.offset ? ` (lines ${input.offset}${input.limit ? `–${input.offset + input.limit}` : '+'})` : '';
+    return `Read ${input.file_path}${range}`;
+  }
+  if (name === 'Bash' && input.command) return String(input.command);
+  const summary = Object.entries(input)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .slice(0, 6)
+    .map(
+      ([key, value]) =>
+        `${key}: ${typeof value === 'string' ? value.slice(0, 300) : JSON.stringify(value).slice(0, 300)}`,
+    )
+    .join('\n');
+  return summary;
+}
+
+function claudeToolEntry(block, entry, index) {
+  const name = String(block?.name || 'Tool').trim();
+  const input = block?.input && typeof block.input === 'object' ? block.input : {};
+  const filePath = input.file_path || input.path || input.notebook_path || '';
+  const command = name === 'Bash' && typeof input.command === 'string' ? input.command : '';
+  const pattern = input.pattern || input.query || '';
+  const label = command
+    ? command.split(/\r?\n/, 1)[0].trim()
+    : filePath
+      ? `${name} ${filePath}`
+      : pattern
+        ? `${name} ${pattern}`
+        : name;
+  const hasSteps = Array.isArray(input.todos) || Array.isArray(input.plan) || Array.isArray(input.steps);
+  return {
+    id: typeof block.id === 'string' ? `tool:${block.id}` : `${entry.uuid || 'claude'}:tool:${index}`,
+    toolUseId: typeof block.id === 'string' ? block.id : '',
+    role: 'tool',
+    outputType: 'tool',
+    text: label,
+    command,
+    output: hasSteps ? JSON.stringify(input) : claudeToolFallbackOutput(name, input),
+    status: 'Completed',
+    at: entry.timestamp || null,
+  };
+}
+
+function claudeAttachments(entry, sessionId) {
+  const content = entry?.message?.content;
+  if (!Array.isArray(content)) return [];
+  const messageId = typeof entry.uuid === 'string' ? entry.uuid : '';
+  if (!messageId) return [];
+  const attachments = [];
+  let imageIndex = 0;
+  for (const block of content) {
+    if (block?.type !== 'image' || block.source?.type !== 'base64') continue;
+    const mime = String(block.source.media_type || '').toLowerCase();
+    if (!CLAUDE_IMAGE_MIMES.has(mime) || typeof block.source.data !== 'string' || !block.source.data.length) continue;
+    const ext = mime.split('/')[1] || 'png';
+    attachments.push({
+      provider: 'claude',
+      threadId: sessionId,
+      messageId,
+      index: imageIndex++,
+      name: `Image ${imageIndex}.${ext}`,
+      mime,
+    });
+  }
+  return attachments;
+}
+
+function applyTranscriptLine(line, messages, toolById, sessionId) {
   let entry;
   try {
     entry = JSON.parse(line);
   } catch {
-    return null;
+    return [];
   }
-  if (entry.isSidechain || (entry.type !== 'user' && entry.type !== 'assistant')) return null;
+  if (entry.isSidechain || (entry.type !== 'user' && entry.type !== 'assistant')) return [];
+  const out = [];
+  if (entry.type === 'user' && Array.isArray(entry.message?.content)) {
+    for (const block of entry.message.content) {
+      if (block?.type !== 'tool_result' || typeof block.tool_use_id !== 'string') continue;
+      const target = toolById.get(block.tool_use_id);
+      if (!target) continue;
+      const resultText = toolResultText(block.content);
+      if (resultText && !target.output?.startsWith('{"todos"')) {
+        target.output = resultText.length > MAX_TOOL_OUTPUT ? `${resultText.slice(0, MAX_TOOL_OUTPUT)}…` : resultText;
+      }
+      if (block.is_error) target.status = 'Failed';
+      if (entry.timestamp) target.completedAt = entry.timestamp;
+    }
+  }
+  if (entry.type === 'assistant' && Array.isArray(entry.message?.content)) {
+    entry.message.content.forEach((block, index) => {
+      if (block?.type !== 'tool_use') return;
+      const toolMsg = claudeToolEntry(block, entry, index);
+      if (toolMsg.toolUseId) toolById.set(toolMsg.toolUseId, toolMsg);
+      out.push(toolMsg);
+    });
+  }
   const text = messageText(entry);
-  if (!text) return null;
-  return {
-    id: typeof entry.uuid === 'string' ? entry.uuid : undefined,
-    role: entry.type,
-    text,
-    at: entry.timestamp || null,
-  };
+  const attachments = claudeAttachments(entry, sessionId);
+  if (text || attachments.length) {
+    out.push({
+      id: typeof entry.uuid === 'string' ? entry.uuid : undefined,
+      role: entry.type,
+      text,
+      ...(attachments.length ? { attachments } : {}),
+      at: entry.timestamp || null,
+    });
+  }
+  if (out.length) messages.push(...out);
+  return out;
 }
 
 export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {}) {
@@ -194,8 +312,10 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
   const info = await stat(path).catch(() => null);
   if (!info) return null;
   let cached = parsedTranscripts.get(path);
-  if (!cached || info.size < cached.offset) cached = { offset: 0, messages: [], historyTruncated: false };
-  let tail = null;
+  if (!cached || info.size < cached.offset) {
+    cached = { offset: 0, messages: [], toolById: new Map(), historyTruncated: false };
+  }
+  const tail = [];
   if (info.size > cached.offset) {
     const handle = await open(path, 'r');
     try {
@@ -207,8 +327,8 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
       const end = buffer.lastIndexOf(10);
       if (end >= 0) {
         for (const line of buffer.subarray(0, end).toString('utf8').split('\n')) {
-          const message = line.trim() && transcriptMessage(line);
-          if (message) cached.messages.push(message);
+          if (!line.trim()) continue;
+          applyTranscriptLine(line, cached.messages, cached.toolById, sessionId);
         }
         if (cached.messages.length > KEEP_MESSAGES) {
           cached.messages = cached.messages.slice(-KEEP_MESSAGES);
@@ -220,7 +340,7 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
         .subarray(end + 1)
         .toString('utf8')
         .trim();
-      if (rest) tail = transcriptMessage(rest);
+      if (rest) applyTranscriptLine(rest, tail, new Map(cached.toolById), sessionId);
     } finally {
       await handle.close();
     }
@@ -228,11 +348,40 @@ export async function readClaudeTranscript({ home, sessionId, limit = 2000 } = {
   parsedTranscripts.delete(path);
   parsedTranscripts.set(path, cached);
   if (parsedTranscripts.size > KEEP_TRANSCRIPTS) parsedTranscripts.delete(parsedTranscripts.keys().next().value);
-  const messages = [...cached.messages, ...(tail ? [tail] : [])];
+  const messages = [...cached.messages, ...tail];
   return {
     messages: messages.slice(-Math.max(1, limit)),
     historyTruncated: cached.historyTruncated || messages.length > limit,
   };
+}
+
+export async function readClaudeImage({ home, sessionId, messageId, index } = {}) {
+  const path = await findClaudeTranscript({ home, sessionId });
+  if (!path) return null;
+  const raw = await readFile(path, 'utf8').catch(() => '');
+  if (!raw) return null;
+  const targetIndex = Number(index);
+  for (const line of raw.split('\n')) {
+    if (!line.includes(messageId)) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry?.uuid !== messageId || !Array.isArray(entry.message?.content)) continue;
+    let seen = 0;
+    for (const block of entry.message.content) {
+      if (block?.type !== 'image' || block.source?.type !== 'base64') continue;
+      const mime = String(block.source.media_type || '').toLowerCase();
+      if (!CLAUDE_IMAGE_MIMES.has(mime) || typeof block.source.data !== 'string') continue;
+      if (seen++ === targetIndex) {
+        if (block.source.data.length > 14_000_000) return { tooLarge: true };
+        return { image: `data:${mime};base64,${block.source.data}` };
+      }
+    }
+  }
+  return null;
 }
 
 // Assistant token use from transcripts changed in the last `days` days, for

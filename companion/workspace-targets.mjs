@@ -36,7 +36,14 @@ async function directory(input) {
 
 function covers(root, location) {
   const rest = relative(root, location);
-  return rest === '' || (rest !== '..' && !rest.startsWith('..' + sep) && !isAbsolute(rest));
+  return rest === '' || (rest !== '..' && !rest.startsWith(`..${sep}`) && !isAbsolute(rest));
+}
+
+async function sameDirectory(root, candidate) {
+  if (typeof candidate !== 'string' || !isAbsolute(candidate)) return false;
+  if (relative(root, candidate) === '') return true;
+  const resolved = await realpath(candidate).catch(() => null);
+  return Boolean(resolved && relative(root, resolved) === '');
 }
 
 export function createWorkspaceTargetResolver({ getRun, getProjects, getActiveWork, forbidden, isReviewing }) {
@@ -44,21 +51,29 @@ export function createWorkspaceTargetResolver({ getRun, getProjects, getActiveWo
     const run = runId ? getRun(runId) : null;
     if (runId && (!run || run.worktreeRemoved)) throw fail('This run folder is no longer available.', 404);
     const root = await directory(run?.cwd || cwd);
-    if (run && relative(root, run.cwd) !== '')
+    if (run && !(await sameDirectory(root, run.cwd)))
       throw fail('The run folder has moved. Refresh the run before continuing.', 409);
     if (forbidden(root))
       throw fail('Choose a narrower project folder outside private app and sign-in directories.', 403);
-    if (!run && !getProjects().some((project) => typeof project === 'string' && relative(root, project) === '')) {
-      throw fail('Choose and verify this project folder in Intelli-Link before opening files.', 403);
+    if (!run) {
+      const projects = getProjects().filter((project) => typeof project === 'string' && isAbsolute(project));
+      let allowed = projects.some((project) => relative(root, project) === '');
+      if (!allowed) {
+        const matches = await Promise.all(projects.map((project) => sameDirectory(root, project)));
+        allowed = matches.some(Boolean);
+      }
+      if (!allowed) {
+        throw fail('Choose and verify this project folder in Intelli-Link before opening files.', 403);
+      }
     }
     if (run?.branch) {
       const branch = await workspaceGit(root, 'symbolic-ref', '-q', 'HEAD').catch(() => '');
-      if (branch !== 'refs/heads/' + run.branch) throw fail('The run folder is on a different branch.', 409);
+      if (branch !== `refs/heads/${run.branch}`) throw fail('The run folder is on a different branch.', 409);
     }
     let baseRef = run?.baseCommit;
     if (run?.branch && !baseRef) {
       // Earlier runs only recorded the branch. Its creation entry identifies the initial commit.
-      const log = await workspaceGit(root, 'reflog', 'show', '--format=%H%x09%gs', 'refs/heads/' + run.branch).catch(
+      const log = await workspaceGit(root, 'reflog', 'show', '--format=%H%x09%gs', `refs/heads/${run.branch}`).catch(
         () => '',
       );
       const creation = log

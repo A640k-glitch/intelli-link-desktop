@@ -236,7 +236,7 @@ async function worker() {
       assert.equal(loadedCodeMirror, false, 'opening the pane must avoid loading CodeMirror until a file opens');
       await pane.getByRole('button', { name: /sort.js/ }).click();
       await pane.locator('.cm-deletedChunk').waitFor();
-      assert.match(await pane.locator('.cm-content').innerText(), /compareDates/);
+      assert.match(await pane.locator('.cm-content').textContent(), /compareDates/);
       assert.equal(await page.locator('html').getAttribute('data-theme'), theme === 'glass' ? null : theme);
       assert.equal(await page.locator('html').getAttribute('data-density'), density === 'compact' ? density : null);
       const inspect = async (size) => {
@@ -282,7 +282,7 @@ async function worker() {
       await svg.evaluate((image) => image.decode());
       assert.equal(await page.evaluate(() => window.untrustedSvgRan), undefined);
       await pane.getByRole('button', { name: 'Edit Source' }).click();
-      assert.match(await pane.getByRole('textbox', { name: 'Edit src/logo.svg' }).innerText(), /<svg/);
+      assert.match(await pane.getByRole('textbox', { name: 'Edit src/logo.svg' }).textContent(), /<svg/);
       const svgRevoked = await page.evaluate(async (url) => {
         try {
           await fetch(url);
@@ -315,7 +315,7 @@ async function worker() {
       await pane.getByText('Unsaved', { exact: true }).waitFor();
       await save.click();
       await pane.getByText('Conflict', { exact: true }).waitFor();
-      assert.match(await editable.innerText(), /xfirst line/i, 'stale draft stays open');
+      assert.match(await editable.textContent(), /xfirst line/i, 'stale draft stays open');
       page.once('dialog', (dialog) => dialog.accept());
       await pane.getByRole('button', { name: 'Reload From Disk' }).click();
       await editable.press('Home');

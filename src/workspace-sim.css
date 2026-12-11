@@ -5,6 +5,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--wsim-gap);
+  contain: layout style;
   padding: 10px;
   border-radius: 14px;
   background: var(--v2-inset);
@@ -90,8 +91,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   color: var(--v2-text-2);
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wsim-dot {
@@ -112,8 +117,12 @@
 }
 
 .wsim-composer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 32px;
   margin-top: auto;
-  padding: 7px 10px;
+  padding: 0 10px;
   border-radius: 9px;
   background: var(--v2-subtle);
   color: var(--v2-text-2);
@@ -184,8 +193,8 @@
 
 .wsim-diff {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 92px;
+  flex: none;
+  height: 136px;
   padding-right: 12px;
   border-radius: 8px;
   background: var(--v2-inset);
@@ -206,12 +215,12 @@
 }
 
 .wsim-code-line.is-add {
-  background: color-mix(in srgb, var(--v2-success) 26%, transparent);
+  background: var(--il-diff-add-bg);
   color: var(--v2-text);
 }
 
 .wsim-code-line.is-remove {
-  background: color-mix(in srgb, var(--v2-danger) 26%, transparent);
+  background: var(--il-diff-del-bg);
   color: var(--v2-text);
 }
 
@@ -227,11 +236,11 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--v2-success);
+  background: var(--il-diff-add-fg);
 }
 
 .wsim-mark.is-remove {
-  background: var(--v2-danger);
+  background: var(--il-diff-del-fg);
 }
 
 .wsim-mark:hover::after {
@@ -250,12 +259,16 @@
 }
 
 .wsim-term {
-  min-height: 24px;
+  flex: none;
+  height: 25px;
   padding: 4px 8px;
   border-radius: 7px;
   background: var(--v2-inset);
   color: var(--v2-text-3);
   font: 11px/1.5 var(--mono, ui-monospace, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wsim-term.is-pass {
@@ -307,10 +320,6 @@
   margin: 0 0 10px;
   font-size: 15px;
   font-weight: 600;
-}
-
-#window .dock-pane #view-runs #run-preview {
-  display: none;
 }
 
 /* Dialog and page button styles must not reach the mock's own controls. */

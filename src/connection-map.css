@@ -13,8 +13,42 @@
 }
 
 .ob-linkmap .ob-node-stack {
+  position: relative;
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  padding-left: 14px;
+}
+
+/* Branching trunk + per-provider horizontal ticks linking the agents wire to every provider */
+.ob-linkmap .ob-node-stack::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 19px;
+  bottom: 19px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--v2-hairline);
+}
+
+.ob-linkmap:has(.ob-node-stack .status-dot.active) .ob-node-stack::before {
+  background: color-mix(in srgb, var(--v2-success) 55%, transparent);
+}
+
+.ob-linkmap .ob-node-stack .ob-node::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: 1px;
+  background: var(--v2-hairline);
+}
+
+.ob-linkmap .ob-node-stack .ob-node:has(.status-dot.active)::before {
+  background: color-mix(in srgb, var(--v2-success) 62%, transparent);
 }
 
 .ob-linkmap .ob-node {
@@ -118,19 +152,25 @@ html:not(#_):not(#__):not(#___):not(#____) .ob-linkmap .ob-hub-ring .status-dot 
   container-type: inline-size;
 }
 
-.ob-linkmap .ob-wire::before {
-  content: "";
+.ob-linkmap .ob-wire-line {
   position: absolute;
   inset: 10px 0 auto;
+  display: block;
   height: 2px;
   border-radius: 1px;
   background: repeating-linear-gradient(90deg, var(--v2-hairline) 0 4px, transparent 4px 8px);
+  pointer-events: none;
+}
+
+.ob-linkmap .ob-wire[data-wire="agents"] .ob-wire-line {
+  right: -8px;
 }
 
 .ob-linkmap .ob-packet {
   position: absolute;
   top: 3px;
   left: 0;
+  z-index: 1;
   padding: 0 5px;
   border-radius: 6px;
   background: var(--v2-raised);
@@ -141,9 +181,9 @@ html:not(#_):not(#__):not(#___):not(#____) .ob-linkmap .ob-hub-ring .status-dot 
   opacity: 0;
 }
 
-.ob-linkmap:has([data-check="runtime"] .status-dot.active) [data-wire="runtime"]::before,
-.ob-linkmap:has(.ob-node-stack .status-dot.active) [data-wire="agents"]::before {
-  background: color-mix(in srgb, var(--v2-success) 50%, transparent);
+.ob-linkmap:has([data-check="runtime"] .status-dot.active) [data-wire="runtime"] .ob-wire-line,
+.ob-linkmap:has(.ob-node-stack .status-dot.active) [data-wire="agents"] .ob-wire-line {
+  background: color-mix(in srgb, var(--v2-success) 55%, transparent);
 }
 
 .ob-linkmap:has([data-check="runtime"] .status-dot.active) [data-wire="runtime"] .ob-packet,

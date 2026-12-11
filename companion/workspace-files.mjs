@@ -4,6 +4,7 @@ import { constants } from 'node:fs';
 import { lstat, open, opendir, realpath, rename, unlink } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, normalize } from 'node:path';
 import { promisify } from 'node:util';
+import { inflateRawSync } from 'node:zlib';
 
 const exec = promisify(execFile);
 // 2 MiB: enough for the app's own largest source file (app.js, ~560 KB).
@@ -13,6 +14,8 @@ const maxGitBytes = 2 * 1024 * 1024;
 const maxUntrackedBytes = 8 * 1024 * 1024;
 const maxPathspecLength = 20_000;
 const maxEntries = 2000;
+const maxRecentCommits = 12;
+const maxCommitFiles = 80;
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const emptyTrees = {
   sha1: '4b825dc642cb6eb9a060e54bf8d69288fbee4904',
@@ -222,7 +225,177 @@ const previewFormats = new Map([
       matches: (buffer) => /^%PDF-[12]\.\d(?:\r|\n)/.test(buffer.subarray(0, 12).toString('latin1')),
     },
   ],
+  [
+    '.docx',
+    {
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      matches: (buffer) => buffer.length >= 30 && matchesBytes(buffer, Buffer.from([0x50, 0x4b, 0x03, 0x04])),
+      parse: parseDocxPreview,
+    },
+  ],
 ]);
+
+const maxDocxXmlBytes = 4 * 1024 * 1024;
+
+function extractZipEntry(buffer, targetName, maxBytes = maxDocxXmlBytes) {
+  const minEocd = Math.max(0, buffer.length - 65557);
+  let eocdOffset = -1;
+  for (let i = buffer.length - 22; i >= minEocd; i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) return null;
+  const cdCount = buffer.readUInt16LE(eocdOffset + 10);
+  const cdSize = buffer.readUInt32LE(eocdOffset + 12);
+  const cdOffset = buffer.readUInt32LE(eocdOffset + 16);
+  if (cdOffset + cdSize > buffer.length) return null;
+
+  let cursor = cdOffset;
+  for (let i = 0; i < cdCount && cursor + 46 <= cdOffset + cdSize; i += 1) {
+    if (buffer.readUInt32LE(cursor) !== 0x02014b50) return null;
+    const method = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const uncompressedSize = buffer.readUInt32LE(cursor + 24);
+    const nameLen = buffer.readUInt16LE(cursor + 28);
+    const extraLen = buffer.readUInt16LE(cursor + 30);
+    const commentLen = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.subarray(cursor + 46, cursor + 46 + nameLen).toString('utf8');
+    cursor += 46 + nameLen + extraLen + commentLen;
+    if (name !== targetName) continue;
+    if (uncompressedSize > maxBytes || localOffset + 30 > buffer.length) return null;
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) return null;
+    const localNameLen = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLen = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > buffer.length) return null;
+    const slice = buffer.subarray(dataStart, dataEnd);
+    try {
+      if (method === 0) return slice.length <= maxBytes ? slice.toString('utf8') : null;
+      if (method === 8) return inflateRawSync(slice, { maxOutputLength: maxBytes }).toString('utf8');
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  return null;
+}
+
+function decodeXmlEntities(text) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity) => {
+    const lower = entity.toLowerCase();
+    if (lower === 'amp') return '&';
+    if (lower === 'lt') return '<';
+    if (lower === 'gt') return '>';
+    if (lower === 'quot') return '"';
+    if (lower === 'apos') return "'";
+    if (lower.startsWith('#x')) return String.fromCodePoint(Number.parseInt(lower.slice(2), 16));
+    if (lower.startsWith('#')) return String.fromCodePoint(Number.parseInt(lower.slice(1), 10));
+    return match;
+  });
+}
+
+function parseDocxRuns(paragraphXml) {
+  const runs = [];
+  const runRegex = /<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g;
+  for (const match of paragraphXml.matchAll(runRegex)) {
+    const inner = match[1];
+    const rPr = inner.match(/<w:rPr(?:\s[^>]*)?>([\s\S]*?)<\/w:rPr>/)?.[1] || '';
+    const bold = /<w:b(?:\s+w:val="(?:1|true|on)")?\s*\/>/i.test(rPr);
+    const italic = /<w:i(?:\s+w:val="(?:1|true|on)")?\s*\/>/i.test(rPr);
+    const underline = /<w:u(?:\s+[^>]*?)\/>/i.test(rPr) && !/<w:u\s+[^>]*w:val="none"/i.test(rPr);
+    const strike = /<w:strike(?:\s+w:val="(?:1|true|on)")?\s*\/>/i.test(rPr);
+    let text = '';
+    for (const token of inner.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s[^>]*)?\/>/g)) {
+      if (token[0].startsWith('<w:tab')) text += '\t';
+      else if (token[0].startsWith('<w:br')) text += '\n';
+      else text += decodeXmlEntities(token[1]);
+    }
+    if (!text) continue;
+    const run = { text };
+    if (bold) run.bold = true;
+    if (italic) run.italic = true;
+    if (underline) run.underline = true;
+    if (strike) run.strike = true;
+    runs.push(run);
+  }
+  return runs;
+}
+
+function headingLevelForStyle(styleVal) {
+  if (!styleVal) return 0;
+  const heading = /^Heading([1-6])$/i.exec(styleVal);
+  if (heading) return Number(heading[1]);
+  if (/^Title$/i.test(styleVal)) return 1;
+  if (/^Subtitle$/i.test(styleVal)) return 2;
+  return 0;
+}
+
+function parseDocxPreview(buffer) {
+  const xml = extractZipEntry(buffer, 'word/document.xml');
+  if (!xml) return null;
+  const body = xml.match(/<w:body(?:\s[^>]*)?>([\s\S]*?)<\/w:body>/)?.[1];
+  if (body == null) return null;
+
+  const blocks = [];
+  let activeList = null;
+  const flushList = () => {
+    if (activeList) {
+      blocks.push(activeList);
+      activeList = null;
+    }
+  };
+
+  // Walk top-level <w:p> and <w:tbl> elements inside <w:body>.
+  const topRegex = /<w:tbl(?:\s[^>]*)?>[\s\S]*?<\/w:tbl>|<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g;
+  for (const match of body.matchAll(topRegex)) {
+    const chunk = match[0];
+    if (chunk.startsWith('<w:tbl')) {
+      flushList();
+      const rows = [];
+      for (const rowMatch of chunk.matchAll(/<w:tr(?:\s[^>]*)?>([\s\S]*?)<\/w:tr>/g)) {
+        const cells = [];
+        for (const cellMatch of rowMatch[1].matchAll(/<w:tc(?:\s[^>]*)?>([\s\S]*?)<\/w:tc>/g)) {
+          const cellRuns = [];
+          const paragraphs = [...cellMatch[1].matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)];
+          paragraphs.forEach((pMatch, idx) => {
+            const pRuns = parseDocxRuns(pMatch[1]);
+            if (idx > 0 && cellRuns.length && pRuns.length) cellRuns.push({ text: '\n' });
+            cellRuns.push(...pRuns);
+          });
+          cells.push(cellRuns);
+        }
+        if (cells.length) rows.push(cells);
+      }
+      if (rows.length) blocks.push({ type: 'table', rows });
+      continue;
+    }
+
+    const pPr = chunk.match(/<w:pPr(?:\s[^>]*)?>([\s\S]*?)<\/w:pPr>/)?.[1] || '';
+    const runs = parseDocxRuns(chunk);
+    if (!runs.length) {
+      flushList();
+      continue;
+    }
+    const styleVal = pPr.match(/<w:pStyle\s+[^>]*w:val="([^"]+)"/i)?.[1] || '';
+    const level = headingLevelForStyle(styleVal);
+    if (level > 0) {
+      flushList();
+      blocks.push({ type: 'heading', level, runs });
+    } else if (/<w:numPr[\s>]/.test(pPr)) {
+      if (!activeList) activeList = { type: 'list', items: [] };
+      activeList.items.push(runs);
+    } else {
+      flushList();
+      blocks.push({ type: 'paragraph', runs });
+    }
+  }
+  flushList();
+  return { blocks };
+}
 
 function previewRevision(info) {
   return `${info.mtimeMs}:${info.size}`;
@@ -239,6 +412,16 @@ async function filePreview(root, path, parts, meta = false) {
   if (tooLarge) throw routeError(413, 'This file is too large to preview. The limit is 8 MiB.', 'preview_too_large');
   if (!format.matches(buffer)) {
     throw routeError(415, 'The file contents do not match the preview format.', 'unverified_preview');
+  }
+  if (format.parse) {
+    const parsed = format.parse(buffer);
+    if (!parsed) throw routeError(415, 'The file contents do not match the preview format.', 'unverified_preview');
+    return {
+      path,
+      mime: format.mime,
+      ...parsed,
+      revision: previewRevision(info),
+    };
   }
   return {
     path,
@@ -282,6 +465,10 @@ function gitCommand(root) {
 // the same repository for a short while. The base commit is always read again.
 const contextCache = new Map();
 const contextMaxAge = 30_000;
+// Commit history for a given (root, prefix, head) is immutable; caching it
+// avoids spawning two `git log` processes on every live workspace poll.
+const commitHistoryCache = new Map();
+const commitHistoryCacheLimit = 20;
 
 async function gitContext(target) {
   await safePath(target.root, [], { directory: true });
@@ -328,14 +515,18 @@ async function gitContext(target) {
     .toString('utf8')
     .trim();
   let emptyBase = base;
+  let emptyTree = '';
   if (!emptyBase) {
     const objectFormat = (await git(['rev-parse', '--show-object-format'])).toString('utf8').trim();
-    emptyBase = emptyTrees[objectFormat];
+    emptyTree = emptyTrees[objectFormat];
+    emptyBase = emptyTree;
   }
   return {
     git: (args, options) => git([...filterOptions, ...args], options),
     prefix,
     base: emptyBase,
+    hasHead: Boolean(base),
+    emptyTree,
   };
 }
 
@@ -428,23 +619,34 @@ async function listedPath(root, path) {
   }
 }
 
-async function candidateChanges(target, context) {
+async function candidateChanges(target, context, { includeLstat = true } = {}) {
   const { git, prefix, base } = context;
-  const [names, status] = await Promise.all([
-    git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']),
-    git([
-      'status',
-      '--porcelain=v2',
-      '-z',
-      '--untracked-files=all',
-      '--ignore-submodules=all',
-      '--no-renames',
-      '--',
-      '.',
-    ]),
-  ]);
+  const statusArgs = [
+    'status',
+    '--porcelain=v2',
+    '-z',
+    '--untracked-files=all',
+    '--ignore-submodules=all',
+    '--no-renames',
+    '--',
+    '.',
+  ];
+  let names;
+  let status;
+  if (!target.baseRef) {
+    // Comparing against HEAD: an empty `git status` guarantees no working-tree
+    // or staged changes, so we can skip `git diff --name-status` completely.
+    status = await git(statusArgs);
+    names = status.length ? await git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']) : Buffer.alloc(0);
+  } else {
+    [names, status] = await Promise.all([
+      git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']),
+      git(statusArgs),
+    ]);
+  }
   const rows = statusRows(status, prefix);
   const files = nameStatus(names);
+  if (!includeLstat) return { files, rows, trackedPaths: [], safe: new Map() };
   const candidates = new Map([...files, ...rows]);
   if (candidates.size > maxEntries) throw routeError(413, 'Too many files changed in this workspace.');
   const safe = new Map();
@@ -491,7 +693,7 @@ async function changes(target, context) {
     if (file.status === 'untracked') {
       const length = safe.get(file.path)?.size ?? 0;
       if (length > maxFileBytes || untrackedBytes + length > maxUntrackedBytes) {
-        result.push({ ...file, added: null, removed: null });
+        result.push({ ...file, added: null, removed: null, mtimeMs: safe.get(file.path)?.mtimeMs ?? null });
         continue;
       }
       untrackedBytes += length;
@@ -517,6 +719,119 @@ async function changes(target, context) {
   return result.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+function parseCommitRecords(buffer) {
+  const chunks = buffer.toString('utf8').split('\x1e');
+  const records = [];
+  for (const chunk of chunks) {
+    if (!chunk) continue;
+    const parts = chunk.split('\x1f');
+    if (parts.length < 2) continue;
+    const hash = parts[0].replace(/^[\r\n\0]+/, '');
+    if (!/^[0-9a-f]{40,64}$/i.test(hash)) continue;
+    records.push({ hash, parts: parts.slice(1) });
+  }
+  return records;
+}
+
+async function recentCommits(target, context) {
+  if (!context.hasHead) return [];
+  const { git, prefix, base } = context;
+  const head = target.baseRef
+    ? (await git(['rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}'], { codes: [128] }))
+        .toString('utf8')
+        .trim()
+    : base;
+  if (!head) return [];
+  const cacheKey = `${pathKey(target.root)}\0${prefix}\0${head}`;
+  const cached = commitHistoryCache.get(cacheKey);
+  if (cached) return cached;
+  const logFlags = [
+    'log',
+    '-n',
+    String(maxRecentCommits),
+    '--first-parent',
+    '-m',
+    '--relative',
+    '--find-renames=50%',
+    '--ignore-submodules=all',
+    '-z',
+  ];
+  const [namesBuf, statsBuf] = await Promise.all([
+    git([...logFlags, '--format=%x1e%H%x1f%ct%x1f%s%x1f', '--name-status', '--', '.'], { codes: [128] }),
+    git([...logFlags, '--format=%x1e%H%x1f', '--numstat', '--', '.'], { codes: [128] }),
+  ]);
+  const statByCommit = new Map();
+  for (const { hash, parts } of parseCommitRecords(statsBuf)) {
+    const body = parts.join('\x1f').replace(/^[\r\n\0]+/, '');
+    statByCommit.set(hash, numstat(Buffer.from(body, 'utf8')));
+  }
+  const commits = [];
+  for (const { hash, parts } of parseCommitRecords(namesBuf)) {
+    const [timestamp = '0', subject = '', ...rest] = parts;
+    const body = rest.join('\x1f').replace(/^[\r\n\0]+/, '');
+    const parsed = nameStatus(Buffer.from(body, 'utf8'));
+    const counts = statByCommit.get(hash) || new Map();
+    const allFiles = [];
+    for (const file of parsed.values()) {
+      if (!usablePath(file.path) || (file.oldPath && !usablePath(file.oldPath))) continue;
+      const stats = counts.get(file.path) || { added: 0, removed: 0 };
+      allFiles.push({ ...file, ...stats });
+    }
+    if (!allFiles.length) continue;
+    allFiles.sort((a, b) => a.path.localeCompare(b.path));
+    commits.push({
+      hash,
+      shortHash: hash.slice(0, 7),
+      subject: subject.trim() || '(no commit message)',
+      committedAt: Number(timestamp) * 1000 || 0,
+      files: allFiles.slice(0, maxCommitFiles),
+      totalFiles: allFiles.length,
+    });
+  }
+  commitHistoryCache.set(cacheKey, commits);
+  if (commitHistoryCache.size > commitHistoryCacheLimit) {
+    commitHistoryCache.delete(commitHistoryCache.keys().next().value);
+  }
+  return commits;
+}
+
+async function emptyTreeFor(context) {
+  if (context.emptyTree) return context.emptyTree;
+  const objectFormat = (await context.git(['rev-parse', '--show-object-format'])).toString('utf8').trim();
+  return emptyTrees[objectFormat];
+}
+
+async function commitDiff(target, path, commitInput) {
+  if (typeof commitInput !== 'string' || !/^[0-9a-f]{40,64}$/i.test(commitInput)) {
+    throw routeError(400, 'Choose a valid commit hash.');
+  }
+  const context = await gitContext(target);
+  const { git, prefix } = context;
+  const commit = (await git(['rev-parse', '--verify', '--end-of-options', `${commitInput}^{commit}`]))
+    .toString('utf8')
+    .trim();
+  const parentRaw = (await git(['rev-parse', '--verify', '--end-of-options', `${commit}^1^{commit}`], { codes: [128] }))
+    .toString('utf8')
+    .trim();
+  const parent = parentRaw || (await emptyTreeFor(context));
+  const names = await git(['diff', ...diffFlags, '--name-status', '-z', parent, commit, '--', '.']);
+  const file = nameStatus(names).get(path);
+  const oldPath = file?.oldPath || path;
+  relativeParts(oldPath);
+  const [original, updated] = await Promise.all([
+    objectText(git, `${parent}:${prefix}${oldPath}`),
+    objectText(git, `${commit}:${prefix}${path}`),
+  ]);
+  if ([updated.state, original.state].includes('too-large')) return { path, commit, diff: '', state: 'too-large' };
+  if ([updated.state, original.state].includes('binary')) return { path, commit, diff: '', state: 'binary' };
+  const paths = oldPath === path ? [path] : [oldPath, path];
+  const diffArgs = ['diff', ...diffFlags, '--no-color', '--no-indent-heuristic'];
+  const patch = await git([...diffArgs, parent, commit, '--', ...paths]);
+  const diff = patch.toString('utf8');
+  if (/^Binary files .* differ$/m.test(diff)) return { path, commit, diff: '', state: 'binary' };
+  return { path, commit, diff, text: updated.text, originalText: original.text, state: 'text' };
+}
+
 async function objectText(git, object) {
   const size = (await git(['cat-file', '-s', object], { codes: [128] })).toString('utf8').trim();
   if (!size) return { state: 'text', text: '' };
@@ -528,7 +843,7 @@ async function fileDiff(target, path, parts) {
   const current = await readWorkspaceFile(target.root, parts, true);
   const context = await gitContext(target);
   const { git, prefix, base } = context;
-  const { rows, files } = await candidateChanges(target, context);
+  const { rows, files } = await candidateChanges(target, context, { includeLstat: false });
   const file = files.get(path);
   const oldPath = file?.oldPath || path;
   relativeParts(oldPath);
@@ -710,9 +1025,13 @@ export function createWorkspaceFileRoutes({ resolveTarget, withWrite = async (_s
       const target = await resolveTarget(selector);
       let data;
       if (saving) data = await saveFile(input, selector, target, parts);
-      else if (route === 'changes') data = { files: await changes(target, await gitContext(target)) };
-      else if (route === 'diff') data = await fileDiff(target, path, parts);
-      else if (route === 'tree') data = await fileTree(target.root, path, parts);
+      else if (route === 'changes') {
+        const context = await gitContext(target);
+        const [files, commits] = await Promise.all([changes(target, context), recentCommits(target, context)]);
+        data = { files, commits };
+      } else if (route === 'diff') {
+        data = input.commit ? await commitDiff(target, path, input.commit) : await fileDiff(target, path, parts);
+      } else if (route === 'tree') data = await fileTree(target.root, path, parts);
       else if (route === 'preview') data = await filePreview(target.root, path, parts, input.meta === '1');
       else {
         const file = await editorFile(target.root, path, parts);

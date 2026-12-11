@@ -56,7 +56,7 @@ function node(className, tip, check) {
 function wire(name, out, back) {
   const el = h('div', 'ob-wire');
   el.dataset.wire = name;
-  el.append(h('i', 'ob-packet', out), h('i', 'ob-packet is-back', back));
+  el.append(h('span', 'ob-wire-line'), h('i', 'ob-packet', out), h('i', 'ob-packet is-back', back));
   return el;
 }
 
