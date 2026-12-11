@@ -34,10 +34,10 @@ export function currentLevel(provider, value) {
 
 export function permissionMenuMarkup(provider, value, esc) {
   const current = currentLevel(provider, value)?.value;
-  const rows = permissionLevels(provider).map(
-    (level) =>
-      `<button type="button" class="permission-option" role="menuitemradio" data-level="${esc(level.value)}" aria-checked="${level.value === current}">` +
-      `<strong>${esc(level.label)}</strong><small>${esc(level.hint)}</small></button>`,
-  );
-  return `<h3>Permissions</h3>${rows.join('')}`;
+  return permissionLevels(provider)
+    .map(
+      (level) =>
+        `<button type="button" class="permission-option" role="menuitemradio" data-level="${esc(level.value)}" aria-checked="${level.value === current}" title="${esc(level.hint)}">${esc(level.label)}</button>`,
+    )
+    .join('');
 }

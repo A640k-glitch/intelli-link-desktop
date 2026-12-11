@@ -1,8 +1,8 @@
-/* Permission level menu rows (chip beside the model picker). */
-.permission-menu .permission-option { display: grid; gap: 1px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-.permission-menu .permission-option:hover, .permission-menu .permission-option[aria-checked="true"] { background: var(--glass); }
-.permission-menu .permission-option strong { font-size: 12.5px; font-weight: 600; }
-.permission-menu .permission-option small { font-size: 11px; color: var(--text-3); }
+/* Permission level menu: a small list of labels; the longer explanation is the row's tooltip. */
+.permission-menu { display: flex; flex-direction: column; gap: 1px; padding: 4px; overflow-y: auto; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) .permission-menu.account-menu { width: 168px !important; min-width: 0 !important; max-width: 92vw !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) .permission-menu .permission-option { display: flex !important; align-items: center; flex: none; width: 100%; height: 28px !important; min-height: 28px; padding: 0 10px !important; border: 0 !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; color: var(--text) !important; font-size: 12.5px; font-weight: 500; text-align: left; white-space: nowrap; cursor: pointer; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) .permission-menu .permission-option:hover, html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) .permission-menu .permission-option[aria-checked="true"] { background: var(--glass) !important; }
 .permission-menu .permission-option:focus, .permission-menu .permission-option:focus-visible { outline: none; }
 
 /* The chip sits next to the model picker, inside the picker's own grid cell. */
