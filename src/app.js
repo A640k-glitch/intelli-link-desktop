@@ -2,6 +2,8 @@ import { wireRuns } from './agent-runs.js';
 import { chatHistoryFolds as foldsAt } from './chat-history-fold.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
 import { showCallout } from './hint-callout.js';
+import { keepFlagsTogether } from './command-flags.js';
+import { isSkillSuggestion, skillSuggestApproval, skillSuggestCopy, skillSuggestDecision } from './skill-suggestion-approval.js';
 import { isToolApproval, toolApprovalDetail, toolApprovalTitle } from './tool-approval-text.js';
 import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
 import { openOpenCodeConnect } from './opencode-connect.js';
@@ -4596,6 +4598,7 @@ function renderMessage(bubble, outputs, text, includeOutputs) {
     if (standalone) paragraph.remove();
   }
   if (citations.length) template.content.append(memorySourcesElement(citations));
+  keepFlagsTogether(template.content);
   bubble.replaceChildren(template.content);
   bubble.hidden = !bubble.textContent.trim() && !bubble.querySelector('hr');
   outputs.replaceChildren(...cards.values());
@@ -7933,7 +7936,7 @@ async function syncApprovals() {
     if (!Array.isArray(pending?.data)) return;
     const ids = new Set(pending.data.map(item => String(item.id)));
     for (const item of previous) {
-      if (!ids.has(String(item.id))) closeApproval(item.id);
+      if (!item.local && !ids.has(String(item.id))) closeApproval(item.id);
     }
     for (const approval of Array.isArray(pending?.data) ? pending.data : []) {
       if (typeof approval?.method !== 'string') continue;
@@ -7997,6 +8000,7 @@ function placeActiveApproval() {
 }
 
 function approvalTitle(approval) {
+  if (isSkillSuggestion(approval)) return skillSuggestCopy(approval).title;
   if (isAgentQuestion(approval)) return approval.params?.title || 'The agent has a question';
   if (isToolApproval(approval.method)) return toolApprovalTitle(approval.params);
   if (approval.method === 'mcpServer/elicitation/request') return 'An MCP server needs input';
@@ -8007,6 +8011,7 @@ function approvalTitle(approval) {
 
 function approvalDetail(approval) {
   const params = approval.params || {};
+  if (isSkillSuggestion(approval)) return skillSuggestCopy(approval).detail;
   if (isToolApproval(approval.method)) return toolApprovalDetail(params);
   if (approval.method === 'item/commandExecution/requestApproval') {
     return [params.command || 'A command is waiting for approval.', params.cwd ? `Working folder: ${params.cwd}` : ''].filter(Boolean).join('\n\n');
@@ -8026,7 +8031,8 @@ function approvalDetail(approval) {
 function renderApproval(approval) {
   const isQuestion = isAgentQuestion(approval);
   const isElicitation = approval.method === 'mcpServer/elicitation/request';
-  setText('#approval-kind', approval.kind === 'question' ? 'Question' : approval.kind === 'elicitation' ? 'MCP request' : approval.kind === 'permissions' ? 'Permissions' : 'Approval required');
+  const skillCopy = isSkillSuggestion(approval) ? skillSuggestCopy(approval) : null;
+  setText('#approval-kind', skillCopy ? skillCopy.kind : approval.kind === 'question' ? 'Question' : approval.kind === 'elicitation' ? 'MCP request' : approval.kind === 'permissions' ? 'Permissions' : 'Approval required');
   setText('#approval-title', approvalTitle(approval));
   const detail = $('#approval-detail');
   if (detail) {
@@ -8077,11 +8083,12 @@ function renderApproval(approval) {
   const accept = $('#approval-accept');
   const session = $('#approval-session');
   const deny = $('#approval-deny');
-  if (accept) { accept.textContent = isQuestion ? 'Submit' : isElicitation ? 'Accept' : 'Allow once'; accept.disabled = false; }
-  if (deny) deny.textContent = isQuestion ? 'Dismiss' : 'Deny';
+  if (accept) { accept.textContent = skillCopy ? skillCopy.accept : isQuestion ? 'Submit' : isElicitation ? 'Accept' : 'Allow once'; accept.disabled = false; }
+  if (deny) deny.textContent = skillCopy ? skillCopy.deny : isQuestion ? 'Dismiss' : 'Deny';
+  setText('#approval-stop', skillCopy ? skillCopy.stop : 'Cancel this request');
   $('#approval-stop').hidden = isQuestion;
-  if (session) session.hidden = isQuestion || isElicitation;
-  setText('#approval-hint', isQuestion
+  if (session) session.hidden = isQuestion || isElicitation || Boolean(skillCopy);
+  setText('#approval-hint', skillCopy ? skillCopy.hint : isQuestion
     ? [providerLabel(approval.params?.provider || 'codex'), threadById(approval.params?.threadId)?.title || threadById(approval.params?.threadId)?.name].filter(Boolean).join(' · ')
     : isElicitation
       ? 'Accepting shares only what you provide here.'
@@ -8142,6 +8149,10 @@ function collectElicitationContent(approval) {
 async function resolveApproval(decision) {
   const approval = state.approvals.find(entry => String(entry.id) === String(state.activeApprovalId));
   if (!approval) return;
+  if (approval.local) {
+    resolveSkillSuggestion(skillSuggestDecision(decision));
+    return;
+  }
   const answers = collectApprovalAnswers();
   let content = null;
   if (approval.method === 'mcpServer/elicitation/request' && decision === 'accept') {
@@ -8227,7 +8238,7 @@ function suggestSkill(text) {
   if (store.get('il-skill-suggest', 'on') === 'off') return null;
   if (!text || text.length < 8 || /^[/!]/.test(text.trim())) return null;
   if (draftSkills().length) return null;
-  if (!$('#approval-dialog')?.hidden || $('#skill-suggest-dialog')?.open) return null;
+  if (!$('#approval-dialog')?.hidden || state.skillSuggestion) return null;
   if (state.currentView === 'sessions' && ['claude', 'opencode'].includes(threadById(state.selected)?.raw?.provider)) return null;
   if (modelProviderFromId(composerModelId() || state.selectedModel) !== 'codex') return null;
   const skills = skillList().filter(skill => skill.modelInvocable !== false && !state.dismissedSkills.has(skill.name));
@@ -8328,22 +8339,17 @@ async function openSkills(fromSlash = false) {
 
 let skillSuggestionResolve = null;
 function askSkillSuggestion(skill, text) {
-  const dialog = $('#skill-suggest-dialog');
-  if (!dialog) return Promise.resolve(false);
   state.skillSuggestion = skill;
-  setText('#skill-suggest-title', `Use the "${skill.name}" skill?`);
-  setText('#skill-suggest-desc', skillOneLiner(skill));
-  setText('#skill-suggest-prompt', text.length > 260 ? text.slice(0, 257).trimEnd() + '…' : text);
-  if (!dialog.open) dialog.showModal();
-  return new Promise(resolve => { skillSuggestionResolve = resolve; });
+  const answer = new Promise(resolve => { skillSuggestionResolve = resolve; });
+  enqueueApproval(skillSuggestApproval(skill, skillOneLiner(skill), text));
+  return answer;
 }
 
 function resolveSkillSuggestion(accepted) {
-  const dialog = $('#skill-suggest-dialog');
   const resolve = skillSuggestionResolve;
   skillSuggestionResolve = null;
   state.skillSuggestion = null;
-  if (dialog?.open) dialog.close();
+  closeApproval('local:skill-suggest');
   if (resolve) resolve(accepted);
 }
 
@@ -10027,16 +10033,6 @@ function wire() {
   $('#skills-close')?.addEventListener('click', () => closeDialog('#skills-dialog'));
   $('#skills-dialog')?.addEventListener('click', event => {
     if (event.target === event.currentTarget) closeDialog('#skills-dialog');
-  });
-  $('#skill-suggest-accept')?.addEventListener('click', () => resolveSkillSuggestion(true));
-  $('#skill-suggest-deny')?.addEventListener('click', () => resolveSkillSuggestion(false));
-  $('#skill-suggest-cancel')?.addEventListener('click', () => resolveSkillSuggestion(null));
-  $('#skill-suggest-dialog')?.addEventListener('cancel', event => {
-    event.preventDefault();
-    resolveSkillSuggestion(null);
-  });
-  $('#skill-suggest-dialog')?.addEventListener('close', () => {
-    if (!$('#skill-suggest-dialog').open) resolveSkillSuggestion(null);
   });
   $('#chat-provider-switch-confirm')?.addEventListener('click', () => resolveProviderSwitch(true));
   $('#chat-provider-switch-cancel')?.addEventListener('click', () => resolveProviderSwitch(false));

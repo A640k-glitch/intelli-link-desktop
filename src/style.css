@@ -5063,16 +5063,7 @@ body, #window, #window :is(.app-body,.main,.view-stack,.view,.page) {max-width:1
 .skill-row-use{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);opacity:0;transition:.12s;flex:none}
 .skill-row:hover .skill-row-use,.skill-row:focus-visible .skill-row-use{opacity:1}
 
-.skill-suggest-dialog{width:min(460px,94vw)}
-.skill-suggest-desc{font-size:11.5px;color:var(--text-2);line-height:1.55}
-.skill-suggest-prompt{
-  margin:0;padding:9px 11px;border-radius:8px;background:rgba(255,255,255,.035);
-  border:1px solid var(--stroke);color:var(--text-3);font-size:10.5px;line-height:1.5;
-  white-space:pre-wrap;overflow-wrap:anywhere;max-height:8.5em;overflow:auto;user-select:text;
-}
-.skill-suggest-dialog .dialog-actions{flex-wrap:wrap}
-
-html[data-theme=white] dialog :is(.approval-detail,.skill-suggest-prompt,.approval-question,.approval-option,.skills-search) {
+html[data-theme=white] dialog :is(.approval-detail,.approval-question,.approval-option,.skills-search) {
   background: var(--glass);
   color: var(--text);
   border-color: var(--stroke-3);

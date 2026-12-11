@@ -1,0 +1,2 @@
+/* Keeps a command flag such as -Value on one line. */
+.cmd-flag { white-space: nowrap; }
