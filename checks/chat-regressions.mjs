@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 // stubbed per test, so the real companion is only used for boot endpoints.
 
 const BASE = process.env.INTELLI_LINK_BASE || 'http://127.0.0.1:8899/';
-const COMPANION = 'http://127.0.0.1:4174';
+const COMPANION = process.env.INTELLI_LINK_COMPANION || 'http://127.0.0.1:4174';
 const FOLDER = 'C:\\Users\\USER\\AppData\\Local\\Temp\\opencode\\intelli-link-test-folder';
 const OLD_THREAD = '11111111-1111-4111-8111-111111111111';
 const NEW_THREAD = '22222222-2222-4222-8222-222222222222';
@@ -78,7 +78,7 @@ async function themeToastCheck() {
   await clearToasts(page);
   await page.locator('.theme-card[data-theme-val="glass"]').click();
   await page.waitForTimeout(250);
-  assert.deepEqual(await page.evaluate(() => window.__toasts), ['Obsidian Glass theme enabled'], 'a real theme change should announce once');
+  assert.deepEqual(await page.evaluate(() => window.__toasts), ['Graphite theme enabled'], 'a real theme change should announce once');
 
   await clearToasts(page);
   await page.locator('.theme-card[data-theme-val="glass"]').click();
@@ -215,9 +215,9 @@ async function toolTimestampCheck() {
   await page.locator(`#chat-history-list [data-chat-id="${OLD_THREAD}"]`).click();
   await page.waitForTimeout(600);
 
-  assert.equal(await page.locator('.chat-tool').count(), 1, 'the tool row should render');
-  assert.equal(await page.locator('.chat-tool summary time').count(), 0, 'tool rows must not render a clock');
-  assert.doesNotMatch(await page.locator('.chat-tool summary').innerText(), /\d{1,2}:\d{2}/, 'tool summaries must not contain a clock');
+  assert.equal(await page.locator('.turn-action').count(), 1, 'the tool row should render');
+  assert.equal(await page.locator('.turn-action summary time').count(), 0, 'tool rows must not render a clock');
+  assert.doesNotMatch(await page.locator('.turn-action summary').innerText(), /\d{1,2}:\d{2}/, 'tool summaries must not contain a clock');
   assert.equal(await page.locator('.chat-msg .chat-time').count(), 2, 'user and agent messages should keep their clocks');
 
   await context.close();

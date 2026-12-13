@@ -3,6 +3,8 @@
 // the commands and tools it ran (themselves collapsed). Pure markup builders;
 // app.js fetches the activity and owns the DOM.
 
+import { runGroup } from './runs-board.js';
+
 const GROUPS = [
   ['running', 'Running'],
   ['attention', 'Needs attention'],
@@ -12,12 +14,17 @@ const GROUPS = [
 
 export function memberStatus(member) {
   const state = String(member?.state || '').toLowerCase();
-  if (/fail|error|attention/.test(state)) return { group: 'attention', label: 'Needs attention' };
-  if (!/not.?started/.test(state) && /work|start|run|progress|interact/.test(state))
-    return { group: 'running', label: 'Working' };
-  if (/complete|done|report/.test(state))
-    return { group: 'finished', label: /report/.test(state) ? 'Reported' : 'Finished' };
-  return { group: 'waiting', label: 'Not started' };
+  const status = runGroup(member);
+  if (member?.pendingApproval || status === 'attention') return { group: 'attention', label: 'Needs input' };
+  if (!state || /^(ready|not.?started)$/.test(state)) return { group: 'waiting', label: 'Not started' };
+  if (status === 'failed' || state === 'attention') return { group: 'attention', label: 'Needs attention' };
+  if (status === 'stopped' || /^(stopped|interrupted|cancelled|canceled)$/.test(state))
+    return { group: 'attention', label: 'Stopped' };
+  if (status === 'running' || /^(started|interacted)$/.test(state)) return { group: 'running', label: 'Working' };
+  if (state === 'reported') return { group: 'finished', label: 'Reported' };
+  if (status === 'done' && /^(completed|done|success|succeeded)$/.test(state))
+    return { group: 'finished', label: 'Finished' };
+  return { group: 'attention', label: 'Status unknown' };
 }
 
 export function groupTeamMembers(members) {
@@ -71,13 +78,27 @@ export function teamMembersMarkup(members, { esc, open = new Set(), activityFor 
           const meta =
             [member.actualModel || member.model, member.actualEffort || member.effort].filter(Boolean).join(' · ') ||
             'Model and effort chosen by the lead';
+          const requested = [member.requestedModel || 'Lead chooses', member.requestedEffort || 'Default'].join(' · ');
+          const actual = [member.actualModel, member.actualEffort].filter(Boolean).join(' · ') || 'Awaiting provider';
+          const settings = member.access
+            ? `<p>Requested · ${esc(requested)}</p><p>Actual · ${esc(actual)}</p>
+               <p>${esc([member.provider, member.access === 'read-only' ? 'Read-only review' : 'Writer', member.branch].filter(Boolean).join(' · '))}</p>
+               <p>${esc(member.cwd || '')}</p>`
+            : `<p class="team-meta">${esc(meta)}</p>`;
           const thread = member.agentThreadId ? esc(member.agentThreadId) : '';
           const report = String(member.report || '').trim();
           return `<details class="team-agent" data-member-key="${esc(key)}"${open.has(key) ? ' open' : ''}${thread ? ` data-agent-thread="${thread}"` : ''} style="--agent-color:${color}">
   <summary><span class="team-dot" aria-hidden="true"></span><span class="team-title"><strong>${esc(member.name || `Teammate ${index + 1}`)}</strong><small>${esc(firstLine(report || member.task || 'Working on the team goal'))}</small></span><span class="team-state">${esc(status.label)}</span></summary>
   <div class="team-body">
     <p class="team-label">Assignment</p><p>${esc(member.task || 'No assignment was recorded.')}</p>
-    <p class="team-meta">${esc(meta)}</p>
+    ${settings}
+    ${member.error ? `<p>${esc(member.error)}</p>` : ''}
+    ${member.verification === 'unverified' ? '<p>No checks recorded</p>' : ''}
+    ${member.verification === 'failed' ? '<p>Checks failed</p>' : ''}
+    <div class="team-actions">
+      ${member.runId && member.branch && member.state !== 'ready' && member.workspaceCreated !== false ? `<button type="button" class="btn tiny" data-team-review="${esc(member.runId)}">Review changes</button>` : ''}
+      ${thread ? `<button type="button" class="btn tiny" data-team-thread="${thread}">${member.pendingApproval ? 'Open approval' : 'Open chat'}</button>` : ''}
+    </div>
     ${report ? `<p class="team-label">Report</p><p>${esc(report)}</p>` : ''}
     ${thread ? `<div class="team-activity" data-activity-for="${thread}">${activityFor(member)}</div>` : '<p class="team-note">This subagent has no separate work log yet.</p>'}
   </div>

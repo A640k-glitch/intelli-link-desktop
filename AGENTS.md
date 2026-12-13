@@ -19,4 +19,6 @@ This repo uses Matt Pocock's engineering skills, installed in `.agents/skills/`.
 
 Build in vertical slices: a failing test, the smallest implementation that passes it, then refactor. Run `code-review` over the diff before committing.
 
-If the work is larger than one session, or you are unsure which flow fits, stop and ask me to run one of the user-invoked flows: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/implement-spec`, `/triage`, `/wayfinder`, `/improve-codebase-architecture`, `/retro`, or `/ask-matt`.
+Continue approved work in small, verifiable phases across sessions. Record the remaining risks and ask only when a decision changes scope or authority.
+
+For UI changes inspect the rendered result at the reported pane width, including splits, long labels, zoom and live updates. Check nested scroll regions and control hit areas. Verify settings through persistence and provider dispatch. Distinguish simulated routes from live account checks. List any proposed feature or page removals before removing them.

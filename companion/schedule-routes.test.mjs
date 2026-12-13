@@ -50,6 +50,7 @@ function setup(overrides = {}) {
     codexReady: () => overrides.ready ?? true,
     codexOffline: () => 'offline reason',
     codexModels: async () => [{ id: 'gpt-x', raw: { supportedReasoningEfforts: [{ reasoningEffort: 'high' }] } }],
+    modelsForProvider: overrides.modelsForProvider,
     parseBody: (text) => JSON.parse(text || '{}'),
   });
   return { routes, calls };
@@ -136,4 +137,36 @@ test('history needs a known schedule and a valid cursor', async () => {
   assert.equal((await handle(routes, 'GET', '/schedules/history', null, 'id=s1&cursor=%21%21')).status, 400);
   const ok = await handle(routes, 'GET', '/schedules/history', null, 'id=s1');
   assert.deepEqual([ok.status, ok.data.history, ok.data.nextCursor], [200, [], null]);
+});
+
+test('schedules can be created and enabled for Antigravity, OpenCode and Claude providers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sched-multi-'));
+  try {
+    const providerCatalog = {
+      antigravity: [{ id: 'antigravity/gemini-4-neon-low', raw: { supportedReasoningEfforts: [] } }],
+      opencode: [{ id: 'opencode/free-coder', raw: { supportedReasoningEfforts: [] } }],
+      claude: [{ id: 'claude-sonnet-5-5', raw: { supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] } }],
+    };
+    const { routes, calls } = setup({
+      ready: false, // Codex offline should NOT block Antigravity/OpenCode/Claude schedules!
+      modelsForProvider: async (provider) => providerCatalog[provider] || [],
+    });
+    const agy = await handle(routes, 'POST', '/schedules', {
+      cwd: dir,
+      provider: 'antigravity',
+      model: 'antigravity/gemini-4-neon-low',
+    });
+    assert.equal(agy.status, 200);
+    assert.equal(calls[0][1].provider, 'antigravity');
+
+    const oc = await handle(routes, 'POST', '/schedules', {
+      cwd: dir,
+      provider: 'opencode',
+      model: 'opencode/free-coder',
+    });
+    assert.equal(oc.status, 200);
+    assert.equal(calls[1][1].provider, 'opencode');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -48,7 +48,7 @@ import { createRequestGate } from './request-gate.mjs';
 import { createTerminals } from './terminal.mjs';
 import { readableError } from './error-text.mjs';
 import { readSecret, writeSecret } from './secret-file.mjs';
-import { createAccountStore } from './accounts.mjs';
+import { codexAuthIdentity, createAccountStore } from './accounts.mjs';
 import { openCodeUsage } from './opencode-usage.mjs';
 import { createRunsRoutes } from './runs-routes.mjs';
 import { createLiveRoutes } from './live-routes.mjs';
@@ -60,12 +60,13 @@ import { createOpenCodeAccountRoutes } from './opencode-account-routes.mjs';
 import { createOpenCodeAccounts } from './opencode-accounts.mjs';
 import { createScheduleService } from './schedule-service.mjs';
 import { openStateStore, canonicalId } from './state-store.mjs';
-import { displayUserText, mergeThreadHistory, openCodeUserText } from './thread-history.mjs';
+import { readRolloutTail } from './rollout-reader.mjs';
+import { codexTurnSettings, observeCodexEvent, displayUserText, mergeThreadHistory, openCodeUserText } from './thread-history.mjs';
 import { createClaudeContext } from './claude-context.mjs';
 import { listClaudeThreads, readClaudeTranscript, readClaudeImage, claudeUsageEntries } from './claude-history.mjs';
 import { fetchClaudeUsage, readClaudeCliToken, currentClaudeUsage, mergeClaudeUsage } from './claude-usage.mjs';
 import { forkContextFrom, withForkContext, forkedMessageText } from './chat-fork.mjs';
-import { createTeamRelay } from './team-relay.mjs';
+import { createTeamRelay, createTeamWorkspace } from './team-relay.mjs';
 import { summarizeUsage } from './usage-ledger.mjs';
 import { sendProductFeedback, formEndpoint, FEEDBACK_FORM } from './product-feedback.mjs';
 import { spawn, execFile, execFileSync } from 'node:child_process';
@@ -77,10 +78,12 @@ import { dirname, join, resolve, isAbsolute, extname, basename } from 'node:path
 import { homedir, tmpdir, release as osRelease, version as osVersion } from 'node:os';
 import { readFile, writeFile, mkdir, mkdtemp, readdir, stat, open, rename, realpath, access, rm } from 'node:fs/promises';
 import { existsSync, constants, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { CLAUDE_EFFORTS, CLAUDE_MODELS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
+import { catalogCache, chooseCodexModel, readClaudeApiModels, readClaudeCliModels, readCodexModels, readOpenCodeModels } from './model-catalog.mjs';
+import { CLAUDE_EFFORTS, claudeModelArg, claudeApiModel, claudeContextWindow, anthropicCostUsd, claudeUsageSnapshot, isClaudeModel } from './claude-models.mjs';
 import { persistentCommandPattern, finiteCommandPattern, activityEntry, updateTeamActivity } from './codex-activity.mjs';
 import { reasoningOf, trimReasoning } from './chat-snapshot.mjs';
 import { createCapabilityRoutes } from './capability-routes.mjs';
+import { antigravityArgs, antigravityContextWindow, antigravityUsageSnapshot, createAntigravityRoutes, parseAntigravityEvent, parseAntigravityModels } from './antigravity.mjs';
 import { claudeUserLine, createClaudePermissions } from './claude-permissions.mjs';
 import { completeRows as completeOpenCodeRows, createRowCache, readRows as readOpenCodeRows } from './opencode-rows.mjs';
 import { isLibrarySecret } from './path-guard.mjs';
@@ -192,9 +195,15 @@ function emit(event, data) {
 // Providers or models that refused work for lack of usage: new runs and turns
 // on them are refused up front instead of starting and failing.
 const USAGE_BLOCKS_FILE = join(LIBRARY_DIR, 'usage-blocks.json');
+let usageBlockSaveChain = Promise.resolve();
 const usageGate = createUsageGate({
   load: () => JSON.parse(readFileSync(USAGE_BLOCKS_FILE, 'utf8')),
-  save: list => { mkdirSync(LIBRARY_DIR, { recursive: true }); writeFileSync(USAGE_BLOCKS_FILE, JSON.stringify(list)); },
+  save: list => {
+    const payload = JSON.stringify(list);
+    usageBlockSaveChain = usageBlockSaveChain
+      .then(() => mkdir(LIBRARY_DIR, { recursive: true }).then(() => writeFile(USAGE_BLOCKS_FILE, payload, 'utf8')))
+      .catch(() => {});
+  },
 });
 // Read Codex's rate limits before a Codex run so a full window refuses it up
 // front, rather than after the run starts and fails.
@@ -228,6 +237,7 @@ const changedRunIds = new Set();
 let runChangeTimer = null;
 function queueRunEvent(id) {
   persistRuns();
+  void scheduleService?.refresh().catch(() => {});
   changedRunIds.add(id);
   if (runChangeTimer) return;
   runChangeTimer = setTimeout(() => {
@@ -705,7 +715,9 @@ function resolveApproval(id, input = {}) {
 
 const ownedChats = new Map();
 const providerRuns = new Map();
-const providerRunProcesses = new Map();
+import {createTurnControl} from './turn-control.mjs';
+const claudeStops = new WeakMap();
+const interruptOwnedChat = createTurnControl({handles:claudeStops,rpc,opencodeFetch,finishOpenCodeTurn,changed:emitSelectedChat});
 let stateStore = null;
 let runSaveTimer = null;
 // Agent runs are kept so the Runs page still lists them after a restart.
@@ -730,7 +742,8 @@ function relayAfterSettle(session) {
   if (!SETTLED.has(state)) return;
   const lastAssistant = () => [...session.messages].reverse().find(message => message.role === 'assistant' && message.text)?.text || '';
   const entry = session.team?.mode === 'relay' ? teamRelays.get(session.team.id) : null;
-  if (entry && entry.session === session && entry.handledLength !== session.messages.length) {
+  if (entry && entry.session === session && ['lead', 'stopping-lead'].includes(session.team.relay.awaiting)
+    && entry.executionId === session.executionId && entry.handledExecution !== session.executionId) {
     // Only this turn's reply counts. Codex can report the turn finished just
     // before its final message lands, so wait briefly for it.
     const lastUser = session.messages.findLastIndex(message => /user|human/i.test(message.role || ''));
@@ -740,10 +753,10 @@ function relayAfterSettle(session) {
       return;
     }
     entry.waits = 0;
-    entry.handledLength = session.messages.length;
+    entry.handledExecution = session.executionId;
     setTimeout(() => {
       entry.relay.leadReplied({ state: state === 'completed' ? 'completed' : state, text, error: session.error })
-        .catch(error => { session.team.state = 'failed'; session.team.error = error.message; })
+        .catch(error => entry.relay.fail(error))
         .finally(() => emitSelectedChat(session));
     }, 0);
   }
@@ -755,7 +768,7 @@ function relayAfterSettle(session) {
     const report = lastAssistant();
     setTimeout(() => {
       runEntry.relay.workerSettled(runId, { state, report, error: session.error })
-        .catch(error => { runEntry.session.team.error = error.message; })
+        .catch(error => runEntry.relay.fail(error))
         .finally(() => emitSelectedChat(runEntry.session));
     }, 0);
   }
@@ -874,8 +887,8 @@ function handleCodexLine(line) {
   if (!params) return;
 
   if (message.method === 'account/login/completed') {
-    accountCache = { at: 0, data: null };
-    modelsCache = { at: 0, data: null };
+    accountCache.invalidate();
+    invalidateCodexCatalog();
     if (params.success) void snapshotCodexAccount().then(() => emit('provider-snapshot-invalidated', { provider: 'codex', reason: 'account' })).catch(() => {});
     if (params.loginId) recordCodexLogin(params.loginId, params.success ? 'success' : 'failed', params.error);
     if (params.success) usageGate.clear('codex');
@@ -885,8 +898,8 @@ function handleCodexLine(line) {
   }
   if (message.method === 'account/updated' || message.method === 'account/rateLimits/updated') {
     if (message.method === 'account/updated') usageGate.clear('codex');
-    accountCache = { at: 0, data: null };
-    modelsCache = { at: 0, data: null };
+    accountCache.invalidate();
+    invalidateCodexCatalog();
     if (message.method === 'account/rateLimits/updated') {
       if (params.rateLimits) usageGate.observeRateLimits(params.rateLimits);
       emit('codex-rate-limits', params.rateLimits || null);
@@ -971,7 +984,7 @@ function handleCodexLine(line) {
       eventChat.messages.push(item);
     }
     item.text += params.delta;
-    if (eventChat === chat) emit('chat-delta', { threadId: params.threadId, itemId: params.itemId, delta: params.delta });
+    if (eventChat === chat) emit('chat-delta', { threadId: eventChat.threadId, executionId: eventChat.executionId, itemId: params.itemId, delta: params.delta });
   }
   if (message.method === 'thread/tokenUsage/updated') {
     eventChat.usage = params.tokenUsage;
@@ -995,7 +1008,7 @@ function handleCodexLine(line) {
     if (eventChat.compaction?.active) {
       eventChat.compaction = { ...eventChat.compaction, active: false, endedAt: new Date().toISOString() };
     }
-    if (eventChat.team) {
+    if (eventChat.team && eventChat.team.mode !== 'relay') {
       eventChat.team.state = eventChat.state;
       eventChat.team.completedAt = new Date().toISOString();
       for (const member of eventChat.team.members) {
@@ -1013,7 +1026,7 @@ function handleCodexLine(line) {
   if (message.method === 'turn/started') {
     eventChat.state = 'working';
     eventChat.turnId = params.turn?.id || eventChat.turnId || null;
-    if (eventChat.team) eventChat.team.state = 'working';
+    if (eventChat.team && eventChat.team.mode !== 'relay') eventChat.team.state = 'working';
     emitActiveChat();
   }
 }
@@ -1023,7 +1036,12 @@ function handleCodexLine(line) {
 /* ------------------------------------------------------------------ */
 
 
-let claudeStatusCache = { at: 0, data: null };
+const providerCatalog = catalogCache(15000);
+const claudeStatusCache = catalogCache(8000);
+function invalidateClaudeCatalog() {
+  claudeStatusCache.invalidate();
+  providerCatalog.invalidate();
+}
 
 
 // Unsealing a DPAPI secret starts PowerShell, so each file is read once.
@@ -1097,7 +1115,7 @@ function runProcess(command, args, options = {}) {
   return new Promise(resolvePromise => {
     const isScript = /\.(cmd|bat)$/i.test(command);
     const run = isScript ? scriptInvocation(command, args) : { command, args, options: {} };
-    execFile(run.command, run.args, {
+    const processHandle = execFile(run.command, run.args, {
       ...run.options,
       encoding: 'utf8', timeout: options.timeout || 20000,
       windowsHide: true, env: options.env || process.env,
@@ -1106,11 +1124,35 @@ function runProcess(command, args, options = {}) {
     }, (error, stdout, stderr) => {
       resolvePromise({ error, stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
+    if (options.input) {
+      processHandle.stdin.on('error', () => {});
+      processHandle.stdin.end(options.input);
+    }
   });
 }
 
+async function discoverClaudeModels() {
+  const {apiKey, oauthToken, cliLogin} = await claudeCredentials();
+  if (apiKey) return readClaudeApiModels(apiKey);
+  if (!claudePath || (!cliLogin && !oauthToken)) return [];
+  return readClaudeCliModels((args, input) => runProcess(claudePath, args, {
+    input, timeout: 8000, env: claudeEnv(oauthToken, null, cliLogin),
+  }));
+}
+
 async function claudeAuthStatus(force = false) {
-  if (!force && Date.now() - claudeStatusCache.at < 8000 && claudeStatusCache.data) return claudeStatusCache.data;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await claudeStatusCache.read(readClaudeStatus, force && attempt === 0);
+    } catch (error) {
+      if (attempt === 0 && /provider catalog changed/i.test(String(error?.message || ''))) continue;
+      throw error;
+    }
+  }
+  return claudeStatusCache.read(readClaudeStatus, false);
+}
+
+async function readClaudeStatus() {
   // The CLI's own sign-in is checked without any saved token in its environment.
   let parsed = null;
   if (claudePath) {
@@ -1135,23 +1177,22 @@ async function claudeAuthStatus(force = false) {
   const detail = !claudePath && !signedIn ? 'Install Claude Code or add an Anthropic API key to use Claude.'
     : active ? `Using ${active.label}.`
     : 'Not signed in. Sign in with your Claude subscription, or add a setup token or an API key.';
-  const data = {
+  const models = signedIn ? await discoverClaudeModels().catch(() => []) : [];
+  return {
     installed: Boolean(claudePath) || signedIn,
     version: claudeVersion,
     path: claudePath,
     signedIn,
     cliLoggedIn,
     authMethod: method,
-    detail,
+    detail: signedIn && !models.length ? 'Claude is connected. Refresh to retry loading its models.' : detail,
     accounts,
     activeAccountId: active?.id || null,
     rateLimits: currentClaudeUsage(claudeRateLimits, active?.id),
-    models: CLAUDE_MODELS,
+    models,
     permissionMode: await readClaudePermissionMode(),
     consoleProfileSignInOffered: Boolean(parsed?.consoleProfileSignInOffered),
   };
-  claudeStatusCache = { at: Date.now(), data };
-  return data;
 }
 
 async function addClaudeAccount(kind, secret, label = null) {
@@ -1161,7 +1202,7 @@ async function addClaudeAccount(kind, secret, label = null) {
   const account = await accountStore.add({ provider: 'claude', kind, secret, label: label || fallback, fingerprint });
   await accountStore.setActive('claude', account.id);
   accountSecrets.delete(account.id);
-  claudeStatusCache = { at: 0, data: null };
+  invalidateClaudeCatalog();
   return { saved: true, account: await accountStore.get(account.id) };
 }
 
@@ -1187,7 +1228,7 @@ async function clearClaudeAuth() {
   if (claudePath) {
     await runProcess(claudePath, ['auth', 'logout'], { timeout: 12000 });
   }
-  claudeStatusCache = { at: 0, data: null };
+  invalidateClaudeCatalog();
   clearClaudeUsage();
   return { signedOut: true };
 }
@@ -1204,7 +1245,7 @@ function clearClaudeUsage() {
   claudeUsageGeneration++;
   claudeUsageRefresh = { at: 0, accountId: null, promise: null };
   claudeRateLimits = null;
-  claudeStatusCache = { at: 0, data: null };
+  invalidateClaudeCatalog();
 }
 async function refreshClaudeUsage() {
   const account = await accountStore.active('claude');
@@ -1220,7 +1261,7 @@ async function refreshClaudeUsage() {
     if (limits && generation === claudeUsageGeneration && (await accountStore.active('claude'))?.id === account.id) {
       // A reply's rate_limit_event that arrived during the lookup is fresher.
       claudeRateLimits = mergeClaudeUsage(claudeRateLimits, { ...limits, at: started });
-      claudeStatusCache = { at: 0, data: null };
+      invalidateClaudeCatalog();
     }
     return limits;
   })().catch(() => null);
@@ -1252,7 +1293,7 @@ async function startClaudeLogin(mode = 'claudeai') {
       clearInterval(claudeLoginWatch);
       const cli = status.accounts.find(account => account.kind === 'cli');
       if (cli) await accountStore.setActive('claude', cli.id);
-      claudeStatusCache = { at: 0, data: null };
+      invalidateClaudeCatalog();
       usageGate.clear('claude');
       emit('claude-login', { status: 'success', detail: 'Signed in with your Claude subscription.' });
     } else if (Date.now() - startedAt > 8 * 60 * 1000) {
@@ -1324,7 +1365,7 @@ async function claudeAttachmentBlocks(paths) {
   return blocks;
 }
 
-async function sendClaudeDirectApi(apiKey, message, model, session, assistantItem, attachments = []) {
+async function sendClaudeDirectApi(apiKey, message, model, session, assistantItem, attachments, signal) {
   const antModel = claudeApiModel(model);
   const apiMessages = [];
   for (const m of session.messages) {
@@ -1349,7 +1390,7 @@ async function sendClaudeDirectApi(apiKey, message, model, session, assistantIte
   }
 
   const system = await agentInstructionsFor().catch(() => '');
-  const contextWindow = claudeContextWindow(antModel);
+  const contextWindow = (await claudeAuthStatus()).models?.find(item => item.id === antModel)?.raw?.context_window || claudeContextWindow(antModel);
   const compactAt = Math.max(50_000, Math.floor(contextWindow * 0.8));
   const contextManagement = pause => ({ edits: [{
     type: 'compact_20260112',
@@ -1360,6 +1401,7 @@ async function sendClaudeDirectApi(apiKey, message, model, session, assistantIte
     let response;
     try {
       response = await fetch('https://api.anthropic.com/v1/messages', {
+        signal,
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -1428,6 +1470,7 @@ async function sendClaudeDirectApi(apiKey, message, model, session, assistantIte
     cache_read_input_tokens: Number(data.usage?.cache_read_input_tokens || 0),
   };
   session.usage = claudeUsageSnapshot(modelId, turn, session.usage, { costKind: 'api' });
+  signal.throwIfAborted();
   assistantItem.text = reply;
   if (checkpoint.length) {
     session.compaction = {
@@ -1437,16 +1480,11 @@ async function sendClaudeDirectApi(apiKey, message, model, session, assistantIte
       tokens: turn.input_tokens,
     };
   }
-  session.state = 'completed';
-  session.error = null;
-  session.updatedAt = new Date().toISOString();
-  emitSelectedChat(session);
-  finishVoiceTurn(session, reply);
   return session;
 }
 
 async function sendClaude(message, model, cwd, session, { attachments = [], effort = null } = {}) {
-  claudeModelArg(model || session.model);
+  const requested = claudeModelArg(model || session.model);
   const credentials = await claudeCredentials(session);
   const { oauthToken = null, apiKey = null } = credentials;
   const status = await claudeAuthStatus();
@@ -1459,7 +1497,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   session.messages.push(assistantItem);
   session.state = 'working';
   session.provider = 'claude';
-  session.model = model || session.model || 'claude-sonnet-5-5';
+  session.model = requested;
   session.cwd = cwd || session.cwd || null;
   emitSelectedChat(session);
   let settled = false;
@@ -1467,7 +1505,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   const settle = (state, error = null) => {
     if (settled) return;
     settled = true;
-    if (session.runId) providerRunProcesses.delete(session.runId);
+    claudeStops.delete(session);
     if (session.compaction?.active) {
       session.compaction = { ...session.compaction, active: false, endedAt: new Date().toISOString() };
     }
@@ -1483,8 +1521,10 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
   // one resumable session while the user switches between accounts.
   if (apiKey && !claudePath && !['agent', 'team'].includes(session.workType)) {
     session.claudeTransport = 'api';
-    void sendClaudeDirectApi(apiKey, message, session.model, session, assistantItem, attachments)
-      .catch(error => settle('failed', error.message));
+    const controller = new AbortController();
+    claudeStops.set(session, () => { controller.abort(); return true; });
+    void sendClaudeDirectApi(apiKey, message, session.model, session, assistantItem, attachments, controller.signal)
+      .then(() => settle('completed'), error => controller.signal.aborted ? settle('interrupted') : settle('failed', error.message));
     return session;
   }
 
@@ -1493,6 +1533,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
     message = [message, '', 'Attached files (open each one before answering):', ...attachments.map(path => `- ${path}`)].join('\n');
   }
   const permissionMode = manualClaudeReviewSessions.has(session) ? 'manual' : await readClaudePermissionMode();
+  session.observedPermission = permissionMode;
   let proc;
   const instructionsFile = await brainFileForClaude();
   try {
@@ -1506,7 +1547,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
     settle('failed', error.message);
     return session;
   }
-  if (session.runId) providerRunProcesses.set(session.runId, proc);
+  claudeStops.set(session, () => !proc.killed && proc.exitCode === null && proc.kill('SIGTERM'));
   let stderr = '';
   let sawResult = false;
   let sawDelta = false;
@@ -1585,7 +1626,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
         status: info.status || null, resetsAt: info.resetsAt ? new Date(info.resetsAt * 1000).toISOString() : null,
         usedPercent: Number.isFinite(info.utilization) ? Math.round(info.utilization * 100) : null,
       }, accountId: session.accountId || null, at: new Date().toISOString() };
-      claudeStatusCache = { at: 0, data: null };
+      invalidateClaudeCatalog();
     }
     if (event.type === 'stream_event') {
       const inner = event.event || {};
@@ -1594,7 +1635,7 @@ async function sendClaude(message, model, cwd, session, { attachments = [], effo
         if (delta) {
           assistantItem.text += delta;
           sawDelta = true;
-          if (session === chat) emit('chat-delta', { threadId: session.sessionId || 'claude', itemId: assistantItem.id, delta });
+          if (session === chat) emit('chat-delta', { threadId: session.threadId || session.sessionId, executionId: session.executionId, itemId: assistantItem.id, delta });
         }
       }
       if (inner.type === 'content_block_start' && inner.content_block?.type === 'tool_use') {
@@ -1805,7 +1846,10 @@ async function openCodeSessionInfo(sessionId) {
 function applyOpenCodeSessionInfo(session, info) {
   if (!session || !info) return session;
   if (typeof info.title === 'string' && info.title.trim()) session.title = info.title.trim();
-  if (info.model?.id) session.model = `opencode/${info.model.id}`;
+  if (info.model?.id) {
+    const rawId = String(info.model.id).trim();
+    session.model = rawId.startsWith('opencode/') || rawId.startsWith('opencode-agent/') ? rawId : `opencode/${rawId}`;
+  }
   else if (info.agent && !session.model) session.model = `opencode-agent/${info.agent}`;
   const directory = info.directory || info.location?.directory || info.cwd || info.path?.cwd || info.project?.directory || info.workspace?.directory;
   if (typeof directory === 'string' && directory.trim()) session.cwd = directory.trim();
@@ -1876,85 +1920,12 @@ async function syncOpenCodeInbox(session) {
       at: Number.isFinite(row.time?.created) ? new Date(row.time.created).toISOString() : new Date().toISOString(),
     }))
     .filter(row => row.text);
-  session.queued = session.inbox.filter(row => row.delivery === 'queue').length;
+  session.queued = (session.pendingQueue?.length || 0) + session.inbox.filter(row => row.delivery === 'queue').length;
   return session;
 }
 
-async function getOpenCodeModels() {
-  try {
-    const [modelRes, agentRes] = await Promise.allSettled([
-      opencodeFetch('/api/model'),
-      opencodeFetch('/api/agent'),
-    ]);
-
-    const modelsData = modelRes.status === 'fulfilled' && Array.isArray(modelRes.value?.data)
-      ? modelRes.value.data
-      : [];
-    const agentsData = agentRes.status === 'fulfilled' && Array.isArray(agentRes.value?.data)
-      ? agentRes.value.data
-      : [];
-
-    const agents = agentsData
-      .filter(a => a && !a.hidden)
-      .map(a => {
-        const variants = [
-          { reasoningEffort: 'low' },
-          { reasoningEffort: 'medium' },
-          { reasoningEffort: 'high' },
-          { reasoningEffort: 'max' },
-        ];
-        return {
-          id: `opencode-agent/${a.id}`,
-          rawId: a.id,
-          agentId: a.id,
-          displayName: `[OpenCode Agent] ${a.name || a.id}`,
-          description: a.description || '',
-          provider: 'opencode',
-          isAgent: true,
-          isFree: true,
-          needsApiKey: false,
-          raw: {
-            ...a,
-            supportedReasoningEfforts: variants,
-            defaultReasoningEffort: 'medium',
-            context_window: 1048576,
-          },
-        };
-      });
-
-    const models = modelsData.map(m => {
-      const variants = Array.isArray(m.variants)
-        ? m.variants.filter(variant => variant && typeof variant.id === 'string' && variant.id && variant.id !== 'default')
-        : [];
-      const isFree = Boolean(
-        (m.cost && Array.isArray(m.cost) && m.cost[0]?.input === 0) ||
-        m.settings?.apiKey === 'public' ||
-        /free/i.test(m.id || '') ||
-        /free/i.test(m.name || '')
-      );
-      const contextWindow = m.limit?.context || (m.providerID === 'openai' ? 628000 : 1048576);
-      return {
-        id: `opencode/${m.id}`,
-        rawId: m.id,
-        displayName: m.name || m.id,
-        provider: 'opencode',
-        providerID: m.providerID,
-        isAgent: false,
-        isFree,
-        needsApiKey: !isFree,
-        raw: {
-          ...m,
-          supportedReasoningEfforts: variants.map(variant => ({ reasoningEffort: variant.id })),
-          defaultReasoningEffort: '',
-          context_window: contextWindow,
-        },
-      };
-    });
-
-    return [...agents, ...models];
-  } catch {
-    return [];
-  }
+function getOpenCodeModels() {
+  return readOpenCodeModels(opencodeFetch);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1965,8 +1936,8 @@ async function getOpenCodeModels() {
 const openCodeSessions = new Map();
 const openForms = openCodeQuestions(opencodeFetch, id => openCodeSessions.has(id), emit);
 // Sessions this companion sent a message to since it started: only these are auto-approved.
-const drivenOpenCodeSessions = new Set();
-const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit, () => openCodePermissionMode(libraryCache), id => drivenOpenCodeSessions.has(String(id)));
+const drivenOpenCodeSessions = new Map();
+const openPermissions = openCodePermissions(opencodeFetch, id => openCodeSessions.has(id), emit, id => drivenOpenCodeSessions.get(String(id)) || 'ask', id => drivenOpenCodeSessions.has(String(id)));
 const openCodeSyncTimers = new Map();
 let openCodeEventController = null;
 let openCodeEventRetry = null;
@@ -2152,6 +2123,7 @@ function applyOpenCodeDelta(session, data, field) {
 }
 
 function finishOpenCodeTurn(session, state, error = null) {
+  drivenOpenCodeSessions.delete(String(session.sessionId));
   session.state = state;
   session.error = error;
   session.updatedAt = new Date().toISOString();
@@ -2250,7 +2222,7 @@ function handleOpenCodeEvent(event) {
     const inboxID = String(data.inboxID || '');
     if (inboxID && Array.isArray(session.inbox)) {
       session.inbox = session.inbox.filter(item => item.id !== inboxID);
-      session.queued = session.inbox.filter(item => item.delivery === 'queue').length;
+      session.queued = (session.pendingQueue?.length || 0) + session.inbox.filter(item => item.delivery === 'queue').length;
     } else {
       void syncOpenCodeInbox(session).catch(() => {});
     }
@@ -2259,8 +2231,9 @@ function handleOpenCodeEvent(event) {
     return;
   }
   if (type === 'session.execution.succeeded') {
+    const execution = session.executionId;
     session.compaction = session.compaction?.active ? { ...session.compaction, active: false, endedAt: new Date().toISOString() } : session.compaction;
-    void syncOpenCodeSession(session).catch(() => {}).finally(() => finishOpenCodeTurn(session, 'completed'));
+    void syncOpenCodeSession(session).catch(() => {}).finally(() => { if (session.executionId === execution && session.state === 'working') finishOpenCodeTurn(session, 'completed'); });
     return;
   }
   if (type === 'session.execution.failed') {
@@ -2357,7 +2330,7 @@ async function startOpenCodeEvents() {
 async function deliverOpenCodeInput(session, message, delivery = 'steer') {
   if (!session?.sessionId) throw new Error('This chat has no OpenCode session yet.');
   const endpoint = '/api/session/' + encodeURIComponent(session.sessionId);
-  drivenOpenCodeSessions.add(String(session.sessionId));
+  // Steering must not grant new permissions to an external or existing turn.
   const result = await opencodeFetch(endpoint + '/prompt', {
     method: 'POST',
     body: JSON.stringify({ text: message, delivery }),
@@ -2374,8 +2347,12 @@ async function deliverOpenCodeInput(session, message, delivery = 'steer') {
 /* Providers                                                           */
 /* ------------------------------------------------------------------ */
 
-let accountCache = { at: 0, data: null };
-let modelsCache = { at: 0, data: null };
+const accountCache = catalogCache(8000);
+const modelsCache = catalogCache(15000);
+function invalidateCodexCatalog() {
+  modelsCache.invalidate();
+  providerCatalog.invalidate();
+}
 const codexLogins = new Map();
 
 // Codex keeps one sign-in in CODEX_HOME/auth.json. Each signed-in account is
@@ -2389,8 +2366,12 @@ async function snapshotCodexAccount() {
   try { auth = JSON.parse(content); } catch { return null; }
   const kind = auth.tokens ? 'chatgpt' : auth.OPENAI_API_KEY ? 'api_key' : null;
   if (!kind) return null;
-  const email = kind === 'chatgpt' ? (await codexAccount(true))?.account?.email || null : null;
-  const fingerprint = kind === 'api_key' ? createHash('sha256').update(auth.OPENAI_API_KEY).digest('hex').slice(0, 16) : null;
+  const rpcAccount = kind === 'chatgpt' ? (await codexAccount(true))?.account || null : null;
+  const identity = kind === 'chatgpt' ? codexAuthIdentity(auth, rpcAccount) : { email: null, fingerprint: null };
+  const email = kind === 'chatgpt' ? identity.email : null;
+  const fingerprint = kind === 'api_key'
+    ? createHash('sha256').update(auth.OPENAI_API_KEY).digest('hex').slice(0, 16)
+    : identity.fingerprint;
   const saved = await accountStore.add({ provider: 'codex', kind, secret: content, email, fingerprint });
   accountSecrets.delete(saved.id);
   await accountStore.setActive('codex', saved.id);
@@ -2424,8 +2405,8 @@ async function switchCodexAccount(id) {
   if (!secret) throw Error('This account needs to sign in again.');
   await writeFile(CODEX_AUTH_FILE, secret, 'utf8');
   await accountStore.setActive('codex', id);
-  accountCache = { at: 0, data: null };
-  modelsCache = { at: 0, data: null };
+  accountCache.invalidate();
+  invalidateCodexCatalog();
   await restartCodex();
   emit('provider-snapshot-invalidated', { provider: 'codex', reason: 'account' });
   return accountStore.get(id);
@@ -2438,57 +2419,245 @@ function recordCodexLogin(loginId, status, error = null) {
 
 async function codexAccount(force = false) {
   if (!child) return null;
-  if (!force && Date.now() - accountCache.at < 8000) return accountCache.data;
-  try {
-    const result = await rpc('account/read', { refreshToken: false }, 15000);
-    accountCache = { at: Date.now(), data: result };
-    return result;
-  } catch {
-    if (force) accountCache = { at: 0, data: null };
-    return force ? null : accountCache.data;
-  }
+  return accountCache.read(() => rpc('account/read', { refreshToken: false }, 15000), force).catch(() => null);
 }
 
 async function codexModels(force = false) {
   if (!child) return [];
-  if (!force && Date.now() - modelsCache.at < 15000) return modelsCache.data;
-  try {
-    const result = await rpc('model/list', {}, 15000);
-    const models = (result?.data || []).map(model => ({
-      id: model.id,
-      displayName: model.displayName || model.name || model.id,
-      provider: 'codex',
-      raw: model,
-    }));
-    modelsCache = { at: Date.now(), data: models };
-    return models;
-  } catch {
-    if (force) modelsCache = { at: 0, data: null };
-    return force ? [] : modelsCache.data || [];
-  }
+  return modelsCache.read(() => readCodexModels(rpc), force).catch(() => []);
 }
 
 async function modelsForProvider(provider) {
   if (provider === 'claude') return (await claudeAuthStatus()).models || [];
   if (provider === 'opencode') return await getOpenCodeModels();
+  if (provider === 'antigravity') return (await antigravityAuthStatus()).models || [];
   if (provider === 'codex') return await codexModels(true);
-  throw Error('Choose ChatGPT / Codex, Claude, or OpenCode as the team provider.');
+  throw Error('Choose ChatGPT / Codex, Claude, OpenCode, or Antigravity as the provider.');
+}
+
+let cachedAgyBin = undefined;
+let cachedAgyVersion = null;
+function findAntigravityBinary(force = false) {
+  if (!force && cachedAgyBin !== undefined && (cachedAgyBin === null || existsSync(cachedAgyBin))) return cachedAgyBin;
+  const onPath = findOnPath('agy');
+  if (onPath) { cachedAgyBin = onPath; return onPath; }
+  const candidate = process.platform === 'win32'
+    ? join(homedir(), '.gemini', 'bin', 'agy.exe')
+    : join(homedir(), '.gemini', 'bin', 'agy');
+  cachedAgyBin = existsSync(candidate) ? candidate : null;
+  return cachedAgyBin;
+}
+
+let agyStatusCache = { at: 0, value: null };
+let agyStatusPending = null;
+let agyStatusForcePending = null;
+async function antigravityAuthStatus(force = false) {
+  if (!force && agyStatusCache.value && Date.now() - agyStatusCache.at < 30_000) return agyStatusCache.value;
+  if (force && agyStatusForcePending) return agyStatusForcePending;
+  if (!force && (agyStatusForcePending || agyStatusPending)) return agyStatusForcePending || agyStatusPending;
+
+  const task = (async () => {
+    const bin = findAntigravityBinary(force);
+    if (!bin) {
+      const empty = {
+        installed: false,
+        signedIn: false,
+        version: null,
+        path: null,
+        models: [],
+        authMethod: null,
+        detail: 'Antigravity CLI (agy) is not installed on this PC.',
+      };
+      agyStatusCache = { at: Date.now(), value: empty };
+      return empty;
+    }
+    const runCmd = (args, timeout = 12_000) => new Promise(resolve => {
+      execFile(bin, args, { windowsHide: true, timeout }, (err, stdout, stderr) => {
+        resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || ''), err });
+      });
+    });
+    const [ver, listed, cfg] = await Promise.all([
+      cachedAgyVersion && !force ? Promise.resolve(null) : runCmd(['--version'], 5000),
+      runCmd(['models'], 15_000),
+      readLibraryConfig().catch(() => ({})),
+    ]);
+    const version = ver ? ((ver.stdout || ver.stderr).trim().split(/\r?\n/)[0] || null) : cachedAgyVersion;
+    if (version) cachedAgyVersion = version;
+    const models = parseAntigravityModels(`${listed.stdout}\n${listed.stderr}`);
+    const signedIn = models.length > 0;
+    const value = {
+      installed: true,
+      signedIn,
+      version,
+      path: bin,
+      models,
+      authMethod: signedIn ? 'google' : null,
+      permissionMode: ['ask', 'auto', 'full'].includes(cfg?.antigravityPermissionMode) ? cfg.antigravityPermissionMode : 'ask',
+      detail: signedIn
+        ? `${models.length} live subscription model${models.length === 1 ? '' : 's'} available.`
+        : 'Sign in with your Antigravity account to load your subscription models.',
+    };
+    agyStatusCache = { at: Date.now(), value };
+    return value;
+  })().finally(() => {
+    if (agyStatusPending === task) agyStatusPending = null;
+    if (agyStatusForcePending === task) agyStatusForcePending = null;
+  });
+
+  if (force) agyStatusForcePending = task;
+  else agyStatusPending = task;
+  return task;
+}
+
+let agyLoginWatch = null;
+async function startAntigravityLogin() {
+  const bin = findAntigravityBinary();
+  if (!bin) throw Error('Install the Antigravity CLI (agy) before signing in.');
+  if (process.platform === 'win32') {
+    const childProc = spawn('cmd.exe', ['/c', 'start', 'Antigravity sign-in', 'cmd.exe', '/k', `"${bin}"`], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    childProc.unref();
+  } else {
+    const childProc = spawn(bin, [], { detached: true, stdio: 'ignore' });
+    childProc.unref();
+  }
+  emit('antigravity-login', { status: 'waiting', message: 'Finish signing in in the Antigravity window. Intelli-Link updates once signed in.' });
+  clearInterval(agyLoginWatch);
+  const startedAt = Date.now();
+  agyLoginWatch = setInterval(async () => {
+    const status = await antigravityAuthStatus(true).catch(() => null);
+    if (status?.signedIn) {
+      clearInterval(agyLoginWatch);
+      usageGate.clear('antigravity');
+      emit('antigravity-login', { status: 'success', detail: 'Signed in with your Antigravity subscription.' });
+      emit('provider-snapshot-invalidated', { provider: 'antigravity' });
+    } else if (Date.now() - startedAt > 8 * 60 * 1000) {
+      clearInterval(agyLoginWatch);
+      emit('antigravity-login', { status: 'failed', error: 'Antigravity sign-in did not finish. Try again.' });
+    }
+  }, 4000);
+  return { started: true, mode: 'console-window' };
+}
+
+async function sendAntigravityChat(prompt, model, cwd, session, { effort = null } = {}) {
+  const status = await antigravityAuthStatus();
+  if (!status.installed || !status.path) throw Error('Antigravity CLI (agy) is not installed on this PC.');
+  if (!status.signedIn) throw Error('Sign in to Antigravity in Agent connections before chatting.');
+  const chosenModel = model || session.model || status.models[0]?.id || '';
+  session.provider = 'antigravity';
+  if (chosenModel) session.model = chosenModel;
+  session.contextWindow = antigravityContextWindow(chosenModel);
+  if (!session.title) {
+    const firstPrompt = session.messages.find(item => item.role === 'user' && item.text)?.text || prompt;
+    const cleanTitle = String(firstPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    if (cleanTitle) session.title = cleanTitle;
+  }
+  const permMode = session.teamAccess === 'read-only' ? 'ask' : status.permissionMode || 'ask';
+  session.observedPermission = permMode;
+  const args = antigravityArgs({
+    prompt,
+    model: chosenModel,
+    sessionId: session.sessionId || '',
+    effort,
+    permissionMode: permMode,
+  });
+  const replyId = randomUUID();
+  const reply = { id: replyId, role: 'assistant', text: '', at: new Date().toISOString() };
+  session.messages.push(reply);
+  if (!session.threadId) {
+    session.threadId = randomUUID();
+  }
+  ownedChats.set(session.threadId, session);
+  stateStore?.save(session, 'owned');
+  emitSelectedChat(session);
+
+  const priorTotals = session.usage?.total_token_usage ? { ...session.usage.total_token_usage } : null;
+  const proc = spawn(status.path, args, { cwd: cwd || session.cwd || process.cwd(), windowsHide: true });
+  claudeStops.set(session, () => {
+    const killed = !proc.killed && proc.exitCode === null ? proc.kill() : false;
+    session.state = 'interrupted';
+    session.updatedAt = new Date().toISOString();
+    stateStore?.save(session, 'owned');
+    emitSelectedChat(session);
+    return killed || Boolean(proc.killed);
+  });
+
+  let buffer = '';
+  let stderrText = '';
+  const handleLine = line => {
+    const ev = parseAntigravityEvent(line);
+    if (!ev) return;
+    if (ev.conversationId && session.sessionId !== ev.conversationId) {
+      session.sessionId = ev.conversationId;
+    }
+    if (ev.delta) {
+      reply.text += ev.delta;
+      session.updatedAt = new Date().toISOString();
+      emitSelectedChat(session);
+    }
+    if (ev.usage) {
+      session.usage = antigravityUsageSnapshot(chosenModel, ev.usage, priorTotals);
+    }
+    if (ev.type === 'result') {
+      if (ev.response && !reply.text.trim()) reply.text = ev.response.trim();
+      if (ev.error) {
+        session.state = 'failed';
+        session.error = ev.error;
+      }
+    } else if (ev.type === 'error' && ev.error) {
+      session.state = 'failed';
+      session.error = ev.error;
+    }
+  };
+
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', chunk => {
+    buffer += chunk;
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || '';
+    for (const line of lines) handleLine(line);
+  });
+  proc.stderr.setEncoding('utf8');
+  proc.stderr.on('data', chunk => { stderrText += chunk; });
+  proc.on('close', code => {
+    claudeStops.delete(session);
+    if (buffer.trim()) handleLine(buffer);
+    if (session.state !== 'interrupted') {
+      if (code !== 0 && session.state !== 'failed') {
+        session.state = 'failed';
+        session.error = stderrText.trim() || `Antigravity exited with code ${code}.`;
+        noteUsageLimit('antigravity', chosenModel, session.error);
+      } else if (session.state !== 'failed') {
+        session.state = 'completed';
+        session.error = null;
+      }
+    }
+    session.updatedAt = new Date().toISOString();
+    stateStore?.save(session, 'owned');
+    emitSelectedChat(session);
+    finishVoiceTurn(session, reply.text || null);
+  });
+  proc.on('error', err => {
+    claudeStops.delete(session);
+    session.state = 'failed';
+    session.error = err.message;
+    session.updatedAt = new Date().toISOString();
+    stateStore?.save(session, 'owned');
+    emitSelectedChat(session);
+  });
+  return session;
 }
 
 async function providerSummary(force = false) {
-  // The forced read just below is the fresh one; reading it forced here too only repeated the same call.
-  let account = await codexAccount(false);
-  let models = await codexModels(false);
+  let account = await codexAccount(force);
   const identityOf = value => String(value?.account?.accountId || value?.account?.account_id || value?.account?.id || value?.account?.email || '').trim().toLowerCase();
-  if (force) {
-    const latestAccount = await codexAccount(true);
-    if (identityOf(account) !== identityOf(latestAccount)) {
-      account = latestAccount;
-      models = await codexModels(true);
-    } else account = latestAccount;
-  }
-  const [claude, initialRateLimits] = await Promise.all([
+  let models = account?.account?.type ? await codexModels(true) : [];
+  const [claude, agy, initialRateLimits] = await Promise.all([
     claudeAuthStatus(force),
+    antigravityAuthStatus(force),
     child ? rpc('account/rateLimits/read', {}, 15000).catch(() => null) : null,
   ]);
   let rateLimits = initialRateLimits;
@@ -2499,8 +2668,8 @@ async function providerSummary(force = false) {
       models = await codexModels(true);
       rateLimits = child ? await rpc('account/rateLimits/read', {}, 15000).catch(() => null) : null;
       const finalAccount = await codexAccount(true);
-      if (identityOf(account) !== identityOf(finalAccount)) rateLimits = null;
-      else account = finalAccount;
+      if (identityOf(account) !== identityOf(finalAccount)) { rateLimits = null; models = []; }
+      account = finalAccount;
     }
   }
   const signedIn = Boolean(account?.account?.type);
@@ -2524,6 +2693,7 @@ async function providerSummary(force = false) {
     }
   }
 
+  const openCodeModels = openCodeStarted ? await getOpenCodeModels() : [];
   const providers = [
     {
       id: 'codex',
@@ -2556,7 +2726,7 @@ async function providerSummary(force = false) {
       version: claudeVersion,
       path: claudePath,
       connected: claude.signedIn,
-      chatReady: claude.signedIn,
+      chatReady: claude.signedIn && claude.models.length > 0,
       authMethod: claude.authMethod,
       models: claude.models,
       permissionMode: claude.permissionMode,
@@ -2568,13 +2738,26 @@ async function providerSummary(force = false) {
       installed: Boolean(opencodePath),
       version: opencodeVersion,
       connected: openCodeStarted,
-      chatReady: openCodeStarted,
-      models: await getOpenCodeModels(),
+      chatReady: openCodeStarted && openCodeModels.length > 0,
+      models: openCodeModels,
       detail: !opencodePath
         ? 'OpenCode is not installed on this PC.'
         : openCodeStarted
           ? 'The OpenCode background service is running. OpenCode models appear in Chat.'
           : 'Starting the OpenCode background service. Models will appear when it is ready.',
+    },
+    {
+      id: 'antigravity',
+      name: 'Antigravity',
+      installed: agy.installed,
+      version: agy.version,
+      path: agy.path,
+      connected: agy.signedIn,
+      chatReady: agy.signedIn && agy.models.length > 0,
+      authMethod: agy.authMethod,
+      models: agy.models,
+      permissionMode: agy.permissionMode,
+      detail: agy.detail,
     },
   ];
   if (rateLimits) usageGate.observeRateLimits(rateLimits);
@@ -2627,31 +2810,24 @@ process.on('exit', () => chatDictation.kill());
 let listener = null;
 
 function providerForModel(model) {
-  if (isClaudeModel(model)) return 'claude';
-  if (String(model || '').startsWith('opencode/') || String(model || '').startsWith('opencode-agent/')) return 'opencode';
+  const value = String(model || '').trim();
+  const lower = value.toLowerCase();
+  if (lower === 'antigravity' || lower.startsWith('antigravity/')) return 'antigravity';
+  if (lower === 'opencode' || lower.startsWith('opencode/') || lower.startsWith('opencode-agent/')) return 'opencode';
+  if (isClaudeModel(value)) return 'claude';
   return 'codex';
 }
 
-async function processPendingQueue(session) {
-  if (!session || session.queueDraining || !session.pendingQueue?.length || session.state === 'working') return;
-  session.queueDraining = true;
-  const next = session.pendingQueue.shift();
-  session.queued = session.pendingQueue.length;
-  session.updatedAt = new Date().toISOString();
-  emitSelectedChat(session);
-  try {
-    session.queueError = null;
-    await sendChat(next.message, next.fromVoice, next.cwd, next.model, next.attachments, next.effort, session, next.skill);
-  } catch (err) {
-    session.pendingQueue.unshift(next);
-    session.queued = session.pendingQueue.length;
-    session.error = err.message;
-    session.queueError = err.message;
-    session.updatedAt = new Date().toISOString();
-    emitSelectedChat(session);
-  } finally {
-    session.queueDraining = false;
-  }
+import { drain, restoreQueue } from './delivery.mjs';
+async function processPendingQueue(session, resume=false) {
+  await drain(session, next => withWorkspaceStart(session.cwd, async () => {
+    if (session.state === 'working' || session.queuePaused || (next.threadId && (session.threadId !== next.threadId || session.cwd !== next.cwd || session.model !== next.model || (session.accountId || null) !== next.accountId))) {
+      throw Error('The queue target changed.');
+    }
+    const blocked = usageBlocked(session.provider, session.model);
+    if (blocked) throw Error(blocked.data?.error || 'Usage limit reached.');
+    return sendChat(next.message, false, next.cwd, next.model, [], next.effort, session, next.skill);
+  }), emitSelectedChat, resume);
 }
 
 function speakThenListen(text) {
@@ -2753,8 +2929,12 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
   }
   cwd ||= session.cwd;
 
+  if (session.threadId && session.provider === 'opencode' && model && !/^opencode(?:-agent)?(?:\/|$)/i.test(model)
+    && session.model?.toLowerCase() === `opencode/${model}`.toLowerCase()) {
+    model = session.model;
+  }
   const provider = model ? providerForModel(model) : session.provider || providerForModel(session.model);
-  if (effort && provider === 'claude' && !CLAUDE_EFFORTS.includes(effort)) {
+  if (effort && provider === 'claude' && (!CLAUDE_EFFORTS.includes(effort) || !modelSupportsEffort((await modelsForProvider('claude')).find(item => item.id === (model || session.model)), effort))) {
     throw Error('Choose a reasoning level supported by this Claude model.');
   }
   if (session.threadId) {
@@ -2774,6 +2954,20 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
     throw Error('Choose a working folder before starting a new chat.');
   }
   const existingModel = session.threadId ? session.model : null;
+  session.observedPermission = null;
+  session.executionId = randomUUID();
+  if (session.team?.mode === 'relay') {
+    const activeTeam = teamRelays.get(session.team.id);
+    if (activeTeam?.session === session && activeTeam.expectingLead) {
+      activeTeam.executionId = session.executionId;
+      activeTeam.expectingLead = false;
+    }
+  }
+  if (session.teamParentId && session.runId) {
+    const member = teamRelays.get(session.teamParentId)?.relay.memberForRun(session.runId);
+    if (member?.state === 'working') member.executionId ||= session.executionId;
+  }
+  session.interruptRequested = false;
 
   session.providerHistory = false;
   session.historyFromBackup = false;
@@ -2817,8 +3011,14 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
       return await sendClaude(prompt, model || session.model, cwd, session, { attachments, effort });
     }
 
+    if (provider === 'antigravity') {
+      return await sendAntigravityChat(prompt, model || session.model, cwd, session, { effort });
+    }
+
     if (provider === 'opencode') {
+      session.observedPermission = openCodePermissionMode(await readLibraryConfig());
       void completeOpenCodeTurn(session, prompt, model || session.model, effort, attachments).catch(error => {
+        drivenOpenCodeSessions.delete(String(session.sessionId));
         session.state = 'failed';
         session.error = error.message;
         session.updatedAt = new Date().toISOString();
@@ -2829,7 +3029,11 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
     }
 
     // Codex (ChatGPT) route
-    const permissions = codexPermissionSettings(codexPermissionMode(await readLibraryConfig()));
+    const permissions = session.teamAccess === 'read-only' ? {
+      approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly', networkAccess: false },
+    } : codexPermissionSettings(codexPermissionMode(await readLibraryConfig()));
+    session.observedPermission = session.teamAccess === 'read-only' ? 'read-only'
+      : permissions.sandbox === 'danger-full-access' ? 'full' : permissions.approvalsReviewer === 'auto_review' ? 'auto' : 'ask';
     if (effort) {
       const models = await codexModels();
       const target = models.find(entry => entry.id === (existingModel || model || session.model));
@@ -2840,13 +3044,7 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
     if (!session.threadId) {
       const opts = {};
       if (cwd && isAbsolute(cwd)) opts.cwd = cwd;
-      const models = await rpc('model/list', {});
-      const availableModelIds = (models?.data || [])
-        .map(item => item?.id)
-        .filter(id => typeof id === 'string' && id.length <= 200);
-      const selectedModel = typeof model === 'string' && availableModelIds.includes(model)
-        ? model
-        : availableModelIds[0];
+      const selectedModel = chooseCodexModel(await codexModels(true), model);
       if (selectedModel) opts.model = selectedModel;
       const instructions = await agentInstructionsFor();
       if (instructions.trim()) opts.developerInstructions = instructions;
@@ -2857,6 +3055,9 @@ async function sendChatInWorkspace(message, fromVoice, cwd, model, attachments, 
       session.threadId = started.thread.id;
       ownedChats.set(session.threadId, session);
       session.model = started.model || selectedModel;
+      if ((session.teamParentId || session.team?.mode === 'relay') && model && session.model !== model) {
+        throw Error(`Codex returned ${session.model} instead of ${model}. The team assignment was not sent.`);
+      }
       session.cwd = cwd || started.thread?.cwd || null;
       emitSelectedChat(session);
     }
@@ -2935,6 +3136,7 @@ async function startTeamChat(input) {
   const rawWorkers = workerMode === 'manual' ? input.workers : [];
   if (workerMode === 'manual' && (!Array.isArray(rawWorkers) || rawWorkers.length < 1 || rawWorkers.length > 4)) throw Error('Choose one to four teammates.');
   const workers = (rawWorkers || []).map(member => ({
+    access: member?.access ?? 'write',
     name: typeof member?.name === 'string' ? member.name.trim().slice(0, 48) : '',
     task: typeof member?.task === 'string' ? member.task.trim().slice(0, 1500) : '',
     model: typeof member?.model === 'string' && member.model.trim() ? member.model.trim() : null,
@@ -2944,10 +3146,13 @@ async function startTeamChat(input) {
   if (new Set(workers.map(member => member.name.toLowerCase())).size !== workers.length) throw Error('Give each subagent a different display name.');
   const leadModel = typeof input.leadModel === 'string' && input.leadModel.trim() ? input.leadModel.trim() : null;
   const leadEffort = typeof input.leadEffort === 'string' && input.leadEffort.trim() ? input.leadEffort.trim() : null;
-  const provider = ['codex', 'claude', 'opencode'].includes(input.provider)
+  if ([input.provider, input.workerProvider].some(value => value != null && !['codex', 'claude', 'opencode', 'antigravity'].includes(value))) {
+    throw Error('Choose an available provider for the lead and workers.');
+  }
+  const provider = ['codex', 'claude', 'opencode', 'antigravity'].includes(input.provider)
     ? input.provider
     : providerForModel(leadModel);
-  const providerName = provider === 'codex' ? 'ChatGPT / Codex' : provider === 'claude' ? 'Claude' : 'OpenCode';
+  const providerName = provider === 'codex' ? 'ChatGPT / Codex' : provider === 'claude' ? 'Claude' : provider === 'antigravity' ? 'Antigravity' : 'OpenCode';
   const models = await modelsForProvider(provider);
   if (!models.length) {
     if (provider === 'codex') throw Error(codexExit || 'Connect ChatGPT / Codex and wait for its models to load before starting a team.');
@@ -2959,11 +3164,12 @@ async function startTeamChat(input) {
   if (provider === 'claude' && !claudePath) throw Error('Install Claude Code to run a team with local project access.');
   // Subagents on another provider make this a relayed team: the lead plans
   // and reviews, Intelli-Link runs each assignment on the subagent provider.
-  const requestedWorkerProvider = ['codex', 'claude', 'opencode'].includes(input.workerProvider) ? input.workerProvider
+  const requestedWorkerProvider = ['codex', 'claude', 'opencode', 'antigravity'].includes(input.workerProvider) ? input.workerProvider
     : workers.map(member => member.model && providerForModel(member.model)).find(value => value && value !== provider) || provider;
   if (requestedWorkerProvider !== provider) {
     return startRelayTeam({ input, cwd, workerMode, workers, provider, providerName, models, leadModel, leadEffort, workerProvider: requestedWorkerProvider });
   }
+  if (workers.some(member => member.access !== 'write')) throw Error('Read-only assignments require a mixed team with Codex subagents.');
   const defaultLeadModel = models[0]?.id || null;
   const selectedLeadModel = leadModel || defaultLeadModel;
   const validateChoice = (modelId, effort) => {
@@ -3023,7 +3229,15 @@ async function startTeamChat(input) {
 }
 
 async function startRelayTeam({ input, cwd, workerMode, workers, provider, providerName, models, leadModel, leadEffort, workerProvider }) {
-  const workerName = workerProvider === 'codex' ? 'ChatGPT / Codex' : workerProvider === 'claude' ? 'Claude' : 'OpenCode';
+  const workspaceMode = input.workspaceMode ?? 'isolated';
+  if (!['isolated', 'shared'].includes(workspaceMode)) throw Error('Choose how workers will use this project.');
+  if (workers.some(member => member.access !== 'write' && !(member.access === 'read-only' && workerProvider === 'codex'))) {
+    throw Error('Read-only reviewers require Codex subagents.');
+  }
+  if (workspaceMode === 'shared' && (workerMode !== 'manual' || workers.filter(member => member.access === 'write').length > 1)) {
+    throw Error('Choose manual assignments with at most one writer in the shared folder.');
+  }
+  const workerName = workerProvider === 'codex' ? 'ChatGPT / Codex' : workerProvider === 'claude' ? 'Claude' : workerProvider === 'antigravity' ? 'Antigravity' : 'OpenCode';
   if (workerProvider === 'claude' && !(await claudeAuthStatus()).signedIn) throw Error('Connect Claude in Settings before using Claude subagents.');
   if (workerProvider === 'claude' && !claudePath) throw Error('Install Claude Code so Claude subagents can work in the project folder.');
   const rawWorkerModels = await modelsForProvider(workerProvider);
@@ -3049,7 +3263,7 @@ async function startRelayTeam({ input, cwd, workerMode, workers, provider, provi
   const palette = ['#a7e163', '#7ec8ff', '#d7a7ff', '#ffb36b', '#71dbc6', '#ff8fb2'];
   const team = {
     id: randomUUID(), goal: input.goal.trim(), cwd, state: 'starting', createdAt: new Date().toISOString(),
-    provider, model: selectedLeadModel, workerProvider, workerMode, mode: 'relay', colorPalette: palette,
+    provider, model: selectedLeadModel, workerProvider, workerMode, workspaceMode, mode: 'relay', colorPalette: palette,
     members: workers.map((member, index) => ({ ...member, color: palette[index], state: 'ready', agentThreadId: null })),
   };
   const now = new Date().toISOString();
@@ -3061,29 +3275,27 @@ async function startRelayTeam({ input, cwd, workerMode, workers, provider, provi
   let first = true;
   const relay = createTeamRelay({
     team, workerModels,
+    save: () => emitSelectedChat(session),
     sendLead: async text => {
       const display = first ? `Agent team: ${team.goal}`
         : text.startsWith('## Subagent reports') ? `Subagent reports, round ${team.relay.round}`
         : 'Asked the lead to resend the assignments';
       first = false;
+      if (workspaceBusy(session.state)) throw Error('The lead is already working. The next team message was not sent.');
+      teamRelays.get(team.id).expectingLead = true;
       await sendChat(text, false, cwd, selectedLeadModel, [], leadEffort, session, null, display);
       team.parentThreadId = session.threadId;
       emitSelectedChat(session);
     },
     launchWorker: async ({ member, prompt, model, effort }) => {
-      const snapshot = await launchProviderRun({ task: prompt, cwd, model, effort, worktree: false }, workerProvider);
+      const snapshot = await launchProviderRun({ task: prompt, cwd, model, effort }, workerProvider, { team, member });
       const entry = providerRuns.get(snapshot.id);
-      if (snapshot.state === 'failed') throw Error(snapshot.error || `${member.name} could not start.`);
       member.color ||= palette[team.members.indexOf(member) % palette.length];
-      entry.session.title = `${member.name}: ${member.task}`.slice(0, 120);
-      entry.session.teamParentId = team.id;
-      relayRuns.set(snapshot.id, team.id);
-      // A run that already finished before it was registered settles now.
       if (SETTLED.has(String(entry.session.state || '').toLowerCase())) relayAfterSettle(entry.session);
-      return { runId: snapshot.id, threadId: entry.session.threadId };
+      return { runId: snapshot.id, threadId: entry.session.threadId, actualModel: entry.session.model, actualEffort: entry.session.reasoningEffort };
     },
   });
-  teamRelays.set(team.id, { relay, session, handledLength: 0 });
+  teamRelays.set(team.id, { relay, session });
   try {
     stateStore?.save(session, 'owned');
     stateStore?.setSelectedChatId(canonicalId(session));
@@ -3102,9 +3314,35 @@ async function startRelayTeam({ input, cwd, workerMode, workers, provider, provi
   }
 }
 
+async function controlRelayTeam({ teamId, threadId, action, revision }) {
+  const entry = teamRelays.get(teamId);
+  const stale = () => Object.assign(Error('The team or turn changed. Reopen the team before continuing.'), { status: 409 });
+  if (!entry || !threadId || entry.session.threadId !== threadId || entry.session.team.relay.revision !== revision) throw stale();
+  const { session, relay } = entry;
+  try {
+    if (action === 'confirm') await relay.confirm(revision);
+    else if (['team', 'lead'].includes(action)) {
+      await relay.stop(revision, action, member => {
+        const owner = member ? providerRuns.get(member.runId)?.session : session;
+        const expected = member ? member.executionId : entry.executionId;
+        if (!owner || !expected || owner.executionId !== expected || (member && owner.teamParentId !== teamId)) throw stale();
+        return interruptOwnedChat(owner);
+      });
+    } else throw Error('Choose a team action.');
+    return { team: session.team };
+  } finally {
+    emitSelectedChat(session);
+  }
+}
+
 function providerRunSnapshot(entry) {
   const { run, session } = entry;
   const answer = [...session.messages].reverse().find(message => message.role === 'assistant' && message.text)?.text || '';
+  const rawState = session.state || run.state;
+  const state = rawState === 'idle' && !session.error && answer ? 'completed' : rawState;
+  const completedAt = state === 'completed'
+    ? (run.completedAt ||= session.updatedAt || new Date().toISOString())
+    : run.completedAt || null;
   return {
     ...run,
     provider: session.provider,
@@ -3112,7 +3350,8 @@ function providerRunSnapshot(entry) {
     cwd: session.cwd || run.cwd,
     threadId: session.threadId || run.threadId || null,
     lastActivityAt: session.updatedAt || run.lastActivityAt || run.startedAt,
-    state: session.state || run.state,
+    ...(completedAt ? { completedAt } : {}),
+    state,
     answer,
     error: session.error || null,
     commands: [],
@@ -3129,11 +3368,11 @@ function getWorkspaceRun(id) {
   return entry ? providerRunSnapshot(entry) : listRuns().find(run => run.id === id) || null;
 }
 
-async function launchProviderRun(input, provider) {
-  return withWorkspaceStart(input.cwd, () => launchProviderRunInWorkspace(input, provider));
+async function launchProviderRun(input, provider, assignment = null) {
+  return withWorkspaceStart(input.cwd, () => launchProviderRunInWorkspace(input, provider, assignment));
 }
 
-async function launchProviderRunInWorkspace(input, provider) {
+async function launchProviderRunInWorkspace(input, provider, assignment) {
   const reservation = runAdmission.reserve(1).take();
   let activeRunId = null;
   try {
@@ -3146,6 +3385,11 @@ async function launchProviderRunInWorkspace(input, provider) {
     if (!(await claudeAuthStatus()).signedIn) throw Error('Connect Claude in Settings before launching an agent.');
     if (!claudePath) throw Error('Install Claude Code to run an agent with local project access.');
   }
+  if (provider === 'antigravity') {
+    const agy = await antigravityAuthStatus();
+    if (!agy.installed) throw Error('Install Antigravity CLI (agy) before launching an Antigravity agent.');
+    if (!agy.signedIn) throw Error('Sign in to Antigravity in Agent connections before launching an agent.');
+  }
   const models = await modelsForProvider(provider);
   if (!models.length) throw Error(provider === 'opencode' ? 'OpenCode has no available models yet. Start OpenCode and wait for its models to load.' : `No ${provider} models are available.`);
   // With no model chosen, the default is the first model that still has usage.
@@ -3153,15 +3397,25 @@ async function launchProviderRunInWorkspace(input, provider) {
   const blocked = usageGate.check({ provider, model: selectedModel });
   if (blocked) throw Object.assign(new Error(blocked.error), { status: 429, code: 'usage-limit' });
   const model = models.find(item => item.id === selectedModel);
-  if (!model || providerForModel(selectedModel) !== provider) throw Error(`Choose an available model from ${provider === 'codex' ? 'ChatGPT / Codex' : provider === 'claude' ? 'Claude' : 'OpenCode'}.`);
+  if (!model || providerForModel(selectedModel) !== provider) throw Error(`Choose an available model from ${provider === 'codex' ? 'ChatGPT / Codex' : provider === 'claude' ? 'Claude' : provider === 'antigravity' ? 'Antigravity' : 'OpenCode'}.`);
   if (input.effort && !modelSupportsEffort(model, input.effort)) {
     throw Error(`Choose a reasoning level supported by ${model.displayName || model.id}.`);
   }
-  const id = randomUUID();
+  const id = assignment?.member.runId || randomUUID();
   let runCwd = cwd;
   let branch = null;
   let project = {};
-  if (input.worktree === true) {
+  if (assignment) {
+    const { team, member } = assignment;
+    if (team.relay.awaiting !== 'launching' || team.cwd !== cwd) throw Error('Team launch cancelled or project folder changed.');
+    project = await createTeamWorkspace(team.cwd, member);
+    runCwd = member.cwd;
+    branch = member.branch || null;
+    Object.assign(project, {
+      teamParentId: team.id, parentThreadId: team.parentThreadId, assignmentId: member.assignmentId,
+      workerName: member.name, teamAccess: member.access, requestedModel: member.requestedModel, requestedEffort: member.requestedEffort,
+    });
+  } else if (input.worktree === true) {
     let root;
     try {
       const result = await execFileAsync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { windowsHide: true, timeout: 10000 });
@@ -3182,13 +3436,14 @@ async function launchProviderRunInWorkspace(input, provider) {
   }
 
   const run = {
-    id, title: input.task.trim(), cwd: runCwd, branch, state: 'starting',
+    id, title: assignment ? `${assignment.member.name}: ${assignment.member.task}`.slice(0, 120) : input.task.trim(), cwd: runCwd, branch, state: 'starting',
     ...project,
     provider, model: model.displayName || model.id, effort: input.effort || null, startedAt: new Date().toISOString(), answer: '', error: null, commands: [],
   };
   const session = {
     provider, threadId: null, sessionId: null, model: selectedModel, state: 'idle', messages: [], usage: null,
-    error: null, cwd: runCwd, title: input.task.trim(), workType: 'agent', runId: id,
+    error: null, cwd: runCwd, title: run.title, workType: 'agent', runId: id,
+    ...(assignment ? { teamParentId: run.teamParentId, parentThreadId: run.parentThreadId, assignmentId: run.assignmentId, teamAccess: run.teamAccess } : {}),
     createdAt: run.startedAt, updatedAt: run.startedAt,
   };
   // A run that used the default model is retried once on the next model with
@@ -3199,6 +3454,11 @@ async function launchProviderRunInWorkspace(input, provider) {
   reservation.activate(id);
   activeRunId = id;
   try {
+    if (assignment) {
+      stateStore?.saveAgentRuns(allRunSnapshots());
+      if (assignment.team.relay.awaiting !== 'launching') throw Error('Team launch cancelled.');
+      relayRuns.set(id, assignment.team.id);
+    }
     await sendChat(input.task.trim(), false, runCwd, selectedModel, [], input.effort || null, session, null, input.task.trim());
     run.state = session.state;
   } catch (error) {
@@ -3224,19 +3484,7 @@ async function interruptProviderRun(id) {
   if (!['starting', 'working', 'responding', 'running'].includes(String(session.state || '').toLowerCase())) {
     throw Error('This agent has already finished.');
   }
-  if (session.provider === 'opencode' && session.sessionId) {
-    const result = await opencodeFetch('/api/session/' + encodeURIComponent(session.sessionId) + '/interrupt', { method: 'POST' });
-    finishOpenCodeTurn(session, 'interrupted');
-    return { ok: true, interrupted: Boolean(result?.data?.interrupted) };
-  }
-  if (session.provider === 'claude') {
-    const process = providerRunProcesses.get(id);
-    if (!process || process.killed) throw Error('Claude did not expose a running process to stop. Refresh the task status and try again.');
-    session.interruptRequested = true;
-    process.kill('SIGTERM');
-    return { ok: true, interrupted: true };
-  }
-  throw Error('This provider does not have an active task to stop.');
+  return interruptOwnedChat(session);
 }
 
 function openCodeModelTarget(models, model) {
@@ -3252,8 +3500,9 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
   if (target?.raw?.context_window) session.contextWindow = target.raw.context_window;
 
   if (!session.sessionId) {
+    const promptTitle = String(session.title || message || '').replace(/\s+/g, ' ').trim().slice(0, 90);
     const sessionBody = {
-      title: session.title || 'Intelli-Link Session',
+      title: promptTitle || 'Intelli-Link Session',
       location: session.cwd && isAbsolute(session.cwd) ? { directory: resolve(session.cwd) } : undefined,
     };
     if (!sessionBody.location) throw Error('Choose a working folder before creating an OpenCode session.');
@@ -3300,7 +3549,7 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
     name: basename(path),
   }));
   const text = byPath.length ? [message, '', 'Attached files (open each one before answering):', ...byPath.map(path => `- ${path}`)].join('\n') : message;
-  drivenOpenCodeSessions.add(String(session.sessionId));
+  drivenOpenCodeSessions.set(String(session.sessionId), session.observedPermission || 'ask');
   await opencodeFetch(endpoint + '/prompt', {
     method: 'POST',
     body: JSON.stringify({ text, ...(files.length ? { files } : {}) }),
@@ -3308,14 +3557,16 @@ async function completeOpenCodeTurn(session, message, model, effort = null, atta
   void startOpenCodeEvents();
   scheduleOpenCodeSync(session, 250);
 
+  const execution = session.executionId;
   // The event stream drives the UI. This loop is the safety net when the
   // stream is unavailable, and it finalises the turn once the server is idle.
   const started = Date.now();
   while (session.state === 'working' && Date.now() - started < 30 * 60 * 1000) {
     await new Promise(resolve => setTimeout(resolve, 1500));
-    if (session.state !== 'working') break;
+    if (session.state !== 'working' || session.executionId !== execution) break;
     await syncOpenCodeSession(session).catch(() => {});
     const active = await opencodeFetch('/api/session/active').catch(() => null);
+    if (session.state !== 'working' || session.executionId !== execution) break;
     if (Date.now() - started > 2500 && active?.data && !activeSessionIds(active).has(String(session.sessionId))) {
       finishOpenCodeTurn(session, 'completed');
       break;
@@ -3334,76 +3585,117 @@ try {
   appendLog('node:sqlite is unavailable. Use Node 22+ for live session logs.');
 }
 
+// A test preview isolates Intelli-Link's writable store. The provider's own
+// read-only history must follow the same home as the app-server listing.
+const providerHistoryHome = process.env.CODEX_HOME || join(homedir(), '.codex');
 let dbPathCache = { at: 0, path: null };
 async function findStateDb() {
   if (Date.now() - dbPathCache.at < 15000 && dbPathCache.path) return dbPathCache.path;
   let best = null;
   let bestNumber = -1;
   try {
-    for (const entry of await readdir(CODEX_HOME)) {
+    for (const entry of await readdir(providerHistoryHome)) {
       const match = /^state_(\d+)\.sqlite$/i.exec(entry);
       if (!match) continue;
       const number = Number(match[1]);
-      if (number > bestNumber) { bestNumber = number; best = join(CODEX_HOME, entry); }
+      if (number > bestNumber) { bestNumber = number; best = join(providerHistoryHome, entry); }
     }
   } catch {}
   dbPathCache = { at: Date.now(), path: best };
   return best;
 }
 
+async function sqliteSignature(path) {
+  const [main, wal] = await Promise.all([
+    stat(path).catch(() => null),
+    stat(`${path}-wal`).catch(() => null),
+  ]);
+  if (!main) return '';
+  return `${path}:${main.mtimeMs}:${main.size}:${wal?.mtimeMs || 0}:${wal?.size || 0}`;
+}
+
+let indexedCodexCache = { sig: '', rows: null };
 // The local CLI index remains readable while the provider is initializing or offline.
 async function indexedCodexThreads() {
   const path = await findStateDb();
   if (!DatabaseSync || !path) return [];
+  const sig = await sqliteSignature(path);
+  if (sig && indexedCodexCache.sig === sig && indexedCodexCache.rows) return indexedCodexCache.rows;
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(threads)').all().map(row => row.name));
     if (!columns.has('id') || !columns.has('archived') || !columns.has('source')) return [];
     const fields = ['id','name','title','preview','cwd','model','created_at','updated_at','source'].filter(key => columns.has(key));
     const rows = db.prepare(`SELECT ${fields.join(',')} FROM threads WHERE archived = 0 AND source IN ('cli','vscode','appServer','exec')`).all();
-    return rows.map(row => ({
+    const mapped = rows.map(row => ({
       id: row.id, provider: 'codex', name: row.name || row.title || row.preview,
       cwd: row.cwd, model: row.model, source: row.source,
       updatedAt: row.updated_at, createdAt: row.created_at,
     }));
+    indexedCodexCache = { sig, rows: mapped };
+    return mapped;
   } finally { db.close(); }
 }
 
+let codexUsageCache = { sig: '', days: 0, entries: null };
 // Codex records a running token total per thread, not per message, so its
 // windows count the threads active in each window. OpenAI publishes no price
 // list the app can rely on here, so Codex cost is left unknown.
 async function codexUsageEntries(days = 31) {
   const path = await findStateDb();
   if (!DatabaseSync || !path) return [];
+  const sig = await sqliteSignature(path);
+  if (sig && codexUsageCache.sig === sig && codexUsageCache.days === days && codexUsageCache.entries) {
+    return codexUsageCache.entries;
+  }
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const columns = new Set(db.prepare('PRAGMA table_info(threads)').all().map(row => row.name));
     if (!columns.has('tokens_used') || !columns.has('updated_at')) return [];
     const rows = db.prepare('SELECT updated_at, tokens_used, model FROM threads WHERE tokens_used > 0').all();
     const since = Date.now() - days * 86_400_000;
-    return rows.map(row => {
+    const entries = rows.map(row => {
       const raw = Number(row.updated_at);
       return { at: raw < 1e12 ? raw * 1000 : raw, model: row.model || null, usage: { inputTokens: Number(row.tokens_used) || 0 } };
     }).filter(entry => entry.at >= since);
+    codexUsageCache = { sig, days, entries };
+    return entries;
   } catch { return []; } finally { db.close(); }
 }
 
 let usageSummaryCache = { at: 0, data: null };
+let usageSummaryPending = null;
 async function usageSummary() {
-  if (Date.now() - usageSummaryCache.at < 60_000 && usageSummaryCache.data) return usageSummaryCache.data;
-  const claude = (await claudeUsageEntries().catch(() => [])).map(entry => ({
-    at: entry.at, model: entry.model,
-    usage: { inputTokens: entry.raw.input_tokens, outputTokens: entry.raw.output_tokens, cacheReadTokens: entry.raw.cache_read_input_tokens, cacheWriteTokens: entry.raw.cache_creation_input_tokens },
-    raw: entry.raw,
-  }));
-  const claudePrice = (model, usage, entry) => (model && isClaudeModel(model) ? anthropicCostUsd(model, entry?.raw || {}) : null);
-  const data = {
-    claude: summarizeUsage(claude.filter(entry => entry.model !== '<synthetic>'), Date.now(), claudePrice),
-    codex: summarizeUsage(await codexUsageEntries().catch(() => []), Date.now(), () => null),
-    note: 'Cost is an estimate at Anthropic API prices. Subscription plans are billed by plan, not per token.',
+  const age = Date.now() - usageSummaryCache.at;
+  if (usageSummaryCache.data && age < 60_000) return usageSummaryCache.data;
+  const build = () => {
+    usageSummaryPending ??= (async () => {
+      const [claudeRaw, codexRaw] = await Promise.all([
+        claudeUsageEntries().catch(() => []),
+        codexUsageEntries().catch(() => []),
+      ]);
+      const claude = claudeRaw.map(entry => ({
+        at: entry.at, model: entry.model,
+        usage: { inputTokens: entry.raw.input_tokens, outputTokens: entry.raw.output_tokens, cacheReadTokens: entry.raw.cache_read_input_tokens, cacheWriteTokens: entry.raw.cache_creation_input_tokens },
+        raw: entry.raw,
+      }));
+      const now = Date.now();
+      const claudePrice = (model, usage, entry) => (model && isClaudeModel(model) ? anthropicCostUsd(model, entry?.raw || {}) : null);
+      const data = {
+        claude: summarizeUsage(claude.filter(entry => entry.model !== '<synthetic>'), now, claudePrice),
+        codex: summarizeUsage(codexRaw, now, () => null),
+        note: 'Cost is an estimate at Anthropic API prices. Subscription plans are billed by plan, not per token.',
+      };
+      usageSummaryCache = { at: Date.now(), data };
+      return data;
+    })().finally(() => { usageSummaryPending = null; });
+    return usageSummaryPending;
   };
-  usageSummaryCache = { at: Date.now(), data };
-  return data;
+  if (usageSummaryCache.data) {
+    void build().catch(() => {});
+    return usageSummaryCache.data;
+  }
+  return build();
 }
 
 async function sessionRecord(id) {
@@ -3414,7 +3706,8 @@ async function sessionRecord(id) {
   try {
     const columns = db.prepare('PRAGMA table_info(threads)').all().map(column => column.name);
     const tokenColumn = columns.includes('tokens_used') ? 'tokens_used' : 'NULL AS tokens_used';
-    const statement = db.prepare(`SELECT rollout_path, ${tokenColumn} FROM threads WHERE id = ?`);
+    const details = ['cwd','model','reasoning_effort','approval_mode','sandbox_policy'].filter(key=>columns.includes(key));
+    const statement = db.prepare(`SELECT ${['rollout_path',tokenColumn,...details].join(',')} FROM threads WHERE id = ?`);
     return statement.get(id);
   } finally {
     db.close();
@@ -3431,32 +3724,28 @@ async function recentConversation(id) {
   try {
     const info = await handle.stat();
     const cached = recentConversationCache.get(record.rollout_path);
-    if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs) {
+    if (cached && cached.ino === info.ino && cached.birth === info.birthtimeMs && cached.size === info.size && cached.mtimeMs === info.mtimeMs) {
       return { ...cached.result, messages: cached.result.messages.slice(), observedAt: new Date().toISOString(), unchanged: true };
     }
-    const size = Math.min(info.size, 16_000_000);
-    const buffer = Buffer.alloc(size);
-    const { bytesRead } = await handle.read(buffer, 0, size, info.size - size);
-    const data = buffer.subarray(0, bytesRead);
-    const start = size < info.size ? data.indexOf(10) + 1 : 0;
-    const lines = data.toString('utf8', start).split('\n');
-    let offset = info.size - size + start;
-    const messages = [];
-    const commands = new Map();
-    let observedState = 'unknown';
-    let usage = null;
-    let activeTurn = null;
-    let textTruncated = false;
+    const { append, lines, offset: firstByte, checkpoint } = await readRolloutTail(handle, info, cached);
+    let offset = firstByte;
+    const messages = append ? cached.result.messages.map(item => ({...item})) : [];
+    const commands = new Map(messages.filter(item => item.role === 'tool').map(item => [item.id,item]));
+    const lifecycle = append ? {...cached.lifecycle} : { observedState: 'unknown', usage: null, activeTurn: null, compaction: null };
+    let sandbox = null;
+    try { sandbox = JSON.parse(record.sandbox_policy); } catch {}
+    let settings = codexTurnSettings({model:record.model, effort:record.reasoning_effort, approval_policy:record.approval_mode, sandbox_policy:sandbox});
+    if (append) settings = cached.settings;
+    let textTruncated = append ? cached.result.historyTruncated : firstByte > 0;
     for (const line of lines) {
       const lineOffset = offset;
       offset += Buffer.byteLength(line) + 1;
       let entry;
       try { entry = JSON.parse(line); } catch { continue; }
       const payload = entry.payload;
-      if (entry.type === 'event_msg' && payload?.type === 'task_started') observedState = 'active';
-      if (entry.type === 'event_msg' && ['task_complete', 'turn_aborted'].includes(payload?.type)) observedState = 'idle';
-      if (entry.type === 'event_msg' && payload?.type === 'token_count' && payload.info) usage = payload.info;
-      if (entry.type === 'event_msg' && payload?.type === 'turn_started' && payload.turn_id) activeTurn = payload.turn_id;
+      if (entry.type === 'turn_context' && payload) settings = codexTurnSettings(payload);
+      const marker = observeCodexEvent(lifecycle, entry);
+      if (marker) messages.push(marker);
       const shellEvent = entry.type === 'event_msg' && ['exec_command_begin','exec_command_end'].includes(payload?.type);
       const toolCall = entry.type === 'response_item' && ['function_call','custom_tool_call'].includes(payload?.type);
       const toolResult = entry.type === 'response_item' && ['function_call_output','custom_tool_call_output'].includes(payload?.type) && commands.has(payload.call_id);
@@ -3503,20 +3792,20 @@ async function recentConversation(id) {
       }
       if (visibleText || attachments.length) {
         if (visibleText.length > 8000) textTruncated = true;
-        messages.push({ role: payload.role, text: visibleText.slice(0, 8000), time: entry.timestamp, attachments });
+        messages.push({ id: 'record:'+lineOffset, role: payload.role, text: visibleText.slice(0, 8000), time: entry.timestamp, attachments });
       }
     }
     const result = {
+      ...settings,
+      ...(record.cwd ? { cwd: record.cwd } : {}),
       messages: messages.slice(-2000),
-      historyTruncated: size < info.size || messages.length > 2000 || textTruncated,
+      historyTruncated: messages.length > 2000 || textTruncated,
       tokensUsed: record.tokens_used,
-      usage,
-      observedState,
-      activeTurn,
+      ...lifecycle,
       source: 'local session log',
       observedAt: new Date().toISOString(),
     };
-    recentConversationCache.set(record.rollout_path, { size: info.size, mtimeMs: info.mtimeMs, result });
+    recentConversationCache.set(record.rollout_path, { ...checkpoint, lifecycle, settings, result });
     if (recentConversationCache.size > 8) recentConversationCache.delete(recentConversationCache.keys().next().value);
     return { ...result, messages: result.messages.slice() };
   } finally {
@@ -3709,7 +3998,7 @@ async function readLibraryConfig() {
   for (const key of Object.keys(extra)) {
     if (typeof parsed?.extra?.[key] === 'string') extra[key] = parsed.extra[key];
   }
-  libraryCache = { ...parsed, extra };
+  libraryCache ??= { ...parsed, extra };
   return libraryCache;
 }
 
@@ -3728,12 +4017,26 @@ function codexPermissionMode(config) {
   return ['ask', 'auto', 'full'].includes(config?.codexPermissionMode) ? config.codexPermissionMode : 'ask';
 }
 
-async function writeLibraryConfig(patch) {
+let configWrites = Promise.resolve();
+function writeLibraryConfig(patch) {
+  const update = configWrites.then(() => persistLibraryConfig(patch));
+  configWrites = update.catch(() => {});
+  return update;
+}
+
+async function persistLibraryConfig(patch) {
   const current = await readLibraryConfig();
   const next = { ...current, ...patch, extra: { ...current.extra, ...(patch.extra || {}) }, updatedAt: new Date().toISOString() };
   await mkdir(LIBRARY_DIR, { recursive: true });
-  await writeFile(SOURCES_FILE, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
-  libraryCache = next;
+  const temporary = SOURCES_FILE + '.' + randomUUID() + '.tmp';
+  try {
+    await writeFile(temporary, JSON.stringify(next,null,2) + '\n', {encoding:'utf8',flag:'wx',mode:0o600});
+    await rename(temporary,SOURCES_FILE);
+    libraryCache = next;
+    providerCatalog.invalidate();
+  } finally {
+    await rm(temporary,{force:true}).catch(()=>{});
+  }
   return next;
 }
 
@@ -3964,7 +4267,7 @@ function parseBody(bodyText) {
   return value;
 }
 
-// The session list and provider summary each take over a second to build
+// The session list can take over a second to build
 // (several providers, databases and transcripts). The window gets the last
 // result at once while a fresh one is built in the background.
 const routeCache = new Map();
@@ -4041,27 +4344,36 @@ async function loadChatThread(input) {
     await syncOpenCodeSession(selected, { quick: true }).catch(() => {});
     await syncOpenCodeInbox(selected).catch(() => {});
   }
+  if (input.provider === 'antigravity' || cached?.provider === 'antigravity' || selected?.provider === 'antigravity') {
+    if (!selected) {
+      if (!cached) return { error: { status: 404, data: { error: 'This Antigravity chat is unavailable on this computer.' } } };
+      selected = {
+        ...cached,
+        provider: 'antigravity',
+        threadId: cached.threadId || input.threadId,
+        sessionId: cached.sessionId || null,
+        model: cached.model || null,
+        state: cached.state || 'idle',
+        messages: Array.isArray(cached.messages) ? cached.messages : [],
+        usage: cached.usage || null,
+        error: cached.error || null,
+        cwd: cached.cwd || null,
+        createdAt: cached.createdAt || new Date().toISOString(),
+        updatedAt: cached.updatedAt || new Date().toISOString(),
+      };
+      ownedChats.set(selected.threadId, selected);
+    }
+    return { selected };
+  }
   if (!selected) {
-    // Reading the saved history and resuming the thread in the Codex app server are independent: do both at once.
-    const [history, resumed] = await Promise.all([
-      recentConversation(input.threadId).catch(() => ({ messages: [], usage: null })),
-      child ? rpc('thread/resume', { threadId: input.threadId }).catch(() => null) : null,
-    ]);
+    // Viewing a thread must never acquire a writer or change the provider session.
     selected = {
       ...cached,
-      provider: 'codex',
-      threadId: input.threadId,
-      sessionId: null,
-      model: resumed?.model || history?.model || cached?.model || null,
-      state: 'idle',
-      messages: history?.messages || [],
-      providerHistory: true,
-      historyTruncated: Boolean(history?.historyTruncated),
-      usage: history?.usage || null,
-      error: null,
-      cwd: resumed?.thread?.cwd || history?.cwd || cached?.cwd || null,
-      createdAt: resumed?.thread?.createdAt || history?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      provider: 'codex', threadId: input.threadId, sessionId: null,
+      model: cached?.model || null, state: 'idle',
+      messages: cached?.messages || [], providerHistory: true, usage: cached?.usage || null,
+      error: null, cwd: cached?.cwd || null,
+      createdAt: cached?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
     ownedChats.set(input.threadId, selected);
   }
@@ -4083,6 +4395,7 @@ const scheduleRoutes = createScheduleRoutes({
   codexReady: () => Boolean(child && codexInitialized),
   codexOffline: () => codexExit,
   codexModels: () => codexModels(),
+  modelsForProvider: provider => modelsForProvider(provider),
   parseBody: text => parseBody(text),
 });
 const codexRoutes = createCodexRoutes(() => ({
@@ -4095,8 +4408,8 @@ const codexRoutes = createCodexRoutes(() => ({
   parseBody,
   readLibraryConfig,
   recordCodexLogin,
-  resetAccountCache: () => { accountCache = { at: 0, data: null }; },
-  resetModelsCache: () => { modelsCache = { at: 0, data: null }; },
+  resetAccountCache: () => { accountCache.invalidate(); },
+  resetModelsCache: () => { invalidateCodexCatalog(); },
   rpc,
   snapshotCodexAccount,
   writeLibraryConfig,
@@ -4143,7 +4456,7 @@ const chatRoutes = createChatRoutes(() => ({
   emit,
   emitSelectedChat,
   externalSessionMessage,
-  finishOpenCodeTurn,
+  interruptOwnedChat,
   forkContextFrom,
   handleRoute,
   loadChatThread,
@@ -4198,6 +4511,7 @@ const workspaceRoutes = createWorkspaceRoutes(() => ({
   CODEX_HOME,
   parseBody,
   startTeamChat,
+  controlRelayTeam,
   rememberWorkspaceRoot: path => stateStore?.rememberWorkspaceRoot(path),
 }));
 
@@ -4268,6 +4582,7 @@ async function sendWorkspaceReview(run, message) {
 }
 
 const workspaceReviewRoutes = createWorkspaceReviewRoutes({
+  store: () => stateStore,
   getRun: getWorkspaceRun,
   removeRunWorktree: discardWorkspaceRun,
   sendFeedback: sendWorkspaceReview,
@@ -4298,7 +4613,7 @@ const resolveWorkspaceTarget = createWorkspaceTargetResolver({
   ],
   getActiveWork: () => [...ownedChats.values(), ...allRunSnapshots()],
   forbidden: root => Boolean(unsafeExtraRoot(root, EXTRA_ROOT_LIMITS)) ||
-    [CODEX_HOME, join(homedir(), '.ssh'), join(homedir(), '.claude'), join(homedir(), '.config', 'opencode')]
+    [CODEX_HOME, providerHistoryHome, join(homedir(), '.ssh'), join(homedir(), '.claude'), join(homedir(), '.config', 'opencode')]
       .some(path => root.toLowerCase() === path.toLowerCase() || inside(root, path) || inside(path, root)),
   isReviewing: id => workspaceReviewRoutes.isReviewing?.(id),
 });
@@ -4378,6 +4693,12 @@ const voiceRoutes = createVoiceRoutes(() => ({
 }));
 
 const runsRoutes = createRunsRoutes(() => ({
+  pendingRequests: () => [
+    ...approvals.values(),
+    ...[...openForms.list(), ...openPermissions.list()].map(({params}) => ({
+      params: {threadId: openCodeSessions.get(params.threadId)?.threadId || params.threadId},
+    })),
+  ],
   FULL_ACCESS_UNCONFIRMED,
   agentInstructionsFor,
   clearFinishedRuns,
@@ -4445,7 +4766,16 @@ const claudeRoutes = createClaudeRoutes({
   saveKey: (key, label) => saveAnthropicKey(key, label),
   clearAuth: () => clearClaudeAuth(),
   writeConfig: change => writeLibraryConfig(change),
-  resetStatus: () => { claudeStatusCache = { at: 0, data: null }; },
+  resetStatus: () => { invalidateClaudeCatalog(); },
+});
+
+const antigravityRoutes = createAntigravityRoutes({
+  parseBody: text => parseBody(text),
+  authStatus: refresh => antigravityAuthStatus(refresh),
+  startLogin: () => startAntigravityLogin(),
+  readConfig: () => readLibraryConfig(),
+  writeConfig: change => writeLibraryConfig(change),
+  resetStatus: () => { agyStatusCache = { at: 0, value: null }; },
 });
 
 const accountRoutes = createAccountRoutes({
@@ -4453,13 +4783,14 @@ const accountRoutes = createAccountRoutes({
   parseBody: text => parseBody(text),
   claudeLogout: () => claudePath ? runProcess(claudePath, ['auth', 'logout'], { timeout: 12000, env: claudeEnv(null, null, true) }) : null,
   forgetSecret: id => accountSecrets.delete(id),
-  resetClaudeStatus: () => { claudeStatusCache = { at: 0, data: null }; },
+  resetClaudeStatus: () => { invalidateClaudeCatalog(); },
   clearClaudeUsage: () => clearClaudeUsage(),
   codexBusy: () => codexBusy(),
   switchCodexAccount: id => switchCodexAccount(id),
-  codexSignOut: async () => { await rpc('account/logout', {}, 20000).catch(() => null); accountCache = { at: 0, data: null }; },
+  codexSignOut: async () => { await rpc('account/logout', {}, 20000).catch(() => null); accountCache.invalidate(); },
   getChat: id => ownedChats.get(id),
   claudeAuthStatus: () => claudeAuthStatus(),
+  antigravityAuthStatus: () => antigravityAuthStatus(),
   refreshClaudeUsage: () => refreshClaudeUsage(),
   openCodeAccounts,
   opencodeServiceRunning: () => opencodeServiceRunning(),
@@ -4469,7 +4800,7 @@ const accountRoutes = createAccountRoutes({
 
 async function handleRoute(method, pathname, searchParams, bodyText, fresh = false) {
   if (!fresh && method === 'GET' && pathname === '/threads') {
-    const result = await cachedRoute('threads', 3000, () => handleRoute(method, pathname, searchParams, bodyText, true));
+    const result = await cachedRoute('threads', 5000, () => handleRoute(method, pathname, searchParams, bodyText, true));
     // Provider history can be cached, but running turns must reflect this instant.
     const activeIds = [...ownedChats.values()]
       .filter(session => ['working', 'responding', 'running'].includes(session.state))
@@ -4477,23 +4808,25 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
     return { ...result, data: { ...result.data, workingThreadIds: activeIds } };
   }
   if (!fresh && method === 'GET' && pathname === '/providers') {
-    if (searchParams.get('refresh') !== 'true') {
-      return cachedRoute('providers', 30000, async () => {
-        await versionsReady;
-        return handleRoute(method, pathname, searchParams, bodyText, true);
-      });
+    const refresh = searchParams.get('refresh') === 'true';
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await providerCatalog.read(async () => {
+          await versionsReady;
+          return handleRoute(method, pathname, searchParams, bodyText, true);
+        }, refresh && attempt === 0);
+      } catch (error) {
+        if (attempt < 2 && /provider catalog changed/i.test(String(error?.message || ''))) continue;
+        throw error;
+      }
     }
-    await versionsReady;
-    const result = await handleRoute(method, pathname, searchParams, bodyText, true);
-    if (result?.status === 200) routeCache.set('providers', { at: Date.now(), result });
-    return result;
   }
   // A change may alter cached lists; keep the expensive /providers snapshot warm
   // unless the mutation actually touches providers, accounts, login or settings.
   if (method !== 'GET') {
-    const touchesProviders = /^\/(?:providers|accounts|auth|login|logout|codex|claude|opencode|settings)/i.test(pathname);
-    for (const [key, entry] of routeCache.entries()) {
-      if (key === 'providers' && !touchesProviders) continue;
+    const touchesProviders = /^\/(?:providers|accounts|auth|login|logout|codex|claude|opencode|antigravity|settings)/i.test(pathname);
+    if (touchesProviders) providerCatalog.invalidate();
+    for (const entry of routeCache.values()) {
       entry.at = 0;
     }
   }
@@ -4551,6 +4884,9 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   const claudeResult = await claudeRoutes.handle(method, pathname, searchParams, bodyText);
   if (claudeResult) return claudeResult;
 
+  const antigravityResult = await antigravityRoutes.handle(method, pathname, searchParams, bodyText);
+  if (antigravityResult) return antigravityResult;
+
   const instructionsRoutesResult = await instructionsRoutes.handle(method, pathname, bodyText);
   if (instructionsRoutesResult) return instructionsRoutesResult;
 
@@ -4560,7 +4896,9 @@ async function handleRoute(method, pathname, searchParams, bodyText, fresh = fal
   if (workspaceFileResult) return workspaceFileResult;
   const workspaceReviewResult = await workspaceReviewRoutes.handle(method, pathname, searchParams, bodyText);
   if (workspaceReviewResult) {
-    if (workspaceReviewResult.data?.ok) queueRunEvent(workspaceReviewResult.data.runId);
+    if (workspaceReviewResult.data?.ok && ['merge', 'feedback', 'discard'].includes(workspaceReviewResult.data.action)) {
+      queueRunEvent(workspaceReviewResult.data.runId);
+    }
     return workspaceReviewResult;
   }
 
@@ -4855,19 +5193,31 @@ await ensureLibrary();
 
 stateStore = openStateStore(join(LIBRARY_DIR, 'intelli-link.sqlite'));
 const savedRuns = stateStore.agentRuns();
-restoreRuns(savedRuns.filter(run => !run.provider || run.provider === 'codex'));
+restoreRuns(savedRuns.filter(run => !run.provider || (run.provider === 'codex' && !run.teamParentId)));
 removePendingFolders().catch(() => {});
 scheduleService = createScheduleService({
   store: stateStore,
   policyVerified: true,
   dispatch: async (definition, occurrence) => {
+    const provider = String(definition.provider || 'codex').toLowerCase();
+    if (provider !== 'codex') {
+      return withWorkspaceStart(definition.cwd, async () => launchProviderRun({
+        task: definition.task, cwd: definition.cwd, model: definition.model, effort: definition.effort,
+        origin: `schedule:${definition.id}`,
+      }, provider));
+    }
     if (!child || !codexInitialized) throw new Error(codexExit || 'ChatGPT / Codex is offline.');
     return withWorkspaceStart(definition.cwd, async () => launchRun({
       task: definition.task, cwd: definition.cwd, model: definition.model, effort: definition.effort,
       unattendedPolicyVersion: 'codex-workspace-write-v1', origin: `schedule:${definition.id}`,
     }, rpc, await agentInstructionsFor().catch(() => '')));
   },
-  getRun: id => listRuns().find(run => run.id === id) || null,
+  getRun: id => {
+    const codexRun = listRuns().find(run => run.id === id);
+    if (codexRun) return codexRun;
+    const prov = providerRuns.get(id);
+    return prov ? providerRunSnapshot(prov) : null;
+  },
 });
 // Start Windows sleep detection in the background so PowerShell startup (~1.2s)
 // never blocks the companion from answering /health and /state immediately.
@@ -4907,11 +5257,12 @@ scheduleService.setAvailable(false);
 await scheduleService.start().catch(error => appendLog(`Scheduled runs are unavailable: ${error.message}`));
 const restoredChats = stateStore.restoreOwnedChats();
 for (const session of restoredChats) {
+  restoreQueue(session);
   if (session.threadId) ownedChats.set(session.threadId, session);
   if (session.provider === 'opencode' && session.sessionId) openCodeSessions.set(session.sessionId, session);
 }
 for (const run of savedRuns) {
-  if (!['claude', 'opencode'].includes(run.provider)) continue;
+  if (!['claude', 'opencode'].includes(run.provider) && !run.teamParentId) continue;
   const session = restoredChats.find(item => item.runId === run.id) || {
     provider: run.provider, threadId: run.threadId, cwd: run.cwd, model: run.model, messages: [],
   };

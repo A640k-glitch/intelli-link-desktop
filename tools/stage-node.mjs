@@ -1,3 +1,4 @@
+import './vendor-notices.mjs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 const folder = new URL('../src-tauri/target/bundled-node/',import.meta.url);
 await mkdir(folder,{recursive:true});

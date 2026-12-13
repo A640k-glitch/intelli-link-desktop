@@ -9,7 +9,14 @@ export function recordFeedback(list, entry, max = 6) {
   const text = String(entry?.text || '').trim();
   const previous = Array.isArray(list) ? list : [];
   if (!text) return previous;
-  const item = { text, threadId: entry.threadId || '', title: entry.title || '', at: entry.at ?? Date.now(), status: entry.status || 'Queued' };
+  const item = {
+    text,
+    ...(entry.messageId ? { messageId: entry.messageId } : {}),
+    threadId: entry.threadId || '',
+    title: entry.title || '',
+    at: entry.at ?? Date.now(),
+    status: entry.status || 'Queued',
+  };
   return [item, ...previous].slice(0, max);
 }
 
@@ -27,8 +34,10 @@ function ago(at, now) {
 }
 
 export function feedbackItems(list, now = Date.now()) {
-  return (Array.isArray(list) ? list : []).map(entry => {
-    const line = String(entry.text || '').split('\n')[0].trim();
+  return (Array.isArray(list) ? list : []).map((entry) => {
+    const line = String(entry.text || '')
+      .split('\n')[0]
+      .trim();
     const title = line.length > 80 ? `${line.slice(0, 79)}…` : line;
     return {
       title,

@@ -64,7 +64,10 @@ function previewBytes(data, expectedMime) {
   return Uint8Array.from(decoded, (char) => char.charCodeAt(0));
 }
 
-export function createWorkspacePane(host, { api, store, target: initialTarget, icon, onReview, onChooseFolder }) {
+export function createWorkspacePane(
+  host,
+  { api, store, target: initialTarget, icon, onReview, onChooseFolder, onChanges },
+) {
   host.innerHTML = `<section class="workspace-pane" aria-label="Engineering workspace">
     <div class="workspace-toolbar">
       <div class="workspace-toolbar-context">
@@ -103,9 +106,30 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       </section>
     </div>
     <div class="workspace-review" hidden>
+      <details class="workspace-revision">
+        <summary>Preparing revision…</summary>
+        <div class="workspace-review-log">
+          <div class="workspace-snapshot"></div>
+          <div class="workspace-review-actions">
+            <button type="button" class="workspace-button" data-review="verify" title="Check for whitespace errors and conflict markers">Check Diff</button>
+            <button type="button" class="workspace-button" data-review="compare">View Saved Diff</button>
+          </div>
+          <pre class="workspace-compare" hidden></pre>
+          <form class="workspace-evidence">
+            <select name="kind" aria-label="Evidence type"><option value="ci">CI Result</option><option value="screenshot">Screenshot</option></select>
+            <input type="url" name="url" required autocomplete="off" spellcheck="false" maxlength="2048" aria-label="Evidence link" placeholder="https://…">
+            <button class="workspace-button" type="submit">Attach Link</button>
+          </form>
+          <div class="workspace-review-history"></div>
+          <div class="workspace-recovery"></div>
+        </div>
+      </details>
       <form class="workspace-feedback" hidden>
-        <label>Review Note<textarea name="review-note" rows="2" maxlength="16000" autocomplete="off" required></textarea></label>
+        <div class="workspace-comments"></div>
+        <label>Review Note<textarea name="review-note" rows="2" maxlength="16000" autocomplete="off"></textarea></label>
         <div class="workspace-feedback-actions">
+          <label class="workspace-line">Line <input type="number" name="line" min="1" value="1" autocomplete="off"></label>
+          <button type="button" class="workspace-button workspace-add-comment">Add Comment</button>
           <button type="button" class="workspace-button workspace-cancel-feedback">Cancel</button>
           <button type="submit" class="workspace-button workspace-send">Send to Agent</button>
         </div>
@@ -139,7 +163,18 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
   const send = find('.workspace-send');
   const reviewStatus = find('.workspace-review-status');
   const reviewButtons = [...root.querySelectorAll('[data-review]')];
-  const requestChanges = reviewButtons[0];
+  const requestChanges = find('[data-review="feedback"]');
+  const revisionPanel = find('.workspace-revision');
+  const summary = find('.workspace-revision summary');
+  const compared = find('.workspace-compare');
+  const evidence = find('.workspace-evidence');
+  const lineNumber = feedback.elements.namedItem('line');
+  const addComment = find('.workspace-add-comment');
+  let revision = null;
+  let revisionRequest = 0;
+  let comments = [];
+  let pinnedLine = null;
+  let lineCount = 0;
 
   let target;
   let pendingTarget = null;
@@ -397,6 +432,9 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
   }
 
   function clearDocument() {
+    lineCount = 0;
+    lineNumber.value = '1';
+    addComment.disabled = true;
     ++viewRequest;
     editorSlot.querySelector('.diff-markers')?._cleanup?.();
     editor?.destroy();
@@ -690,24 +728,38 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       const signature = listSignatureOf(result, changes);
       if (silent && signature === listSignature) return false;
       listSignature = signature;
-      if (changes) drawChanges(result.files || [], result.commits || []);
-      else drawTree(list, result.entries || [], loadId, result.truncated);
+      if (changes) {
+        drawChanges(result.files || [], result.commits || []);
+        onChanges?.(target, result.files?.length || 0);
+      } else drawTree(list, result.entries || [], loadId, result.truncated);
       showSelection();
       return true;
     } catch (error) {
       // A background read keeps the list that is already there.
       if (loadId !== listRequest || silent) return false;
-      const needsFolder = onChooseFolder && (error.status === 404 || (!target?.runId && error.status === 403));
+      const folderMissing = error?.data?.code === 'workspace_not_found' || error.status === 404;
+      const needsFolder = onChooseFolder && (folderMissing || (!target?.runId && error.status === 403));
+      const missingDetail = [
+        target?.cwd,
+        'This folder was moved or deleted. Choose another folder to browse files and changes.',
+      ]
+        .filter(Boolean)
+        .join('\n');
       empty(
         list,
-        changes ? 'Changes unavailable' : 'Project files unavailable',
-        errorText(
-          error,
-          needsFolder
-            ? 'Choose and verify the project folder in Intelli-Link.'
-            : 'Check the project folder and refresh.',
-        ),
-        { action: needsFolder ? { label: 'Choose Folder', run: onChooseFolder } : { label: 'Retry', run: loadList } },
+        folderMissing ? 'Folder not found on disk' : changes ? 'Changes unavailable' : 'Project files unavailable',
+        folderMissing
+          ? missingDetail
+          : errorText(
+              error,
+              needsFolder
+                ? 'Choose and verify the project folder in Intelli-Link.'
+                : 'Check the project folder and refresh.',
+            ),
+        {
+          icon: folderMissing ? 'folder' : undefined,
+          action: needsFolder ? { label: 'Choose Folder', run: onChooseFolder } : { label: 'Retry', run: loadList },
+        },
       );
       return false;
     }
@@ -776,7 +828,9 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     source = asSource;
     showSelection();
     fileHead.hidden = false;
-    find('.workspace-file-title').textContent = fileName(path);
+    const fileTitleEl = find('.workspace-file-title');
+    fileTitleEl.textContent = fileName(path);
+    fileTitleEl.title = path;
     const pathLabel = find('.workspace-file-path');
     // The header says when the open change happened.
     const when = mode === 'changes' ? changedPhrase(lastChangedAt) : '';
@@ -823,6 +877,22 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       editorSlot.replaceChildren();
 
       if (changes) {
+        if (data.emptyNewFile) {
+          empty(editorSlot, 'Empty new file', 'This untracked file has no content yet.', {
+            icon: 'file',
+            action: {
+              label: 'Open in Project',
+              run: () => {
+                setMode('project');
+                remember({ view: 'project', path: '', change: '' });
+                void loadList();
+                void openDocument(path, { reload: true });
+              },
+            },
+          });
+          documentSignature = diffSignature(data);
+          return true;
+        }
         const hasVersions = typeof data.originalText === 'string' && typeof data.text === 'string';
         const useMerge = hasVersions && data.originalText !== data.text;
         const patch = !useMerge && Boolean(data.diff);
@@ -843,6 +913,10 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
           patch,
         });
         const lines = (useMerge ? data.text : data.diff).split(/\r\n|\r|\n/).length;
+        lineCount = useMerge ? lines : 0;
+        lineNumber.max = String(lines);
+        if (pinnedLine?.path === path && !activeCommit) editor.scrollToLine(pinnedLine.line);
+        updateReview();
         mountChangeMarkers(editorSlot, changeMarkers(data.diff, { lines, merged: useMerge }), editor.scrollToLine, {
           merged: useMerge,
           positionFor: editor.markerPosition,
@@ -924,6 +998,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       if (destroyed) return;
       file = { content, revision: result.revision, writable: result.writable };
       writeMessage(inline, 'File saved.');
+      void loadRevision();
       applyPendingTarget();
     } catch (error) {
       if (destroyed) return;
@@ -941,24 +1016,37 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
 
   async function refresh() {
     if (!hasTarget() || saving || reviewing) return;
-    loadList();
-    if (!location || activeLoads) return;
-    if (!dirty()) {
-      openDocument(location, { reload: true, asSource: source });
-      return;
-    }
-    const loadId = viewRequest;
-    const currentFile = file;
+    refreshButton.classList.add('is-refreshing');
+    refreshButton.setAttribute('aria-busy', 'true');
     try {
-      const result = await request('file', location);
-      if (loadId !== viewRequest || currentFile !== file || saving || reviewing) return;
-      file.writable = result.writable;
-      conflictOpen = result.revision !== file.revision;
-      writeMessage(inline, '');
-      updateEditorState();
-    } catch (error) {
-      if (loadId !== viewRequest || currentFile !== file) return;
-      writeMessage(inline, errorText(error, 'Could not check the file on disk.'), true);
+      void loadRevision();
+      const pendingTasks = [loadList()];
+      if (location && !activeLoads) {
+        if (!dirty()) {
+          pendingTasks.push(openDocument(location, { reload: true, asSource: source }));
+        } else {
+          const loadId = viewRequest;
+          const currentFile = file;
+          pendingTasks.push(
+            request('file', location)
+              .then((result) => {
+                if (loadId !== viewRequest || currentFile !== file || saving || reviewing) return;
+                file.writable = result.writable;
+                conflictOpen = result.revision !== file.revision;
+                writeMessage(inline, '');
+                updateEditorState();
+              })
+              .catch((error) => {
+                if (loadId !== viewRequest || currentFile !== file) return;
+                writeMessage(inline, errorText(error, 'Could not check the file on disk.'), true);
+              }),
+          );
+        }
+      }
+      await Promise.allSettled(pendingTasks);
+    } finally {
+      refreshButton.classList.remove('is-refreshing');
+      refreshButton.removeAttribute('aria-busy');
     }
   }
 
@@ -1007,6 +1095,7 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       }
       // In Changes mode, skip polling the diff when the file list signature did
       // not change — avoiding redundant Git subprocesses on every idle tick.
+      if (listChanged && mode === 'changes' && !reviewing && !working(target)) void loadRevision();
       if (mode !== 'changes' || listChanged) await pollDocument();
     } finally {
       polling = false;
@@ -1020,23 +1109,123 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     if (show) note.focus();
   }
 
+  function renderReview() {
+    const log = find('.workspace-review-history');
+    log.replaceChildren();
+    const entries = revision.history || [];
+    const check = entries.find((entry) => entry.action === 'verify');
+    const verdict = !check
+      ? 'Unchecked'
+      : check.reviewId !== revision.reviewId
+        ? 'Check stale'
+        : check.check?.passed
+          ? 'Diff check passed'
+          : 'Diff check failed';
+    summary.textContent = [verdict, revision.reviewId.slice(0, 8), revision.files.length + ' files'].join(' · ');
+    find('.workspace-snapshot').textContent = [
+      revision.sourceHead.slice(0, 8) + ' → ' + revision.targetCommit.slice(0, 8),
+      ...revision.files,
+    ].join('\n');
+    find('.workspace-recovery').textContent = revision.recovery?.detail || '';
+    const resolved = new Set(entries.filter((entry) => entry.action === 'resolve').map((entry) => entry.commentId));
+    for (const entry of entries) {
+      const row = document.createElement('div');
+      row.textContent = [
+        new Date(entry.at).toLocaleString(),
+        entry.action,
+        entry.reviewId.slice(0, 8),
+        entry.message,
+        entry.check?.detail,
+        entry.url,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      log.append(row);
+      if (entry.reviewId !== revision.reviewId && entry.tree) {
+        const compare = document.createElement('button');
+        compare.type = 'button';
+        compare.className = 'workspace-button';
+        compare.textContent = 'Compare to current';
+        compare.onclick = () => reviewAction('compare', { previousReviewId: entry.reviewId });
+        row.append(compare);
+      }
+      for (const item of entry.comments || []) renderComment(log, item, resolved.has(item.id));
+    }
+    updateReview();
+  }
+
+  function renderComment(host, item, resolved = false) {
+    const row = document.createElement('div');
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'workspace-button';
+    jump.textContent = item.path + ':' + item.line;
+    jump.onclick = () => {
+      if (!confirmLeave()) return;
+      pinnedLine = item;
+      setMode('changes');
+      openDocument(item.path, { reload: true });
+    };
+    row.append(jump, ' ' + item.text + ' ');
+    if (resolved) row.append('Resolved');
+    else {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'workspace-button';
+      action.textContent = item.id ? 'Resolve' : 'Remove';
+      action.onclick = () => {
+        if (item.id) return reviewAction('resolve', { commentId: item.id });
+        comments = comments.filter((other) => other !== item);
+        row.remove();
+      };
+      row.append(action);
+    }
+    host.append(row);
+  }
+
+  async function loadRevision() {
+    if (!target?.runId || !target.branch || target.worktreeRemoved || working(target) || reviewFinished || reviewing)
+      return;
+    const request = ++revisionRequest;
+    const runId = target.runId;
+    revision = null;
+    summary.textContent = 'Preparing revision…';
+    updateReview();
+    try {
+      const snapshot = await api('/workspace/review', { method: 'POST', body: { runId, action: 'prepare' } });
+      if (destroyed || request !== revisionRequest || runId !== target?.runId) return;
+      if (!snapshot?.reviewId || !Array.isArray(snapshot.files)) throw Error('Refresh to prepare a review.');
+      revision = snapshot;
+      compared.hidden = true;
+      renderReview();
+    } catch (error) {
+      if (destroyed || request !== revisionRequest) return;
+      summary.textContent = errorText(error, 'Refresh to prepare a review.');
+    }
+  }
+
   function updateReview() {
     const hasReview = Boolean(target?.runId && target.branch && !target.worktreeRemoved);
     review.hidden = !hasReview;
-    for (const button of reviewButtons) button.disabled = reviewing || reviewFinished || working(target);
-    send.disabled = reviewing || reviewFinished || working(target);
+    const locked = reviewing || reviewFinished || working(target) || !revision;
+    for (const button of reviewButtons)
+      button.disabled = locked || (button.dataset.review === 'discard' && !revision?.recovery?.canRemove);
+    send.disabled = locked;
+    addComment.disabled = locked || !!activeCommit || !lineCount || !revision.files.includes(location);
+    lineNumber.disabled = addComment.disabled;
+    evidence.querySelector('button').disabled = locked;
     send.textContent = reviewing ? 'Sending…' : 'Send to Agent';
   }
 
-  async function reviewAction(action) {
-    if (review.hidden || reviewing || reviewFinished || working(target) || saving) return;
+  async function reviewAction(action, extra = {}) {
+    if (!revision || review.hidden || reviewing || reviewFinished || working(target) || saving) return;
     if (dirty()) {
       writeMessage(reviewStatus, 'Save or discard your file edit before reviewing the run.', true);
       return;
     }
     const runId = target.runId;
     const message = note.value.trim();
-    if (action === 'feedback' && !message) {
+    if (action === 'feedback' && !message && !comments.length) {
       note.focus();
       return;
     }
@@ -1049,56 +1238,76 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
       return;
     if (
       action === 'merge' &&
-      !window.confirm(`Merge ${target.branch} into ${target.baseBranch || 'the project’s base branch'}?`)
+      !window.confirm(
+        `Merge revision ${revision.reviewId.slice(0, 8)} of ${target.branch} into ${target.baseBranch || 'the project’s base branch'}?\n\n${summary.textContent}\n${revision.files.join('\n')}`,
+      )
     )
       return;
 
-    const body = { runId, action };
-    if (action === 'feedback') body.message = message;
+    const body = { runId, action, reviewId: revision.reviewId, ...extra };
+    if (action === 'feedback') Object.assign(body, { message, comments });
+    let stale = false;
     reviewing = true;
     writeMessage(
       reviewStatus,
-      action === 'merge' ? 'Merging…' : action === 'discard' ? 'Removing worktree…' : 'Sending review note…',
+      action === 'merge'
+        ? 'Merging…'
+        : action === 'discard'
+          ? 'Removing worktree…'
+          : action === 'feedback'
+            ? 'Sending review note…'
+            : 'Checking revision…',
     );
     updateReview();
     updateEditorState();
     try {
-      let result;
-      try {
-        result = await api('/workspace/review', { method: 'POST', body });
-      } catch (error) {
-        if (action !== 'merge' || error.data?.code !== 'run_changes') throw error;
-        if (
-          !window.confirm(
-            'Commit the saved changes in this worktree before merging? This includes staged, unstaged and untracked files.',
-          )
-        ) {
-          writeMessage(reviewStatus, 'Merge canceled.');
-          return;
-        }
-        result = await api('/workspace/review', { method: 'POST', body: { ...body, includeUncommitted: true } });
-      }
+      const result = await api('/workspace/review', { method: 'POST', body });
       if (destroyed) return;
+      if (result.history) {
+        revision.history = result.history;
+        renderReview();
+      }
+      if (action === 'compare') {
+        compared.textContent = result.diff || 'No changes.';
+        compared.hidden = false;
+      }
+      if (action === 'evidence') evidence.reset();
       reviewFinished = action === 'discard' || action === 'merge';
       if (action === 'feedback') {
         note.value = '';
+        comments = [];
+        find('.workspace-comments').replaceChildren();
         toggleFeedback(false);
       }
       writeMessage(
         reviewStatus,
         {
           feedback: 'Review note sent.',
+          verify: result.check?.passed ? 'Diff check passed.' : 'Diff check failed.',
+          compare: 'Diff loaded.',
+          resolve: 'Comment resolved.',
+          evidence: 'Evidence link attached.',
           discard: 'Worktree removed.',
           merge: result.alreadyMerged ? 'Branch already merged.' : 'Branch merged.',
         }[action],
       );
       if (action === 'discard') applyTarget({ ...target, worktreeRemoved: true });
-      onReview?.(result);
+      if (['feedback', 'merge', 'discard'].includes(action)) onReview?.(result);
     } catch (error) {
-      if (!destroyed) writeMessage(reviewStatus, errorText(error, 'Could not complete the review action.'), true);
+      stale = error.data?.code === 'stale_review';
+      if (!destroyed)
+        writeMessage(
+          reviewStatus,
+          [errorText(error, 'Could not complete the review action.'), ...(error.data?.changedPaths || [])].join(' · '),
+          true,
+        );
     } finally {
       reviewing = false;
       if (!destroyed) {
+        if (stale) {
+          revisionPanel.open = true;
+          void refresh();
+        }
         updateReview();
         updateEditorState();
         if (!dirty()) applyPendingTarget();
@@ -1130,6 +1339,21 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     expandedFolders.clear();
     expandedCommits.clear();
     reviewFinished = false;
+    revisionRequest++;
+    revision = null;
+    comments = [];
+    pinnedLine = null;
+    revisionPanel.open = false;
+    compared.hidden = true;
+    evidence.reset();
+    for (const selector of [
+      '.workspace-comments',
+      '.workspace-review-history',
+      '.workspace-snapshot',
+      '.workspace-recovery',
+    ])
+      find(selector).replaceChildren();
+    void loadRevision();
     note.value = '';
     toggleFeedback(false);
     writeMessage(reviewStatus, '');
@@ -1207,7 +1431,27 @@ export function createWorkspacePane(host, { api, store, target: initialTarget, i
     event.preventDefault();
     reviewAction('feedback');
   });
-  for (const button of reviewButtons.slice(1)) {
+  addComment.onclick = () => {
+    const line = lineNumber.valueAsNumber;
+    if (!note.value.trim()) {
+      note.focus();
+      return;
+    }
+    if (!Number.isInteger(line) || line < 1 || line > lineCount) {
+      lineNumber.reportValidity();
+      return;
+    }
+    const item = { path: location, line, text: note.value.trim() };
+    comments.push(item);
+    renderComment(find('.workspace-comments'), item);
+    note.value = '';
+    note.focus();
+  };
+  evidence.onsubmit = (event) => {
+    event.preventDefault();
+    reviewAction('evidence', Object.fromEntries(new FormData(evidence)));
+  };
+  for (const button of reviewButtons.filter((item) => item !== requestChanges)) {
     button.addEventListener('click', () => reviewAction(button.dataset.review));
   }
   const beforeUnload = (event) => {

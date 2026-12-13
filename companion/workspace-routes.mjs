@@ -62,6 +62,9 @@ export function createWorkspaceRoutes(deps) {
     if (method === 'POST' && pathname === '/teams') {
       return { status: 200, data: await startTeamChat(parseBody(bodyText)) };
     }
+    if (method === 'POST' && pathname === '/teams/control') {
+      return { status: 200, data: await d.controlRelayTeam(parseBody(bodyText)) };
+    }
 
     if (method === 'GET' && pathname === '/activity') {
       let records = [];

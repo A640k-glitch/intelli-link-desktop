@@ -8,7 +8,7 @@
 // - Composer: folder chip and model picker live in the composer's foot.
 // - Chat history: a "Chats" heading with a new-chat button.
 
-const $ = selector => document.querySelector(selector);
+const $ = (selector) => document.querySelector(selector);
 
 function svg(name) {
   return `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -33,7 +33,7 @@ function sidebarNewChat() {
   const workspace = $('#workspace-btn');
   if (workspace && scroll.contains(workspace)) workspace.after(button);
   else scroll.prepend(button);
-  document.addEventListener('keydown', event => {
+  document.addEventListener('keydown', (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.code !== 'KeyN') return;
     if (document.querySelector('dialog[open]')) return;
     event.preventDefault();
@@ -63,7 +63,8 @@ function profileStatus() {
     line.title = text;
   };
   const observer = new MutationObserver(sync);
-  for (const node of [conn, sessions]) if (node) observer.observe(node, { childList: true, characterData: true, subtree: true });
+  for (const node of [conn, sessions])
+    if (node) observer.observe(node, { childList: true, characterData: true, subtree: true });
   sync();
 }
 
@@ -97,6 +98,8 @@ function historyHead() {
   head.className = 'chat-history-head';
   head.innerHTML = `<strong>Chats</strong><button type="button" class="icon-btn" title="New chat (Ctrl N)" aria-label="New chat">${svg('edit')}</button>`;
   head.querySelector('button').addEventListener('click', startNewChat);
+  const collapse = pane.querySelector('#chat-history-collapse');
+  if (collapse) head.append(collapse);
   pane.prepend(head);
 }
 

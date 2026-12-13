@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   anthropicCostUsd,
-  CLAUDE_EFFORTS,
-  CLAUDE_MODELS,
   claudeApiModel,
   claudeContextWindow,
   claudeModelArg,
@@ -11,18 +9,17 @@ import {
   isClaudeModel,
 } from './claude-models.mjs';
 
-test('model arguments resolve aliases and reject anything that is not a plain model id', () => {
-  assert.equal(claudeModelArg('opus'), 'claude-opus-5-5');
-  assert.equal(claudeModelArg(''), 'claude-opus-5-5');
-  assert.equal(claudeModelArg('anthropic/Sonnet'), 'claude-sonnet-5-5');
-  assert.equal(claudeModelArg('claude-fable-5-1'), 'claude-fable-5-1');
+test('Claude CLI keeps aliases dynamic and rejects absent or malformed models', () => {
+  assert.equal(claudeModelArg('opus'), 'opus');
+  assert.equal(claudeModelArg('anthropic/Sonnet'), 'sonnet');
+  assert.throws(() => claudeModelArg(''), /Choose a Claude model/);
   assert.throws(() => claudeModelArg('opus; calc.exe'), /Choose a Claude model/);
 });
 
-test('API model ids keep full Claude ids and fall back to Sonnet for anything else', () => {
-  assert.equal(claudeApiModel('haiku'), 'claude-haiku-5-5');
-  assert.equal(claudeApiModel('claude-opus-4-8'), 'claude-opus-4-8');
-  assert.equal(claudeApiModel('gpt-4'), 'claude-sonnet-5-5');
+test('new API families pass through without changing the model or guessing an alias', () => {
+  assert.equal(claudeApiModel('claude-newfamily-12-0'), 'claude-newfamily-12-0');
+  assert.throws(() => claudeApiModel('gpt-4'), /Choose a Claude model/);
+  assert.throws(() => claudeApiModel('haiku'), /Choose a Claude model/);
 });
 
 test('context windows are 1M for current models and 200k otherwise', () => {
@@ -32,7 +29,7 @@ test('context windows are 1M for current models and 200k otherwise', () => {
   assert.equal(claudeContextWindow(undefined), 200_000);
 });
 
-test('cost uses the matching price row, cache rates, long-prompt rates and a Sonnet fallback', () => {
+test('cost uses the matching price row, cache rates, long-prompt rates and no price for a model without a rate', () => {
   const million = 1_000_000;
   assert.equal(anthropicCostUsd('claude-sonnet-5-5', { input_tokens: million, output_tokens: million }), 12);
   assert.ok(
@@ -46,7 +43,7 @@ test('cost uses the matching price row, cache rates, long-prompt rates and a Son
   assert.ok(
     Math.abs(anthropicCostUsd('claude-haiku-5-5', { input_tokens: 200_000, output_tokens: million }) - 2.6) < 1e-9,
   );
-  assert.equal(anthropicCostUsd('mystery-model', { input_tokens: million }), 2);
+  assert.equal(anthropicCostUsd('mystery-model', { input_tokens: million }), null);
   assert.equal(anthropicCostUsd('claude-sonnet-5-5'), 0);
 });
 
@@ -67,17 +64,6 @@ test('usage snapshots add each turn to the running totals', () => {
 test('provider detection accepts Claude ids and short names only', () => {
   for (const id of ['claude-opus-5-5', 'anthropic/foo', 'Opus', 'haiku']) assert.equal(isClaudeModel(id), true, id);
   for (const id of ['gpt-5', '', undefined, null]) assert.equal(isClaudeModel(id), false, String(id));
-});
-
-test('the model list shares one effort ladder and starts with Fable 5.2', () => {
-  assert.equal(CLAUDE_MODELS[0].id, 'claude-fable-5-2');
-  for (const model of CLAUDE_MODELS) {
-    assert.equal(model.provider, 'claude');
-    assert.deepEqual(
-      model.supportedReasoningEfforts.map((item) => item.reasoningEffort),
-      CLAUDE_EFFORTS,
-    );
-  }
 });
 
 test('bracketed context suffixes are valid model arguments', () => {

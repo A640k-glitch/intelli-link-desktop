@@ -5,7 +5,7 @@ import { currentLevel, permissionLevels, permissionMenuMarkup } from './permissi
 test('each provider offers its own levels, safest first', () => {
   assert.deepEqual(
     permissionLevels('claude').map((l) => l.value),
-    ['manual', 'acceptEdits', 'auto', 'bypassPermissions', 'plan'],
+    ['manual', 'acceptEdits', 'auto', 'bypassPermissions', 'dontAsk', 'plan'],
   );
   assert.deepEqual(
     permissionLevels('codex').map((l) => l.value),
@@ -33,6 +33,16 @@ test('the menu marks the current level', () => {
 
 test('a level set outside the app is shown as it is, not as the default', async () => {
   const { currentLevel } = await import('./permission-levels.js');
-  assert.equal(currentLevel('claude', 'dontAsk').label, 'dontAsk');
+  assert.equal(currentLevel('claude', 'externalMode').label, 'externalMode');
   assert.equal(currentLevel('claude', undefined).value, 'acceptEdits');
+});
+test('a live permission never overrides the saved level for future requests', async () => {
+  const { permissionDisplay } = await import('./permission-levels.js');
+  const next = currentLevel('codex', 'ask');
+  const chat = { state: 'working', provider: 'codex', observedPermission: 'full' };
+  const display = permissionDisplay('codex', next, chat);
+  assert.equal(display.label, 'Full · live');
+  assert.match(display.title, /Next turn · Ask/);
+  assert.equal(next.value, 'ask');
+  assert.equal(permissionDisplay('codex', next, { ...chat, state: 'idle' }).label, 'Ask');
 });

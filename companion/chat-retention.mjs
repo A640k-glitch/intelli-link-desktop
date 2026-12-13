@@ -22,6 +22,7 @@ export function hasRecoveryMessages(chat) {
 
 export function providerKeepsHistory(chat) {
   if (!chat?.threadId) return false;
+  if (chat.provider === 'antigravity') return false;
   if (chat.provider === 'codex') return true;
   if (chat.provider === 'opencode') return OPENCODE_SESSION.test(String(chat.sessionId || ''));
   if (chat.provider === 'claude') {

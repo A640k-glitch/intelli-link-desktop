@@ -26,8 +26,25 @@ test('chats only the app holds keep their messages', () => {
   assert.equal(providerKeepsHistory({ provider: 'claude', threadId: 't', messages: said }), false);
   assert.equal(providerKeepsHistory({ provider: 'opencode', threadId: 't', sessionId: 'not-a-session' }), false);
   assert.equal(providerKeepsHistory({ provider: 'codex', messages: said }), false);
+  assert.equal(
+    providerKeepsHistory({ provider: 'antigravity', threadId: 't', sessionId: 'conv-1', messages: said }),
+    false,
+  );
   assert.equal(providerKeepsHistory({ provider: 'local', threadId: 't', messages: said }), false);
   assert.equal(providerKeepsHistory(null), false);
+});
+
+test('Antigravity chats keep all messages in storage because the app owns their transcript', () => {
+  const chat = {
+    provider: 'antigravity',
+    threadId: 't-agy',
+    sessionId: 'conv-1',
+    state: 'idle',
+    title: 'Reply with OK',
+    messages: said,
+  };
+  assert.equal(forStorage(chat), chat);
+  assert.deepEqual(forStorage(chat).messages, said);
 });
 
 test('the stored copy of a provider-kept chat has no messages, and the live chat is untouched', () => {

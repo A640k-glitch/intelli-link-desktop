@@ -7,7 +7,10 @@ const WORKING_CHAT_STATES = new Set(['working', 'responding', 'running', 'starti
 // A chat is working while its turn starts, runs or responds.
 export const isChatWorking = (chat) => WORKING_CHAT_STATES.has(String(chat?.state || '').toLowerCase());
 
-export const isLiveRun = (run) => ['starting', 'working'].includes(run?.state);
+export const isLiveRun = (run) =>
+  ['starting', 'working', 'responding', 'running', 'inprogress', 'in_progress'].includes(
+    String(run?.state || '').toLowerCase(),
+  );
 
 export function paneIsWorking(kind, { liveRuns = 0, activeThreadIds = new Set() } = {}) {
   if (kind === 'runs') return liveRuns > 0;

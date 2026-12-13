@@ -63,6 +63,10 @@
         <path d="M180 240H60V120H180V240Z" fill="#D2D2D2" />
         <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="#1F1F1F" />
       </symbol>
+      <symbol id="i-brand-antigravity" viewBox="0 0 24 24">
+        <path d="M12 3.2 4.8 19.6c-.4.9.5 1.8 1.4 1.3l5.8-3.4 5.8 3.4c.9.5 1.8-.4 1.4-1.3L12 3.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
+        <circle cx="12" cy="12.2" r="2.1" fill="currentColor" />
+      </symbol>
       <symbol id="i-home" viewBox="0 0 24 24">
         <path d="M4 10.7 12 4l8 6.7V20a1 1 0 0 1-1 1h-4.4v-6H9.4v6H5a1 1 0 0 1-1-1z" />
         <circle class="fill" cx="17.8" cy="5.6" r="1.3" />
@@ -184,6 +188,16 @@
       <symbol id="i-copy" viewBox="0 0 24 24">
         <rect x="8" y="8" width="12" height="12" rx="2.5" />
         <path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" />
+      </symbol>
+      <symbol id="i-fork" viewBox="0 0 24 24">
+        <circle cx="12" cy="18" r="2.6" />
+        <circle cx="6.5" cy="6" r="2.6" />
+        <circle cx="17.5" cy="6" r="2.6" />
+        <path d="M17.5 8.6v1.4a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V8.6M12 12v3.4" />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M12 7v13.5" />
+        <path d="M3 18.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1h5a4 4 0 0 1 4 3.5 4 4 0 0 1 4-3.5h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
       </symbol>
       <symbol id="i-power" viewBox="0 0 24 24">
         <path d="M12 3v8" />
@@ -385,7 +399,7 @@
                 <use href="#i-feedback" />
               </svg><span>Feedback</span></a>
             <a href="#guide" aria-label="Guide" class="nav-item" data-view="guide" id="nav-guide"><svg class="ic">
-                <use href="#i-key" />
+                <use href="#i-book" />
               </svg><span>Guide</span></a>
           </nav>
 
@@ -504,6 +518,10 @@
                       </svg></button>
                   </div>
                 </section>
+                <div id="home-limit-notice" class="home-limit-notice" role="status" hidden>
+                  <div><strong id="home-limit-title">Out of usage</strong><p id="home-limit-message"></p></div>
+                  <button type="button" class="btn tiny" id="home-limit-switch">Switch model</button>
+                </div>
                 <div class="home-prompts" aria-label="Task starting points">
                   <button type="button"
                     data-home-prompt="Review the current changes for bugs and risks. Explain your findings and how to verify them."><svg class="ic" aria-hidden="true"><use href="#i-code" /></svg>Review my last diff</button>
@@ -535,9 +553,9 @@
                       <h1>Agent connections</h1>
                       <p>Connect the coding agents Intelli-Link can run for you.</p>
                     </div>
-                    <button type="button" class="btn" id="agents-check" title="Check again" data-provider-action="providers-refresh" data-dock-actions><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg>Check again</button>
+                    <button type="button" class="btn" id="agents-check" title="Check again" data-provider-action="providers-refresh" data-dock-actions><svg class="ic" aria-hidden="true"><use href="#i-refresh" /></svg><span>Check again</span></button>
                   </header>
-                  <div class="agents-map" data-connection-map data-agents="codex,claude,opencode"></div>
+                  <div class="agents-map" data-connection-map data-agents="codex,claude,opencode,antigravity"></div>
                 </div>
                 <div class="home-login-code" id="home-login-code-row" hidden role="status"><span>Enter this code on
                     the ChatGPT sign-in page: <code id="home-login-code"></code></span><button class="btn tiny"
@@ -566,34 +584,32 @@
                   </div>
                   <div class="run-header-actions" data-dock-actions>
                     <div class="seg" id="runs-filter" role="group" aria-label="Show runs">
-                      <button type="button" class="seg-btn active" data-runs-filter="all" aria-pressed="true">All</button>
-                      <button type="button" class="seg-btn" data-runs-filter="running" aria-pressed="false">Running</button>
-                      <button type="button" class="seg-btn" data-runs-filter="done" aria-pressed="false">Done</button>
-                      <button type="button" class="seg-btn" data-runs-filter="failed" aria-pressed="false">Failed</button>
+                      <button type="button" class="seg-btn active" data-runs-filter="all" aria-pressed="true" title="All" aria-label="All"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span>All</span></button>
+                      <button type="button" class="seg-btn" data-runs-filter="running" aria-pressed="false" title="Running" aria-label="Running"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg><span>Running</span></button>
+                      <button type="button" class="seg-btn" data-runs-filter="attention" aria-pressed="false" title="Needs input" aria-label="Needs input"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Needs input</span></button>
+                      <button type="button" class="seg-btn" data-runs-filter="stopped" aria-pressed="false" title="Stopped" aria-label="Stopped"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg><span>Stopped</span></button>
+                      <button type="button" class="seg-btn" data-runs-filter="done" aria-pressed="false" title="Done" aria-label="Done"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Done</span></button>
+                      <button type="button" class="seg-btn" data-runs-filter="failed" aria-pressed="false" title="Failed" aria-label="Failed"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><span>Failed</span></button>
                     </div>
-                    <button type="button" class="btn primary" id="runs-new" aria-haspopup="menu" aria-expanded="false" title="New run"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg>New run</button>
+                    <button type="button" class="btn quiet" id="runs-new" aria-label="New run" aria-haspopup="menu" aria-expanded="false" title="New run"><svg class="ic" aria-hidden="true"><use href="#i-plus" /></svg><span>New run</span></button>
                     <div class="popmenu runs-new-menu" id="runs-new-menu" role="menu" hidden>
-                      <button type="button" class="popmenu-item" role="menuitem" data-runs-new="task"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg><span>Hand off one task</span></button>
+                      <button type="button" class="popmenu-item" role="menuitem" data-runs-new="task"><svg class="ic" aria-hidden="true"><use href="#i-play" /></svg><span>New agent task</span></button>
                       <button type="button" class="popmenu-item" role="menuitem" data-runs-new="team"><svg class="ic" aria-hidden="true"><use href="#i-team" /></svg><span>Start a team</span></button>
                     </div>
                   </div>
                 </header>
                 <section class="run-stats" id="run-stats" aria-label="Run totals" hidden>
                   <div class="run-stat" data-stat="running"><b>0</b><span>Running</span></div>
-                  <div class="run-stat" data-stat="attention"><b>0</b><span>Needs input</span></div>
+                  <button type="button" class="run-stat" data-stat="attention" aria-controls="runs-section" aria-pressed="false"><b>0</b><span>Needs input</span></button>
                   <div class="run-stat" data-stat="doneToday"><b>0</b><span>Done today</span></div>
                   <div class="run-stat" data-stat="failed"><b>0</b><span>Failed</span></div>
                 </section>
-                <section class="launch-options" aria-label="Choose how to work">
+                <section class="launch-options" aria-label="Start a run" style="grid-template-columns:minmax(0,1fr)">
                   <article class="launch-option">
-                    <div><h2>Get help with a bigger goal</h2><p>One lead can split the work across a small team and keep everyone’s progress together.</p></div>
-                    <button type="button" class="btn primary" id="launch-team">Start a team</button>
-                  </article>
-                  <article class="launch-option">
-                    <div><h2>Hand off one task</h2><p>Give one agent a focused job and follow its progress and result.</p></div>
-                    <button type="button" class="btn" id="launch-run">Start one task</button>
+                    <div><h2 id="runs-empty-title">No runs yet</h2><p id="runs-empty-body">Use New run to give one agent a task in a folder you choose, or to start a team. To carry on a chat with another model, use Fork in that chat’s menu.</p></div>
                   </article>
                 </section>
+                <div hidden><button type="button" id="launch-team">Start a team</button><button type="button" id="launch-run">New agent task</button></div>
                 <div id="run-connection" role="status" aria-live="polite"></div>
                 <section class="runs-section" id="runs-section" hidden aria-labelledby="runs-title">
                   <h2 id="runs-title" class="sr-only">Your runs</h2>
@@ -608,10 +624,10 @@
                 </section>
                 <section class="scheduled-runs" aria-labelledby="scheduled-title">
                   <header class="scheduled-heading">
-                    <div><h2 id="scheduled-title">Scheduled</h2><p>Recurring Codex reports run while Intelli-Link is open.</p></div>
+                    <div><h2 id="scheduled-title">Scheduled</h2><p>Recurring agent reports run while Intelli-Link is open.</p></div>
                     <div class="scheduled-actions"><button type="button" class="btn" id="schedule-pause-all">Pause all</button><button type="button" class="btn primary" id="schedule-create">Create schedule</button></div>
                   </header>
-                  <p class="scheduled-policy">Workspace-write access · Up to 1 run per schedule each day · Up to 3 scheduled runs total each day · Runs do not carry thread memory.</p>
+                  <p class="scheduled-policy">Codex, Claude, OpenCode &amp; Antigravity · Up to 1 run per schedule each day · Up to 3 scheduled runs total each day · Fresh thread per run.</p>
                   <p id="schedule-status" role="status" aria-live="polite"></p>
                   <div id="schedule-list" aria-live="polite"></div>
                   <details class="schedule-history" id="schedule-history" hidden><summary>Run history</summary><div id="schedule-history-items"></div></details>
@@ -628,10 +644,10 @@
             <div class="bar-head sessions-heading">
               <div>
                 <h1>Sessions</h1>
-                <p id="sessions-sub">Sessions from Claude Code, Codex and OpenCode on this machine.</p>
+                <p id="sessions-sub">Sessions from Claude Code, Codex, OpenCode and Antigravity on this machine.</p>
               </div>
               <div class="head-actions" data-dock-actions>
-                <button class="btn" id="sessions-refresh" title="Import sessions from Claude Code, Codex and OpenCode on this machine"><svg
+                <button class="btn" id="sessions-refresh" title="Import sessions from Claude Code, Codex, OpenCode and Antigravity on this machine"><svg
                     class="ic" aria-hidden="true">
                     <use href="#i-refresh" />
                   </svg><span>Import</span></button>
@@ -639,15 +655,27 @@
             </div>
             <div class="sessions-workspace">
               <div class="sessions-toolbar">
-                <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><input id="session-search" placeholder="Search sessions" aria-label="Search sessions" spellcheck="false" /></label>
-                <div class="seg" id="session-filter" role="group" aria-label="Show sessions from">
-                  <button type="button" class="seg-btn active" data-session-provider="all" aria-pressed="true">All</button>
-                  <button type="button" class="seg-btn" data-session-provider="claude" aria-pressed="false">Claude Code</button>
-                  <button type="button" class="seg-btn" data-session-provider="codex" aria-pressed="false">Codex</button>
-                  <button type="button" class="seg-btn" data-session-provider="opencode" aria-pressed="false">OpenCode</button>
+                <div class="sessions-toolbar-row is-primary">
+                  <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><input id="session-search" placeholder="Search sessions, folders or models" aria-label="Search sessions" spellcheck="false" /></label>
+                  <div class="seg" id="session-filter" role="group" aria-label="Show sessions from">
+                    <button type="button" class="seg-btn active" data-session-provider="all" aria-pressed="true">All</button>
+                    <button type="button" class="seg-btn" data-session-provider="codex" aria-pressed="false">Codex</button>
+                    <button type="button" class="seg-btn" data-session-provider="claude" aria-pressed="false">Claude Code</button>
+                    <button type="button" class="seg-btn" data-session-provider="opencode" aria-pressed="false">OpenCode</button>
+                    <button type="button" class="seg-btn" data-session-provider="antigravity" aria-pressed="false">Antigravity</button>
+                  </div>
+                  <div class="seg" id="session-group-by" role="group" aria-label="Group sessions by">
+                    <button type="button" class="seg-btn active" data-session-group="time" aria-pressed="true">Time</button>
+                    <button type="button" class="seg-btn" data-session-group="project" aria-pressed="false">Project</button>
+                  </div>
                 </div>
-                <button type="button" class="btn tiny history-window-toggle" id="sessions-show-older" aria-controls="session-list" aria-expanded="false" hidden>Show older</button>
-                <div class="pane-foot" id="session-foot">0 sessions</div>
+                <div class="sessions-toolbar-row is-meta">
+                  <div class="sessions-toolbar-toggles">
+                    <button type="button" class="btn tiny quiet" id="sessions-toggle-internal" aria-pressed="false" hidden>Show agent runs (0)</button>
+                    <button type="button" class="btn tiny quiet history-window-toggle" id="sessions-show-older" aria-controls="session-list" aria-expanded="false" hidden>Show older</button>
+                  </div>
+                  <div class="pane-foot" id="session-foot">0 sessions</div>
+                </div>
               </div>
               <div id="session-focus-dock">
               <div class="sessions-focus" id="session-focus" aria-label="Selected task activity">
@@ -736,6 +764,7 @@
                     <span id="chat-active-cwd">Choose a working folder</span>
                   </div>
                   <div class="chat-commands">
+                    <button type="button" class="btn tiny" id="chat-changes" title="Review changes in this folder" hidden>Changes</button>
                     <button type="button" class="btn tiny" id="chat-new-btn" aria-label="New chat" title="New chat"><svg class="ic">
                         <use href="#i-plus" />
                       </svg></button>
@@ -750,7 +779,7 @@
                         </div>
                         <button type="button" class="popmenu-item" id="chat-browser-btn" role="menuitem" aria-expanded="false" aria-controls="browser-sidebar"><svg class="ic" aria-hidden="true"><use href="#i-globe" /></svg><span>In-app browser</span></button>
                         <button type="button" class="popmenu-item" id="chat-workspace-btn" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-code" /></svg><span>Review and edit files</span></button>
-                        <button type="button" class="popmenu-item" id="chat-fork-btn" role="menuitem"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h0a6 6 0 0 0 6-6V3M12 15v6"/></svg><span>Continue with another provider</span></button>
+                        <button type="button" class="popmenu-item" id="chat-fork-btn" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-fork" /></svg><span>Fork to another provider</span></button>
                         <button type="button" class="popmenu-item" id="team-open" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-team" /></svg><span>Start an agent team</span></button>
                         <div class="chat-process-manager" id="chat-process-manager" hidden>
                           <button type="button" class="popmenu-item" id="chat-processes-btn" aria-expanded="false" aria-controls="chat-processes-popout" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-terminal" /></svg><span>Processes</span><b id="chat-process-count">0</b></button>
@@ -777,15 +806,16 @@
                 <div class="pane-tools">
                   <label class="search"><svg class="ic">
                       <use href="#i-search" />
-                    </svg><input id="chat-history-search" placeholder="Search chats…" spellcheck="false" /></label>
+                    </svg><input id="chat-history-search" placeholder="Search chats…" aria-label="Search chats by name or folder" spellcheck="false" /></label>
                   <button type="button" class="icon-btn pane-toggle-btn" id="chat-history-collapse" aria-label="Collapse chat history"><svg class="ic px-arrow" aria-hidden="true">
                       <use href="#i-px-left" />
                     </svg></button>
                 </div>
                 <div class="chat-history-actions">
                   <div class="seg seg-sm" id="chat-history-filter">
-                    <button class="seg-btn active" data-chat-filter="all">All</button>
-                    <button class="seg-btn" data-chat-filter="active">Active</button>
+                    <button class="seg-btn active" data-chat-filter="all" aria-pressed="true">All</button>
+                    <button class="seg-btn" data-chat-filter="active" aria-pressed="false">Active</button>
+                    <button class="seg-btn" data-chat-filter="inbox" aria-pressed="false" title="Needs input and unread results">Inbox</button>
                   </div>
                   <button type="button" class="btn tiny history-window-toggle" id="chat-show-older" aria-controls="chat-history-list" aria-expanded="false" hidden>Show older</button>
                 </div>
@@ -822,6 +852,7 @@
                 <div id="approval-slot" class="approval-slot"></div>
                 <div id="chat-working" role="status" hidden>Working…</div>
                 <div id="direct-composer-slot">
+                  <section id="message-queue" aria-label="Queued messages" hidden></section>
                   <form class="chat-compose is-minimal" id="chat-form">
                     <div class="compose-card">
                       <div id="chat-files"></div>
@@ -840,6 +871,8 @@
                           </div>
                         </div>
                         <div class="chat-submit-actions" aria-label="Chat actions">
+                          <button type="button" id="queue-next" class="btn tiny" hidden>Queue</button>
+                          <button type="button" id="draft-stop" class="icon-btn" aria-label="Stop response" title="Stop response" hidden><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
                           <button type="button" id="chat-mic" class="composer-icon" aria-label="Dictate a message" aria-pressed="false" title="Dictate"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3" /></svg></button>
                           <button class="btn primary" id="chat-send" type="submit" aria-label="Send"
                             title="Send (Enter)"><svg class="ic" aria-hidden="true">
@@ -849,9 +882,10 @@
                       </div>
                       <p class="hint" id="chat-error" role="status"></p>
                       <div id="chat-limit-notice" class="chat-limit-notice" hidden>
-                        <div><strong>Out of usage</strong>
+                        <div><strong id="chat-limit-notice-title">Out of usage</strong>
                           <p id="chat-limit-message" role="status"></p>
                         </div>
+                        <button type="button" class="btn tiny" id="chat-limit-switch">Switch model</button>
                         <button type="button" class="icon-btn" id="chat-limit-dismiss"
                           aria-label="Dismiss usage limit notice">×</button>
                       </div>
@@ -869,7 +903,7 @@
                           aria-label="Model and reasoning" aria-describedby="chat-model-name chat-model-hint">
                           <span id="chat-model-name">Connect account</span><span id="chat-model-effort" class="chat-model-effort"></span>
                         </button>
-                        <div popover id="chat-model-menu" aria-label="Model and reasoning">
+                        <div popover id="chat-model-menu" class="model-menu" aria-label="Model and reasoning">
                           <div class="chat-reasoning-control" hidden>
                             <label for="chat-reasoning">Effort</label>
                             <span id="chat-reasoning-value"></span>
@@ -1026,7 +1060,7 @@
                   <a class="nav-item" href="#settings/appearance" data-tab="appearance" aria-label="Appearance" title="Appearance"><svg class="ic" aria-hidden="true"><use href="#i-display" /></svg><span>Appearance</span></a>
                   <a class="nav-item" href="#settings/agents" data-tab="agents" aria-label="Agents" title="Agents"><svg class="ic" aria-hidden="true"><use href="#i-link" /></svg><span>Agents</span></a>
                   <a class="nav-item" href="#settings/voice" data-tab="voice" aria-label="Voice" title="Voice"><svg class="ic" aria-hidden="true"><use href="#i-mic" /></svg><span>Voice</span></a>
-                  <a class="nav-item" href="#settings/shortcuts" data-tab="shortcuts" aria-label="Shortcuts" title="Shortcuts"><svg class="ic" aria-hidden="true"><use href="#i-key" /></svg><span>Shortcuts</span></a>
+                  <a class="nav-item" href="#settings/shortcuts" data-tab="shortcuts" aria-label="Shortcuts" title="Shortcuts"><svg class="ic" aria-hidden="true"><use href="#i-keyboard" /></svg><span>Shortcuts</span></a>
                   <a class="nav-item" href="#settings/privacy" data-tab="privacy" aria-label="Privacy" title="Privacy"><svg class="ic" aria-hidden="true"><use href="#i-shield" /></svg><span>Privacy</span></a>
                   <a class="nav-item" href="#settings/about" data-tab="about" aria-label="About" title="About"><svg class="ic" aria-hidden="true"><use href="#i-info" /></svg><span>About</span></a>
                 </nav>
@@ -1132,6 +1166,7 @@
                         <button type="button" class="btn tiny" data-account-add="openai-key">OpenAI API key</button>
                         <button type="button" class="btn tiny" data-account-add="opencode">OpenCode account</button>
                         <button type="button" class="btn tiny" data-account-add="opencode-provider">Provider for OpenCode</button>
+                        <button type="button" class="btn tiny" data-action="antigravity-login"><svg class="ic" aria-hidden="true"><use href="#i-brand-antigravity" /></svg>Antigravity subscription</button>
                       </div>
                     </section>
                     <section class="group">
@@ -1184,7 +1219,7 @@
                         <div class="row-label"><strong>Providers</strong><small id="settings-provider-summary">Checking
                             installed providers…</small></div><button class="btn tiny" data-action="check-env"
                           type="button"><svg class="ic">
-                            <use href="#i-activity" />
+                            <use href="#i-refresh" />
                           </svg>Re-check</button>
                       </div>
                       <div class="row">
@@ -1231,13 +1266,13 @@
                         <div class="row-label"><strong>Environment</strong><small id="env-summary">Checking the local
                             agent service…</small></div><button class="btn tiny" data-action="check-env"><svg
                             class="ic">
-                            <use href="#i-activity" />
+                            <use href="#i-refresh" />
                           </svg>Check</button>
                       </div>
                       <div class="row">
                         <div class="row-label"><strong>Setup walkthrough</strong><small>Accounts, providers and
                             checks</small></div><button class="btn tiny" data-action="onboard"><svg class="ic">
-                            <use href="#i-key" />
+                            <use href="#i-book" />
                           </svg>Open</button>
                       </div>
                     </section>
@@ -1260,29 +1295,20 @@
                     <section class="group">
                       <div class="group-head sr-only">Permissions</div>
                       <div class="row codex-permission-row">
-                        <div class="row-label"><strong>Codex actions</strong><small id="codex-permission-help">Choose how new Codex chats and runs handle access. Team reviewers stay read-only. Claude and OpenCode use separate permission modes.</small></div>
-                        <label class="codex-permission-select"><span class="sr-only">Codex permission level</span><select class="select" id="codex-permission-mode" aria-describedby="codex-permission-help">
-                          <option value="ask">Ask for approval</option>
-                          <option value="auto">Approve for me</option>
-                          <option value="full">Full access</option>
-                        </select></label>
+                        <div class="row-label"><strong id="codex-permission-mode-label">Codex actions</strong><small id="codex-permission-help">Applies to the next Codex turn and new runs. Team reviewers stay read-only.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">Codex permission level</span><select class="select" id="codex-permission-mode" data-permission-provider="codex" aria-describedby="codex-permission-help"></select></label>
                       </div>
                       <div class="row codex-permission-row">
-                        <div class="row-label"><strong>Claude actions</strong><small>Applies to the next message in any Claude chat. Allow everything runs commands and edits without asking.</small></div>
-                        <label class="codex-permission-select"><span class="sr-only">Claude permission level</span><select class="select" id="claude-permission">
-                          <option value="manual">Ask for approval</option>
-                          <option value="acceptEdits">Accept file edits</option>
-                          <option value="auto">Approve for me</option>
-                          <option value="bypassPermissions">Allow everything</option>
-                          <option value="plan">Plan only · no changes</option>
-                        </select></label>
+                        <div class="row-label"><strong id="claude-permission-label">Claude actions</strong><small id="claude-permission-help">Applies to the next Claude Code turn. Full allows edits and commands without asking.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">Claude permission level</span><select class="select" id="claude-permission" data-permission-provider="claude" aria-describedby="claude-permission-help"></select></label>
                       </div>
                       <div class="row codex-permission-row">
-                        <div class="row-label"><strong>OpenCode actions</strong><small id="opencode-permission-help">Choose whether OpenCode asks before it runs a tool.</small></div>
-                        <label class="codex-permission-select"><span class="sr-only">OpenCode permission level</span><select class="select" id="opencode-permission-mode" aria-describedby="opencode-permission-help">
-                          <option value="ask">Ask for approval</option>
-                          <option value="auto">Approve automatically</option>
-                        </select></label>
+                        <div class="row-label"><strong id="opencode-permission-mode-label">OpenCode actions</strong><small id="opencode-permission-help">Applies to the next OpenCode turn. Auto allows tools without asking.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">OpenCode permission level</span><select class="select" id="opencode-permission-mode" data-permission-provider="opencode" aria-describedby="opencode-permission-help"></select></label>
+                      </div>
+                      <div class="row codex-permission-row">
+                        <div class="row-label"><strong id="antigravity-permission-mode-label">Antigravity actions</strong><small id="antigravity-permission-help">Applies to the next Antigravity turn. Full skips tool prompts.</small></div>
+                        <label class="codex-permission-select"><span class="sr-only">Antigravity permission level</span><select class="select" id="antigravity-permission-mode" data-permission-provider="antigravity" aria-describedby="antigravity-permission-help"></select></label>
                       </div>
                       <div class="row">
                         <div class="row-label"><strong>Microphone</strong><small id="perm-settings-detail">Checked by
@@ -1318,12 +1344,16 @@
                       <div class="group-head sr-only">About</div>
                       <div class="row">
                         <div class="row-label"><strong>Intelli-Link</strong><small>Agent workspace for Windows</small>
-                        </div><span class="count">v1.0.3</span>
+                        </div><span class="count">v1.0.4</span>
                       </div>
                       <div class="row">
                         <div class="row-label"><strong>Application</strong><small>Current edition</small></div><span
                           class="count" id="about-runtime">—</span>
                       </div>
+                      <details id="about-notices">
+                        <summary>Open-source licenses</summary>
+                        <pre tabindex="0" aria-label="Third-party notices">Loading notices…</pre>
+                      </details>
                     </section>
                   </div>
                 </div>
@@ -1420,7 +1450,7 @@
                     <div class="group-head">About</div>
                     <div class="row">
                       <div class="row-label"><strong>Version</strong><small>Intelli-Link desktop</small></div><span
-                        class="count">v1.0.3</span>
+                        class="count">v1.0.4</span>
                     </div>
                     <div class="row">
                       <div class="row-label"><strong>Application</strong><small>Current edition</small></div><span
@@ -1492,6 +1522,14 @@
                     <div class="check" id="check-claude" data-check="claude"><span class="status-dot sm"></span>
                       <div><strong>Claude Code</strong><small class="check-detail">Checking…</small></div><span
                         class="check-tag">Optional</span>
+                    </div>
+                    <div class="check" id="check-opencode" data-check="opencode"><span class="status-dot sm"></span>
+                      <div><strong>OpenCode</strong><small class="check-detail">Checking…</small></div><span
+                        class="check-tag">Optional</span>
+                    </div>
+                    <div class="check" id="check-antigravity" data-check="antigravity"><span class="status-dot sm"></span>
+                      <div><strong>Antigravity</strong><small class="check-detail">Checking…</small></div><span
+                        class="check-tag">Subscription</span>
                     </div>
                   </div>
                   <div class="runtime-summary">
@@ -1806,6 +1844,7 @@
                 <div class="usage-pop-titles"><strong id="usage-pop-title">Context &amp; usage</strong><small id="usage-pop-sub">No active session</small></div>
                 <span class="usage-pop-state" id="usage-pop-state">—</span>
               </div>
+              <div class="usage-compaction" id="usage-compaction" hidden></div>
               <div class="usage-context">
                 <div class="usage-context-top"><span>Context used</span><b id="usage-context-pct">—</b></div>
                 <div class="usage-bar" aria-hidden="true"><i id="usage-bar-fill"></i><span
@@ -1843,7 +1882,7 @@
             </div>
           </div>
           <span class="sb-sep"></span>
-          <span class="sb-version">v1.0.3</span>
+          <span class="sb-version">v1.0.4</span>
         </footer>
       </div>
 
@@ -1942,6 +1981,26 @@
               <span class="ob-theme-name">Kryptonite</span>
             </button>
           </div>
+          <div class="ob-scale-controls" aria-label="Text size and workspace zoom">
+            <div class="ob-scale-row">
+              <div class="ob-scale-copy"><strong id="ob-text-label">Text size</strong><small>Applies to chats and pages.</small></div>
+              <div class="seg font-scale-group" role="group" aria-labelledby="ob-text-label">
+                <button type="button" class="seg-btn" data-font-scale="90" aria-label="Small text">S</button>
+                <button type="button" class="seg-btn" data-font-scale="100" aria-label="Medium text">M</button>
+                <button type="button" class="seg-btn" data-font-scale="115" aria-label="Large text">L</button>
+              </div>
+            </div>
+            <div class="ob-scale-row">
+              <div class="ob-scale-copy"><strong id="ob-zoom-label">Workspace zoom</strong><small>Scale the window for your display.</small></div>
+              <div class="seg zoom-presets" role="group" aria-labelledby="ob-zoom-label">
+                <button type="button" class="seg-btn mini-chip" data-zoom="90">90%</button>
+                <button type="button" class="seg-btn mini-chip" data-zoom="100">100%</button>
+                <button type="button" class="seg-btn mini-chip" data-zoom="105">105%</button>
+                <button type="button" class="seg-btn mini-chip" data-zoom="115">115%</button>
+                <button type="button" class="seg-btn mini-chip" data-zoom="125">125%</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section data-step="2" hidden>
@@ -1950,7 +2009,7 @@
             <p>The local service links Intelli-Link to your coding agents. The desktop app runs it for you.</p>
           </div>
           <!-- Live connection map, drawn by connection-map.js. -->
-          <div data-connection-map data-agents="codex,claude"></div>
+          <div data-connection-map data-agents="codex,claude,opencode,antigravity"></div>
           <div class="ob-env">
             <div class="check" data-check="runtime"><span class="status-dot sm"></span>
               <div><strong>Local service</strong><small class="check-detail">Checking…</small></div>
@@ -1963,6 +2022,12 @@
             </div>
             <div class="check" data-check="claude"><span class="status-dot sm"></span>
               <div><strong>Claude Code</strong><small class="check-detail">Checking…</small></div>
+            </div>
+            <div class="check" data-check="opencode"><span class="status-dot sm"></span>
+              <div><strong>OpenCode</strong><small class="check-detail">Checking…</small></div>
+            </div>
+            <div class="check" data-check="antigravity"><span class="status-dot sm"></span>
+              <div><strong>Antigravity</strong><small class="check-detail">Checking…</small></div>
             </div>
           </div>
           <div class="step-actions">
@@ -1986,6 +2051,7 @@
             <div class="ob-agent-tabs" role="group" aria-label="Preview an agent">
               <button type="button" class="ob-agent-tab is-on" data-agent="codex" data-check="codex"><span class="status-dot sm"></span>Codex</button>
               <button type="button" class="ob-agent-tab" data-agent="claude" data-check="claude"><span class="status-dot sm"></span>Claude</button>
+              <button type="button" class="ob-agent-tab" data-agent="antigravity" data-check="antigravity"><span class="status-dot sm"></span>Antigravity</button>
             </div>
             <div class="ob-agent-thread" data-agent-thread></div>
           </div>
@@ -1998,6 +2064,11 @@
             <button class="ob-provider" data-action="claude-connect">
               <img src="vendor/brands/claude.svg" alt="" />
               <span><strong>Claude</strong><small>Subscription, setup token or API key</small></span>
+              <svg class="ic"><use href="#i-chev" /></svg>
+            </button>
+            <button class="ob-provider" data-action="antigravity-login">
+              <span class="provider-badge antigravity" aria-hidden="true"><svg class="ic prov-ic"><use href="#i-brand-antigravity" /></svg></span>
+              <span><strong>Antigravity</strong><small>Sign in with your Antigravity subscription</small></span>
               <svg class="ic"><use href="#i-chev" /></svg>
             </button>
           </div>
@@ -2047,6 +2118,7 @@
       <small class="folder-picker-help" id="team-folder-help">We’ll check this folder before the team starts.</small>
       <label class="team-auto-plan"><input type="checkbox" id="team-auto-plan" role="switch" aria-checked="true" aria-labelledby="team-auto-plan-title" aria-describedby="team-mode-copy"><span class="team-auto-copy"><strong id="team-auto-plan-title">Let the lead plan the team</strong><small id="team-mode-copy">The lead chooses 1–4 teammates and splits up the work.</small></span><span class="team-switch" aria-hidden="true"></span></label>
       <section class="team-manual-settings" id="team-manual-settings" hidden aria-labelledby="team-assignment-title">
+        <label id="team-shared-row" hidden><input type="checkbox" id="team-shared"> Share project folder (one writer maximum)</label>
         <div class="team-assignment-heading"><div><strong id="team-assignment-title">Choose the teammates and tasks</strong><small>Add one name and a clear task for each teammate.</small></div><button class="btn tiny" type="button" id="team-add-agent">Add teammate</button></div>
         <div class="team-assignment-list" id="team-assignments"></div>
       </section>
@@ -2061,20 +2133,21 @@
       <label class="field"><span>Schedule name</span><input id="schedule-name" required maxlength="120" /></label>
       <div class="run-folder-picker"><label class="field"><span>Project folder</span><input required id="schedule-cwd" readonly placeholder="Choose a project folder" /></label><button class="icon-btn folder-icon-button" type="button" id="schedule-browse" aria-label="Choose project folder" title="Choose project folder"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg></button></div>
       <label class="field"><span>Task</span><textarea id="schedule-task" required rows="4" maxlength="16000"></textarea></label>
-      <div class="run-model-settings">
-        <label class="field"><span>Codex model</span><select class="select" id="schedule-model" required></select></label>
+      <div class="run-model-settings schedule-model-settings">
+        <label class="field"><span>Agent</span><select class="select" id="schedule-provider" required></select></label>
+        <label class="field"><span>Model</span><select class="select" id="schedule-model" required></select></label>
         <label class="field"><span>Reasoning</span><select class="select" id="schedule-effort"></select></label>
       </div>
       <div class="schedule-time-fields"><label class="field"><span>Repeats</span><select class="select" id="schedule-cadence"><option value="daily">Every day</option><option value="weekly">Every week</option></select></label><label class="field"><span>At local time</span><input id="schedule-time" type="time" required value="08:00" /></label><label class="field"><span>Time zone</span><select class="select" id="schedule-timezone"></select></label></div>
       <fieldset class="schedule-weekdays" id="schedule-weekdays" hidden><legend>On these days</legend><label><input type="checkbox" value="1" /> Mon</label><label><input type="checkbox" value="2" /> Tue</label><label><input type="checkbox" value="3" /> Wed</label><label><input type="checkbox" value="4" /> Thu</label><label><input type="checkbox" value="5" /> Fri</label><label><input type="checkbox" value="6" /> Sat</label><label><input type="checkbox" value="0" /> Sun</label></fieldset>
-      <p class="schedule-policy-note">Each run starts a fresh Codex thread with fixed read-only workspace access and network access disabled. Interactive permission settings do not change this policy. Model requests may use your Codex allowance.</p>
+      <p class="schedule-policy-note">Each run starts a fresh thread with no prior chat memory and uses the selected agent’s configured permissions and allowance.</p>
       <p id="schedule-form-error" role="status" aria-live="polite"></p>
       <div class="run-buttons"><button type="button" class="btn" id="schedule-cancel">Cancel</button><button type="submit" class="btn primary" id="schedule-save">Save disabled draft</button></div>
     </form>
   </dialog>
   <dialog id="run-dialog" class="dialog" aria-labelledby="run-title">
     <form id="run-form" class="dialog-inner run-dialog-inner">
-      <header class="run-dialog-heading"><h2 id="run-title">Launch an agent</h2><p>Choose a project folder and give the agent one clear task.</p></header>
+      <header class="run-dialog-heading"><h2 id="run-title">New agent task</h2><p>Starts a fresh agent in the folder you choose. It does not carry any chat; to continue a chat with another model, use Fork in the chat’s menu.</p></header>
       <div class="run-folder-picker"><label class="field"><span>Project folder</span><input required id="run-cwd" readonly
           aria-describedby="run-folder-help" placeholder="Choose a project folder before starting" /></label>
         <button class="icon-btn folder-icon-button" type="button" id="run-browse" aria-label="Choose project folder" title="Choose project folder"><svg class="ic" aria-hidden="true"><use href="#i-folder" /></svg></button></div>
@@ -2091,7 +2164,7 @@
       <details class="launch-guide" id="run-help"><summary>About this task</summary><div><p>The selected provider works on this task in its own session. Use it for a focused job that does not need a coordinated team. The task, result, model, folder, and available activity stay together in Sessions.</p><p>The separate branch option keeps code changes away from your current branch. The selected project folder is checked again before work starts.</p></div></details>
       <p role="status" id="run-error"></p>
       <div class="run-buttons"><button type="button" class="btn" id="run-schedule">Schedule this task</button><button type="button" class="btn" id="run-cancel">Cancel</button><button
-          class="btn primary" id="run-submit">Launch agent</button></div>
+          class="btn primary" id="run-submit">Start task</button></div>
     </form>
   </dialog>
   <!-- ================= DIALOGS ================= -->
@@ -2419,11 +2492,11 @@
     </div>
   </dialog>
 
-  <dialog id="cmdk" class="dialog cmdk">
+  <dialog id="cmdk" class="dialog cmdk" aria-label="Search Intelli-Link">
     <div class="cmdk-inner">
       <div class="cmdk-search"><svg class="ic" aria-hidden="true">
           <use href="#i-search" />
-        </svg><input id="cmdk-input" placeholder="Search chats, files, messages…" autocomplete="off"
+        </svg><input id="cmdk-input" role="combobox" aria-controls="cmdk-list" aria-autocomplete="list" aria-expanded="false" placeholder="Search chats, files, messages…" autocomplete="off"
           spellcheck="false" aria-label="Search your Intelli-Link workspace" /><kbd>Esc</kbd></div>
       <nav class="cmdk-filters" id="cmdk-filters" aria-label="Search categories">
         <button type="button" aria-pressed="true" class="active" data-palette-filter="all">All</button>
@@ -2433,7 +2506,7 @@
         <button type="button" aria-pressed="false" data-palette-filter="text">Text</button>
         <button type="button" aria-pressed="false" data-palette-filter="people">People</button>
       </nav>
-      <div class="cmdk-list" id="cmdk-list"></div>
+      <div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Search results"></div>
       <div class="cmdk-foot" aria-hidden="true">
         <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
         <span><kbd>↵</kbd> Open</span>
@@ -2541,9 +2614,9 @@
   </div>
   <dialog id="fork-dialog" class="fork-dialog" aria-labelledby="fork-title">
     <form method="dialog" class="fork-card">
-      <div class="fork-head"><span class="fork-ic" aria-hidden="true"><svg class="ic"><use href="#i-copy" /></svg></span><div><h2 id="fork-title">Fork this chat</h2>
-      <p class="fork-sub" id="fork-sub">A new chat opens in the same folder. Your next message carries this conversation so the new agent can pick up where it left off.</p></div></div>
-      <p class="fork-label">Continue with</p>
+      <div class="fork-head"><span class="fork-ic" aria-hidden="true"><svg class="ic"><use href="#i-fork" /></svg></span><div><h2 id="fork-title">Fork this chat</h2>
+      <p class="fork-sub" id="fork-sub">Same folder · carries this chat</p></div></div>
+      <p class="fork-label sr-only">Continue with</p>
       <div class="fork-models" id="fork-models" role="radiogroup" aria-label="Model to continue with"></div>
       <p class="hint" id="fork-error" role="status"></p>
       <div class="fork-actions"><button type="submit" class="btn" value="cancel">Cancel</button><button type="button" class="btn primary" id="fork-confirm" disabled>Fork chat</button></div>

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { forStorage } from './chat-retention.mjs';
+import { recoverRelayTeam } from './team-relay.mjs';
 
 const schemaVersion = 4;
 const interruptedMessage = 'The companion restarted while this chat was active. Resume it to continue.';
@@ -258,14 +259,18 @@ export function openStateStore(path) {
       : null;
   }
 
+  const SCHEDULE_PROVIDERS = new Set(['codex', 'claude', 'opencode', 'antigravity']);
   function validatedSchedule(input) {
-    if (input?.provider !== 'codex') throw new Error('Scheduled runs currently support Codex only.');
+    const provider =
+      typeof input?.provider === 'string' && input.provider.trim() ? input.provider.trim().toLowerCase() : 'codex';
+    if (!SCHEDULE_PROVIDERS.has(provider))
+      throw new Error('Choose ChatGPT / Codex, Claude, OpenCode, or Antigravity for this schedule.');
     if (typeof input.cwd !== 'string' || !isAbsolute(input.cwd)) throw new Error('Choose an absolute project folder.');
     if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > 120)
       throw new Error('Enter a schedule title under 120 characters.');
     if (typeof input.task !== 'string' || !input.task.trim() || input.task.length > 20_000)
       throw new Error('Enter a task under 20 KB.');
-    if (input.policyVersion !== 'codex-read-only-v1')
+    if (!['codex-read-only-v1', 'provider-read-only-v1'].includes(input.policyVersion))
       throw new Error('Choose the supported read-only schedule policy.');
     if (!['daily', 'weekly'].includes(input.cadenceKind)) throw new Error('Choose a daily or weekly cadence.');
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.timeOfDay || ''))
@@ -290,7 +295,7 @@ export function openStateStore(path) {
     return {
       title: input.title.trim(),
       cwd: resolve(input.cwd),
-      provider: 'codex',
+      provider,
       model: typeof input.model === 'string' ? input.model : null,
       effort: typeof input.effort === 'string' ? input.effort : null,
       task: input.task.trim(),
@@ -880,7 +885,11 @@ export function openStateStore(path) {
       // OpenCode keeps the conversation in its own background service, so a
       // companion restart does not interrupt it. Reattach on startup instead
       // of showing a false "restart interrupted this chat" state.
-      if (chat.provider === 'opencode') {
+      if (chat.provider === 'codex' && (chat.providerHistory || row.source === 'imported') && !chat.turnId) {
+        // A provider-owned turn survives our restart. Reconcile on the next read.
+        chat.state = 'unknown';
+        chat.error = null;
+      } else if (chat.provider === 'opencode') {
         chat.state = 'idle';
         chat.error = null;
       } else {
@@ -890,9 +899,13 @@ export function openStateStore(path) {
       chat.updatedAt = new Date().toISOString();
       save(chat, row.source, row.name);
     }
-    return selectOwned.all().map((row) => {
-      return JSON.parse(row.data_json);
-    });
+    const chats = selectOwned.all().map((row) => JSON.parse(row.data_json));
+    const children = new Map(chats.filter((chat) => chat.runId).map((chat) => [chat.runId, chat]));
+    for (const chat of chats) {
+      // A lead can already be idle while its children are still running.
+      if (recoverRelayTeam(chat, children)) save(chat);
+    }
+    return chats;
   }
 
   function markUnlistedImports(provider, presentThreadIds) {
@@ -971,6 +984,16 @@ export function openStateStore(path) {
     },
     saveAgentRuns(runs) {
       setState.run('agent_runs', JSON.stringify(Array.isArray(runs) ? runs.slice(0, 40) : []));
+    },
+    reviewHistory(runId) {
+      return JSON.parse(getState.get(`review.v1:${runId}`)?.value || '[]');
+    },
+    recordReview(runId, entry) {
+      return transaction(() => {
+        const history = [entry, ...this.reviewHistory(runId)].slice(0, 100);
+        setState.run(`review.v1:${runId}`, JSON.stringify(history));
+        return history;
+      });
     },
     close() {
       db.close();

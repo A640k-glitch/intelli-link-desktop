@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAccountRoutes } from './account-routes.mjs';
 
-function setup({ accounts = {}, busy = false, chat = null, openCodeRunning = false, openCode = {} } = {}) {
+function setup({
+  accounts = {},
+  busy = false,
+  chat = null,
+  openCodeRunning = false,
+  openCode = {},
+  antigravityAuthStatus = null,
+} = {}) {
   const log = [];
   const removed = new Set();
   const store = {
@@ -22,6 +29,22 @@ function setup({ accounts = {}, busy = false, chat = null, openCodeRunning = fal
       log.push(['add', input.provider, input.kind, input.fingerprint]);
       return { id: 'new' };
     },
+    ensure: async (input) => {
+      log.push(['ensure', input.provider, input.kind]);
+      const existing = Object.values(accounts).find((a) => a.provider === input.provider && a.kind === input.kind);
+      if (existing) return existing;
+      const created = {
+        id: 'agy-1',
+        provider: input.provider,
+        kind: input.kind,
+        label: 'Antigravity subscription',
+        color: '#c6f47c',
+        active: true,
+      };
+      accounts[created.id] = created;
+      return created;
+    },
+    list: async () => Object.values(accounts),
   };
   const routes = createAccountRoutes({
     accountStore: store,
@@ -39,6 +62,7 @@ function setup({ accounts = {}, busy = false, chat = null, openCodeRunning = fal
     getChat: (id) => (chat && id === 't1' ? chat : null),
     setChatAccount: (_chat, id) => log.push(['chatAccount', id]),
     claudeAuthStatus: async () => log.push(['claudeAuthStatus']),
+    antigravityAuthStatus,
     refreshClaudeUsage: async () => log.push(['refreshUsage']),
     openCodeAccounts: openCode,
     opencodeServiceRunning: () => openCodeRunning,
@@ -155,4 +179,65 @@ test('a failing OpenCode lookup shows no OpenCode accounts instead of failing th
   const result = await t.routes.handle('GET', '/accounts', '');
   assert.deepEqual(result.data.accounts, []);
   assert.equal(result.data.openCodeLimits, null);
+});
+
+test('GET /accounts hides Antigravity when signed out and auto-ensures an editable entry when signed in', async () => {
+  let signedIn = false;
+  const accounts = {
+    c1: { id: 'c1', provider: 'claude', kind: 'cli', active: true },
+  };
+  const t = setup({
+    accounts,
+    antigravityAuthStatus: async () => ({ signedIn }),
+  });
+
+  const before = await t.routes.handle('GET', '/accounts', '');
+  assert.deepEqual(
+    before.data.accounts.map((a) => a.provider),
+    ['claude'],
+  );
+
+  signedIn = true;
+  const after = await t.routes.handle('GET', '/accounts', '');
+  assert.deepEqual(
+    after.data.accounts.map((a) => a.provider),
+    ['claude', 'antigravity'],
+  );
+  const agy = after.data.accounts.find((a) => a.provider === 'antigravity');
+  assert.equal(agy.kind, 'google');
+
+  // Updating and activating the Antigravity entry succeeds cleanly.
+  const updated = await t.post('/accounts/update', { id: agy.id, label: 'My AGY', color: '#60a5fa' });
+  assert.equal(updated.status, 200);
+  const activated = await t.post('/accounts/activate', { id: agy.id });
+  assert.equal(activated.status, 200);
+  assert.ok(t.log.some((entry) => entry[0] === 'setActive' && entry[1] === 'antigravity' && entry[2] === agy.id));
+
+  // Signing out hides the persisted Antigravity account again.
+  signedIn = false;
+  const signedOut = await t.routes.handle('GET', '/accounts', '');
+  assert.deepEqual(
+    signedOut.data.accounts.map((a) => a.provider),
+    ['claude'],
+  );
+});
+
+test('concurrent GET /accounts requests coalesce onto one in-flight lookup', async () => {
+  let probes = 0;
+  const t = setup({
+    accounts: { c1: { id: 'c1', provider: 'claude', kind: 'cli', active: true } },
+    antigravityAuthStatus: async () => {
+      probes += 1;
+      await new Promise((r) => setTimeout(r, 25));
+      return { signedIn: true };
+    },
+  });
+  const [a, b, c] = await Promise.all([
+    t.routes.handle('GET', '/accounts', ''),
+    t.routes.handle('GET', '/accounts', ''),
+    t.routes.handle('GET', '/accounts', ''),
+  ]);
+  assert.equal(probes, 1);
+  assert.deepEqual(a.data.accounts, b.data.accounts);
+  assert.deepEqual(b.data.accounts, c.data.accounts);
 });

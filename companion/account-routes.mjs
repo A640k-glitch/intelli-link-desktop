@@ -19,6 +19,7 @@ export function createAccountRoutes({
   getChat,
   setChatAccount,
   claudeAuthStatus,
+  antigravityAuthStatus = null,
   refreshClaudeUsage,
   openCodeAccounts,
   opencodeServiceRunning,
@@ -57,9 +58,11 @@ export function createAccountRoutes({
     if (chat?.state === 'working')
       return { status: 409, data: { error: 'Switch accounts when this chat finishes its turn.' } };
     if (account.provider === 'codex') await switchCodexAccount(account.id);
-    else {
+    else if (account.provider === 'claude') {
       await accountStore.setActive('claude', account.id);
       clearClaudeUsage();
+    } else {
+      await accountStore.setActive(account.provider, account.id);
     }
     // The chat keeps its thread or session: the next turn runs as this account.
     if (chat) setChatAccount(chat, account.id);
@@ -92,27 +95,51 @@ export function createAccountRoutes({
 
   // Returns { status, data }, or null when the path is not one of these routes.
   // The account list: ours, plus OpenCode's own sign-ins and usage windows while OpenCode is running (a slow or
-  // failing lookup shows none). Started first so it runs alongside the Claude lookups.
-  async function list() {
-    const openCodePending = opencodeServiceRunning()
-      ? Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
-      : Promise.resolve([[], null]);
-    await claudeAuthStatus().catch(() => null);
-    // A slow usage lookup must not hold the account list; the next request shows it.
-    await Promise.race([refreshClaudeUsage(), new Promise((resolve) => setTimeout(resolve, 800).unref())]);
-    const accounts = await accountStore.list();
-    const activeClaude = accounts.find((account) => account.provider === 'claude' && account.active);
-    const [openCodeList, openCodeLimits] = await openCodePending;
-    return {
-      status: 200,
-      data: {
-        accounts: [...accounts, ...openCodeList],
-        palette: accountStore.palette,
-        claudeLimits: currentClaudeUsage(activeClaude?.id),
-        openCodeLimits,
-        openCodeAvailable: opencodeServiceRunning(),
-      },
-    };
+  // failing lookup shows none). Concurrent calls coalesce onto one in-flight lookup.
+  let listPending = null;
+  function list() {
+    if (listPending) return listPending;
+    listPending = (async () => {
+      const openCodePending = opencodeServiceRunning()
+        ? Promise.all([openCodeAccounts.list().catch(() => []), openCodeAccounts.limits().catch(() => null)])
+        : Promise.resolve([[], null]);
+      const antigravityPending = antigravityAuthStatus
+        ? antigravityAuthStatus().catch(() => null)
+        : Promise.resolve(null);
+      await claudeAuthStatus().catch(() => null);
+      // A slow usage lookup must not hold the account list; the next request shows it.
+      await Promise.race([refreshClaudeUsage(), new Promise((resolve) => setTimeout(resolve, 800).unref())]);
+      const antigravityStatus = await antigravityPending;
+      if (antigravityStatus?.signedIn && typeof accountStore.ensure === 'function') {
+        await accountStore
+          .ensure({
+            provider: 'antigravity',
+            kind: 'google',
+            email: antigravityStatus.email || null,
+          })
+          .catch(() => {});
+      }
+      const storedAccounts = await accountStore.list();
+      const accounts =
+        antigravityAuthStatus && !antigravityStatus?.signedIn
+          ? storedAccounts.filter((account) => account.provider !== 'antigravity')
+          : storedAccounts;
+      const activeClaude = accounts.find((account) => account.provider === 'claude' && account.active);
+      const [openCodeList, openCodeLimits] = await openCodePending;
+      return {
+        status: 200,
+        data: {
+          accounts: [...accounts, ...openCodeList],
+          palette: accountStore.palette,
+          claudeLimits: currentClaudeUsage(activeClaude?.id),
+          openCodeLimits,
+          openCodeAvailable: opencodeServiceRunning(),
+        },
+      };
+    })().finally(() => {
+      listPending = null;
+    });
+    return listPending;
   }
 
   async function handle(method, pathname, bodyText) {

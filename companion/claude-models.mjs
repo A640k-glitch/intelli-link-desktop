@@ -4,57 +4,21 @@
 // Each model carries its reasoning levels and context window in the same shape
 // Codex reports, so the composer shows them the same way for every provider.
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const claudeModel = (id, displayName, description, efforts, defaultEffort) => {
-  const details = {
-    contextWindow: claudeContextWindow(id),
-    supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort })),
-    defaultReasoningEffort: defaultEffort,
-    inputModalities: ['text', 'image', 'document'],
-  };
-  return { id, displayName, provider: 'claude', description, ...details, raw: { id, ...details } };
-};
-const CLAUDE_MODELS = [
-  // Defaults are each model's own API default (Fable: start at high).
-  claudeModel('claude-fable-5-2', 'Claude Fable 5.2', 'Most capable; long, hard agentic work', CLAUDE_EFFORTS, 'high'),
-  claudeModel('claude-opus-5-5', 'Claude Opus 5.5', 'Deep reasoning and complex coding', CLAUDE_EFFORTS, 'medium'),
-  claudeModel('claude-sonnet-5-5', 'Claude Sonnet 5.5', 'Fast, strong everyday coding', CLAUDE_EFFORTS, 'high'),
-  claudeModel('claude-haiku-5-5', 'Claude Haiku 5.5', 'Quickest and lowest cost', CLAUDE_EFFORTS, 'medium'),
-  claudeModel('claude-fable-5-1', 'Claude Fable 5.1', 'Previous Fable', CLAUDE_EFFORTS, 'high'),
-];
-// Chats saved before full model IDs keep working.
-const CLAUDE_MODEL_ALIASES = {
-  'claude-opus': 'claude-opus-5-5',
-  opus: 'claude-opus-5-5',
-  'claude-sonnet': 'claude-sonnet-5-5',
-  sonnet: 'claude-sonnet-5-5',
-  'claude-haiku': 'claude-haiku-5-5',
-  haiku: 'claude-haiku-5-5',
-  'claude-fable': 'claude-fable-5-2',
-  fable: 'claude-fable-5-2',
-};
-const CLAUDE_MODEL_ID = /^[a-z0-9][a-z0-9.\-_[\]]{0,80}$/;
-
+// Preserve provider IDs, including future model families. CLI aliases are resolved by Claude.
 function claudeModelArg(model) {
-  const clean = String(model || '')
-    .replace(/^anthropic\//, '')
+  const id = String(model || '')
     .trim()
-    .toLowerCase();
-  const id = CLAUDE_MODEL_ALIASES[clean] || clean || 'claude-opus-5-5';
-  // The value becomes a command-line argument: only a plain model ID passes.
-  if (!CLAUDE_MODEL_ID.test(id)) throw new Error('Choose a Claude model from the list.');
+    .toLowerCase()
+    .replace(/^anthropic\//, '');
+  if (!/^(?:claude-[a-z0-9][a-z0-9.-]{0,72}|opus|sonnet|haiku|fable)(?:\[1m\])?$/.test(id))
+    throw Error('Choose a Claude model from the list.');
   return id;
 }
 
-// Claude CLI accepts short family names (opus/sonnet/haiku); the Messages API
-// needs full model IDs. Keep these dateless aliases current with the Claude API.
 function claudeApiModel(model) {
-  const clean = String(model || '')
-    .replace(/^anthropic\//, '')
-    .trim()
-    .toLowerCase();
-  const id = CLAUDE_MODEL_ALIASES[clean] || clean;
-  if (/^claude-(?:opus|sonnet|haiku|fable|mythos)-\d[\w.-]*$/.test(id)) return id;
-  return 'claude-sonnet-5-5';
+  const id = claudeModelArg(model);
+  if (!/^claude-[a-z0-9][a-z0-9.-]*$/.test(id)) throw Error('Choose a Claude model with a full API ID.');
+  return id;
 }
 
 // USD per million tokens. Source: platform.claude.com pricing (Nov 2026).
@@ -95,10 +59,7 @@ const CLAUDE_PRICING = [
 
 function claudePricing(model) {
   const id = String(model || '').toLowerCase();
-  return (
-    CLAUDE_PRICING.find((entry) => id.startsWith(entry.match)) ||
-    CLAUDE_PRICING.find((entry) => entry.match === 'claude-sonnet-5-5')
-  );
+  return CLAUDE_PRICING.find((entry) => id === entry.match || id.startsWith(entry.match + '-'));
 }
 
 function claudeContextWindow(model) {
@@ -119,6 +80,7 @@ function claudeContextWindow(model) {
 
 function anthropicCostUsd(model, usage = {}) {
   const pricing = claudePricing(model);
+  if (!pricing) return null;
   const input = Number(usage.input_tokens || 0);
   const output = Number(usage.output_tokens || 0);
   const cacheWrite = Number(usage.cache_creation_input_tokens || 0);
@@ -163,7 +125,7 @@ function claudeUsageSnapshot(model, turn, previous, options = {}) {
     context_window: claudeContextWindow(modelId),
     last: { ...turn },
     totals,
-    cost_usd: totals.cost_usd,
+    cost_usd: turnCost == null ? null : totals.cost_usd,
     last_cost_usd: turnCost,
     cost_kind: options.costKind || 'api',
   };
@@ -177,7 +139,6 @@ function isClaudeModel(model) {
 export {
   anthropicCostUsd,
   CLAUDE_EFFORTS,
-  CLAUDE_MODELS,
   claudeApiModel,
   claudeContextWindow,
   claudeModelArg,

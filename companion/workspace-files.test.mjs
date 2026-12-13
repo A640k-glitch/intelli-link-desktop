@@ -398,3 +398,29 @@ test('preview parses valid docx documents into structured blocks and rejects fak
   const bad = await read('preview', { path: 'fake.docx' });
   assert.equal(bad.status, 415);
 });
+
+test('missing files and removed workspace folders return specific 404 errors instead of generic unavailable', async (t) => {
+  const { root, git, read } = await fixture(t);
+  initializeGit(git);
+  await writeFile(join(root, 'empty-new.txt'), '');
+
+  const missingFile = await read('file', { path: 'does-not-exist.md' });
+  assert.equal(missingFile.status, 404);
+  assert.equal(missingFile.data.code, 'file_not_found');
+  assert.notEqual(missingFile.data.error, 'The requested workspace data is unavailable.');
+  assert.match(missingFile.data.error, /not found/i);
+
+  const missingPreview = await read('preview', { path: 'missing.png' });
+  assert.equal(missingPreview.status, 404);
+  assert.equal(missingPreview.data.code, 'file_not_found');
+
+  const emptyDiff = await read('diff', { path: 'empty-new.txt' });
+  assert.equal(emptyDiff.status, 200);
+  assert.equal(emptyDiff.data.emptyNewFile, true);
+
+  await rm(root, { recursive: true, force: true });
+  const goneTree = await read('tree');
+  assert.equal(goneTree.status, 404);
+  assert.equal(goneTree.data.code, 'workspace_not_found');
+  assert.match(goneTree.data.error, /no longer on disk/i);
+});

@@ -60,7 +60,18 @@ function pathKey(path) {
 
 async function safePath(root, parts, { allowMissing = false, directory = false } = {}) {
   let path = root;
-  let info = await lstat(path);
+  let info;
+  try {
+    info = await lstat(path);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      throw routeError(404, 'This workspace folder is no longer on disk.', 'workspace_not_found');
+    }
+    if (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EBUSY') {
+      throw routeError(403, 'Permission denied reading this workspace folder.', 'access_denied');
+    }
+    throw error;
+  }
   if (!info.isDirectory() || info.isSymbolicLink() || pathKey(await realpath(path)) !== pathKey(path)) {
     throw routeError(403, 'The workspace folder has changed.');
   }
@@ -71,6 +82,17 @@ async function safePath(root, parts, { allowMissing = false, directory = false }
       info = await lstat(path);
     } catch (error) {
       if (allowMissing && error.code === 'ENOENT') return { path: join(root, ...parts), info: null };
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+        const isDir = !last || directory;
+        throw routeError(
+          404,
+          isDir ? 'Workspace folder not found.' : 'File not found in this workspace.',
+          isDir ? 'folder_not_found' : 'file_not_found',
+        );
+      }
+      if (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EBUSY') {
+        throw routeError(403, 'Permission denied or file is locked by another process.', 'access_denied');
+      }
       throw error;
     }
     if (info.isSymbolicLink() || pathKey(await realpath(path)) !== pathKey(path)) {
@@ -619,7 +641,25 @@ async function listedPath(root, path) {
   }
 }
 
-async function candidateChanges(target, context, { includeLstat = true } = {}) {
+const untrackedStatsCache = new Map();
+const untrackedStatsCacheLimit = 400;
+
+async function mapConcurrent(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const count = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (cursor < items.length) {
+        const index = cursor++;
+        results[index] = await worker(items[index], index);
+      }
+    }),
+  );
+  return results;
+}
+
+async function candidateChanges(target, context, { includeLstat = true, includeNumstat = false } = {}) {
   const { git, prefix, base } = context;
   const statusArgs = [
     'status',
@@ -633,43 +673,67 @@ async function candidateChanges(target, context, { includeLstat = true } = {}) {
   ];
   let names;
   let status;
+  let statBuf = Buffer.alloc(0);
   if (!target.baseRef) {
     // Comparing against HEAD: an empty `git status` guarantees no working-tree
-    // or staged changes, so we can skip `git diff --name-status` completely.
+    // or staged changes, so we can skip `git diff` completely.
     status = await git(statusArgs);
-    names = status.length ? await git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']) : Buffer.alloc(0);
+    if (status.length) {
+      [names, statBuf] = includeNumstat
+        ? await Promise.all([
+            git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']),
+            git(['diff', ...diffFlags, '--numstat', '-z', base, '--', '.']),
+          ])
+        : [await git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']), Buffer.alloc(0)];
+    } else {
+      names = Buffer.alloc(0);
+    }
   } else {
-    [names, status] = await Promise.all([
-      git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']),
-      git(statusArgs),
-    ]);
+    [names, status, statBuf] = includeNumstat
+      ? await Promise.all([
+          git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']),
+          git(statusArgs),
+          git(['diff', ...diffFlags, '--numstat', '-z', base, '--', '.']),
+        ])
+      : [
+          ...(await Promise.all([
+            git(['diff', ...diffFlags, '--name-status', '-z', base, '--', '.']),
+            git(statusArgs),
+          ])),
+          Buffer.alloc(0),
+        ];
   }
   const rows = statusRows(status, prefix);
   const files = nameStatus(names);
-  if (!includeLstat) return { files, rows, trackedPaths: [], safe: new Map() };
+  if (!includeLstat) return { files, rows, trackedPaths: [], safe: new Map(), statBuf };
   const candidates = new Map([...files, ...rows]);
   if (candidates.size > maxEntries) throw routeError(413, 'Too many files changed in this workspace.');
+  const usable = [...candidates.keys()].filter((path) => usablePath(path));
+  const checkedList = await mapConcurrent(usable, 32, async (path) => [path, await listedPath(target.root, path)]);
   const safe = new Map();
-  for (const [path] of candidates) {
-    if (!usablePath(path)) continue;
-    const checked = await listedPath(target.root, path);
+  for (const [path, checked] of checkedList) {
     if (checked.ok) safe.set(path, checked.info);
   }
   const trackedPaths = [...safe.keys()].filter((path) => files.has(path) || rows.get(path)?.status !== 'untracked');
   if (trackedPaths.reduce((length, path) => length + path.length + 3, 0) > maxPathspecLength) {
     throw routeError(413, 'The changed workspace paths exceed the Git argument limit.');
   }
-  return { files, rows, trackedPaths, safe };
+  return { files, rows, trackedPaths, safe, statBuf };
 }
 
 async function changes(target, context) {
   const { git, base } = context;
-  const { files: trackedFiles, rows, trackedPaths, safe } = await candidateChanges(target, context);
-  const stat = trackedPaths.length
-    ? await git(['diff', ...diffFlags, '--numstat', '-z', base, '--', ...trackedPaths])
-    : Buffer.alloc(0);
+  const {
+    files: trackedFiles,
+    rows,
+    safe,
+    statBuf,
+  } = await candidateChanges(target, context, {
+    includeLstat: true,
+    includeNumstat: true,
+  });
   const files = new Map([...trackedFiles].filter(([path]) => safe.has(path)));
-  const counts = numstat(stat);
+  const counts = numstat(statBuf);
   const netPaths = new Set(files.keys());
   const renamedSources = new Set([...files.values()].map((file) => file.oldPath).filter(Boolean));
   for (const [path, file] of rows) {
@@ -686,28 +750,63 @@ async function changes(target, context) {
   const staged = stagedPaths.length
     ? numstat(await git(['diff', ...diffFlags, '--cached', '--numstat', '-z', base, '--', ...stagedPaths]))
     : new Map();
-  const result = [];
+
   let untrackedBytes = 0;
+  const untrackedBudgeted = new Map();
+  for (const file of listed) {
+    if (file.status !== 'untracked') continue;
+    const info = safe.get(file.path);
+    const length = info?.size ?? 0;
+    if (length > maxFileBytes || untrackedBytes + length > maxUntrackedBytes) {
+      untrackedBudgeted.set(file.path, { overBudget: true, info });
+    } else {
+      untrackedBytes += length;
+      untrackedBudgeted.set(file.path, { overBudget: false, info });
+    }
+  }
+
+  const untrackedToRead = [...untrackedBudgeted.entries()].filter(([, meta]) => !meta.overBudget);
+  const untrackedStats = new Map();
+  await mapConcurrent(untrackedToRead, 16, async ([filePath, meta]) => {
+    const cacheKey = `${pathKey(target.root)}\0${filePath}`;
+    const cached = untrackedStatsCache.get(cacheKey);
+    if (cached && meta.info && sameFile(cached.info, meta.info)) {
+      untrackedStats.set(filePath, cached.stats);
+      return;
+    }
+    const current = await readWorkspaceFile(target.root, relativeParts(filePath)).catch((error) => {
+      if (error.code === 'ENOENT' || error.status === 403 || error.status === 409) return null;
+      throw error;
+    });
+    if (!current) {
+      untrackedStats.set(filePath, null);
+      return;
+    }
+    const stats =
+      current.state === 'text'
+        ? { added: current.text.split('\n').length - Number(!current.text || current.text.endsWith('\n')), removed: 0 }
+        : { added: null, removed: null, ...(current.state === 'binary' ? { binary: true } : {}) };
+    if (current.info) {
+      untrackedStatsCache.set(cacheKey, { info: current.info, stats });
+      if (untrackedStatsCache.size > untrackedStatsCacheLimit) {
+        untrackedStatsCache.delete(untrackedStatsCache.keys().next().value);
+      }
+    }
+    untrackedStats.set(filePath, stats);
+  });
+
+  const result = [];
   for (const file of listed) {
     let stats = counts.get(file.path) || staged.get(file.path);
     if (file.status === 'untracked') {
-      const length = safe.get(file.path)?.size ?? 0;
-      if (length > maxFileBytes || untrackedBytes + length > maxUntrackedBytes) {
-        result.push({ ...file, added: null, removed: null, mtimeMs: safe.get(file.path)?.mtimeMs ?? null });
+      const meta = untrackedBudgeted.get(file.path);
+      if (meta?.overBudget) {
+        result.push({ ...file, added: null, removed: null, mtimeMs: meta.info?.mtimeMs ?? null });
         continue;
       }
-      untrackedBytes += length;
-      const current = await readWorkspaceFile(target.root, relativeParts(file.path)).catch((error) => {
-        if (error.code === 'ENOENT' || error.status === 403 || error.status === 409) return null;
-        throw error;
-      });
-      if (!current) continue;
-      if (current.state === 'text') {
-        const lines = current.text.split('\n').length - Number(!current.text || current.text.endsWith('\n'));
-        stats = { added: lines, removed: 0 };
-      } else {
-        stats = { added: null, removed: null, ...(current.state === 'binary' ? { binary: true } : {}) };
-      }
+      const computed = untrackedStats.get(file.path);
+      if (computed === null) continue;
+      stats = computed;
     }
     result.push({
       ...file,
@@ -858,6 +957,7 @@ async function fileDiff(target, path, parts) {
     patch = await git([...diffArgs, '--cached', base, '--', ...paths]);
     if (patch.length) updated = await objectText(git, `:${prefix}${path}`);
   }
+  let emptyNewFile = false;
   if (!patch.length && current.info) {
     const tracked = await git(['ls-files', '-z', '--', path]);
     if (!tracked.length) {
@@ -867,12 +967,20 @@ async function fileDiff(target, path, parts) {
           codes: [1],
         },
       );
+      if (current.info.size === 0 && !/^@@/m.test(patch.toString('utf8'))) emptyNewFile = true;
     }
   }
   const diff = patch.toString('utf8');
   if (updated.state === 'too-large') return { path, diff: '', state: 'too-large' };
   if (updated.state === 'binary' || /^Binary files .* differ$/m.test(diff)) return { path, diff: '', state: 'binary' };
-  return { path, diff, text: updated.text, originalText: original.text, state: 'text' };
+  return {
+    path,
+    diff,
+    text: updated.text,
+    originalText: original.text,
+    state: 'text',
+    ...(emptyNewFile ? { emptyNewFile: true } : {}),
+  };
 }
 
 async function fileTree(root, path, parts) {
@@ -886,7 +994,9 @@ async function fileTree(root, path, parts) {
       // The folder itself was verified; only the final entry needs a check,
       // and a hard link or link is not a file the editor can open.
       const info = await lstat(join(folder.path, entry.name)).catch((error) => {
-        if (error.code === 'ENOENT') return null;
+        if (error.code === 'ENOENT' || error.code === 'EPERM' || error.code === 'EACCES' || error.code === 'EBUSY') {
+          return null;
+        }
         throw error;
       });
       if (!info || info.isSymbolicLink() || info.nlink !== 1) continue;
@@ -933,6 +1043,7 @@ async function checkedEditorFile(resolveTarget, selector, root, input, parts) {
 
 export function createWorkspaceFileRoutes({ resolveTarget, withWrite = async (_selector, action) => action() }) {
   const pending = new Map();
+  const pendingChanges = new Map();
 
   async function saveFile(input, selector, target, parts) {
     checkWritable(target);
@@ -1026,9 +1137,22 @@ export function createWorkspaceFileRoutes({ resolveTarget, withWrite = async (_s
       let data;
       if (saving) data = await saveFile(input, selector, target, parts);
       else if (route === 'changes') {
-        const context = await gitContext(target);
-        const [files, commits] = await Promise.all([changes(target, context), recentCommits(target, context)]);
-        data = { files, commits };
+        const changesKey = `${pathKey(target.root)}\0${target.baseRef || ''}\0${input.summary === '1' ? '1' : '0'}`;
+        let inflight = pendingChanges.get(changesKey);
+        if (!inflight) {
+          inflight = (async () => {
+            const context = await gitContext(target);
+            const [files, commits] = await Promise.all([
+              changes(target, context),
+              input.summary === '1' ? [] : recentCommits(target, context),
+            ]);
+            return { files, commits };
+          })().finally(() => {
+            if (pendingChanges.get(changesKey) === inflight) pendingChanges.delete(changesKey);
+          });
+          pendingChanges.set(changesKey, inflight);
+        }
+        data = await inflight;
       } else if (route === 'diff') {
         data = input.commit ? await commitDiff(target, path, input.commit) : await fileDiff(target, path, parts);
       } else if (route === 'tree') data = await fileTree(target.root, path, parts);
@@ -1039,9 +1163,19 @@ export function createWorkspaceFileRoutes({ resolveTarget, withWrite = async (_s
       }
       return { status: 200, data };
     } catch (error) {
-      const status = error.status ?? (error.code === 'ENOENT' ? 404 : 500);
-      const message = error.status ? error.message : 'The requested workspace data is unavailable.';
-      return { status, data: { error: message, ...(error.status && error.code ? { code: error.code } : {}) } };
+      if (error.status) {
+        return { status: error.status, data: { error: error.message, ...(error.code ? { code: error.code } : {}) } };
+      }
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+        return { status: 404, data: { error: 'File or folder not found in this workspace.', code: 'not_found' } };
+      }
+      if (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EBUSY') {
+        return {
+          status: 403,
+          data: { error: 'Permission denied or file is locked by another process.', code: 'access_denied' },
+        };
+      }
+      return { status: 500, data: { error: 'The requested workspace data is unavailable.' } };
     }
   }
   return { handle };

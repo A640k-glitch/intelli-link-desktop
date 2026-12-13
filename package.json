@@ -1,7 +1,7 @@
 {
   "name": "intelli-link-desktop",
   "productName": "Intelli-Link",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Intelli-Link Agent Workspace — Windows desktop app",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
-    "@openai/codex": "0.171.0",
+    "@openai/codex": "0.177.1",
     "@tauri-apps/cli": "^2.0.0",
     "esbuild": "0.28.2",
     "jpeg-js": "^0.4.4",

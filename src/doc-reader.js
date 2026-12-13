@@ -30,6 +30,21 @@ export function isReadableDocPath(path) {
   return PREVIEW_EXTS.has(ext) || TEXT_EXTS.has(ext);
 }
 
+export function uniqueCandidateCwds(primary, fallbacks = []) {
+  const seen = new Set();
+  const list = [];
+  for (const raw of [primary, ...(Array.isArray(fallbacks) ? fallbacks : [])]) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(trimmed);
+  }
+  return list;
+}
+
 function fileExtension(path) {
   const clean = String(path || '')
     .trim()
@@ -432,7 +447,7 @@ function createReaderDialog() {
 
   return {
     dialog,
-    open: async ({ cwd, path, api }) => {
+    open: async ({ cwd, path, api, fallbackCwds = [] }) => {
       cleanupSession();
       abortController = new AbortController();
       const { signal } = abortController;
@@ -442,10 +457,16 @@ function createReaderDialog() {
       content.style.zoom = '';
       dialog.dataset.zoom = '1.000';
       dialog.dataset.docPath = path;
+      dialog.dataset.state = 'loading';
 
       const status = document.createElement('div');
       status.className = 'doc-reader-status';
-      status.textContent = 'Opening document…';
+      const baseName =
+        String(path || '')
+          .split(/[\\/]/)
+          .filter(Boolean)
+          .at(-1) || 'document';
+      status.textContent = `Opening ${baseName}…`;
       content.replaceChildren(status);
 
       if (!dialog.open) dialog.showModal();
@@ -453,25 +474,43 @@ function createReaderDialog() {
       viewport.scrollTop = 0;
       viewport.scrollLeft = 0;
 
+      const roots = uniqueCandidateCwds(cwd, fallbackCwds);
+      const fetchAcrossRoots = async (route) => {
+        let lastError = null;
+        for (const root of roots) {
+          if (signal.aborted) return null;
+          const query = new URLSearchParams({ cwd: root, path });
+          try {
+            return await api(`/workspace/${route}?${query.toString()}`);
+          } catch (error) {
+            lastError = error;
+            if (error?.status !== 404) throw error;
+          }
+        }
+        throw lastError || new Error('File not found in this workspace.');
+      };
+
       const ext = fileExtension(path);
       try {
         if (PREVIEW_EXTS.has(ext)) {
-          const query = new URLSearchParams({ cwd, path });
-          const data = await api(`/workspace/preview?${query.toString()}`);
-          if (signal.aborted) return;
+          const data = await fetchAcrossRoots('preview');
+          if (signal.aborted || !data) return;
 
           if (data.mime === 'application/pdf') {
+            dialog.dataset.state = 'ready';
             await mountPdfPages(content, decodeBase64Bytes(data.data), path, signal, () => {});
             return;
           }
           if (data.mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+            dialog.dataset.state = 'ready';
             content.replaceChildren(renderDocxBlocks(data.blocks));
             return;
           }
           if (data.mime?.startsWith('image/') && data.data) {
+            dialog.dataset.state = 'ready';
             const img = document.createElement('img');
             img.className = 'doc-reader-image';
-            img.alt = path.split('/').at(-1) || 'Document image';
+            img.alt = baseName;
             img.src = `data:${data.mime};base64,${data.data}`;
             content.replaceChildren(img);
             return;
@@ -479,11 +518,11 @@ function createReaderDialog() {
         }
 
         if (TEXT_EXTS.has(ext)) {
-          const query = new URLSearchParams({ cwd, path });
-          const data = await api(`/workspace/file?${query.toString()}`);
-          if (signal.aborted) return;
+          const data = await fetchAcrossRoots('file');
+          if (signal.aborted || !data) return;
           const text =
             typeof data?.content === 'string' ? data.content : typeof data?.text === 'string' ? data.text : '';
+          dialog.dataset.state = 'ready';
           content.replaceChildren(ext === '.txt' ? renderPlainSheet(text) : renderMarkdownSheet(text));
           return;
         }
@@ -491,19 +530,51 @@ function createReaderDialog() {
         throw new Error('This document type cannot be opened in the reader.');
       } catch (error) {
         if (signal.aborted) return;
-        const errEl = document.createElement('div');
-        errEl.className = 'doc-reader-status';
-        errEl.textContent = error?.message || 'Could not open this document.';
-        content.replaceChildren(errEl);
+        dialog.dataset.state = 'error';
+        const card = document.createElement('div');
+        card.className = 'doc-reader-error-card';
+        card.setAttribute('role', 'alert');
+
+        const head = document.createElement('div');
+        head.className = 'doc-reader-error-head';
+        head.innerHTML =
+          '<span class="doc-reader-error-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".75" fill="currentColor" stroke="none"/></svg></span>';
+        const title = document.createElement('strong');
+        title.textContent = 'Could not open document';
+        head.append(title);
+
+        const msg = document.createElement('p');
+        msg.className = 'doc-reader-error-msg';
+        msg.textContent = error?.message || 'File not found in this workspace.';
+
+        const pathChip = document.createElement('code');
+        pathChip.className = 'doc-reader-error-path';
+        pathChip.textContent = String(path || '');
+        pathChip.title = String(path || '');
+
+        const actions = document.createElement('div');
+        actions.className = 'doc-reader-error-actions';
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'doc-reader-error-close';
+        dismiss.textContent = 'Close';
+        dismiss.addEventListener('click', closeReader);
+        actions.append(dismiss);
+
+        card.append(head, msg);
+        if (path) card.append(pathChip);
+        card.append(actions);
+        content.replaceChildren(card);
+        dismiss.focus();
       }
     },
     close: closeReader,
   };
 }
 
-export function openDocReader({ cwd, path, api }) {
+export function openDocReader({ cwd, path, api, fallbackCwds = [] }) {
   if (!activeReader) activeReader = createReaderDialog();
-  return activeReader.open({ cwd, path, api });
+  return activeReader.open({ cwd, path, api, fallbackCwds });
 }
 
 export function closeDocReader() {

@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process';
-import { access, realpath } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { access, copyFile, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { workspaceBusy } from './workspace-targets.mjs';
@@ -9,6 +11,7 @@ const gitEnvironment = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))),
   GIT_TERMINAL_PROMPT: '0',
   GIT_MERGE_AUTOEDIT: 'no',
+  GIT_OPTIONAL_LOCKS: '0',
   GCM_INTERACTIVE: 'never',
 };
 const device = process.platform === 'win32' ? 'NUL' : '/dev/null';
@@ -26,7 +29,11 @@ const conflict = (message, code) => new ReviewError(409, message, code);
 const pathKey = (path) => (process.platform === 'win32' ? path.toLowerCase() : path);
 const samePath = (left, right) => pathKey(left) === pathKey(right);
 
-async function git(cwd, ...args) {
+function git(cwd, ...args) {
+  return runGit(cwd, gitEnvironment, args);
+}
+
+async function runGit(cwd, env, args) {
   const { stdout } = await execFileAsync(
     'git',
     [
@@ -42,7 +49,7 @@ async function git(cwd, ...args) {
       ...args,
     ],
     {
-      env: gitEnvironment,
+      env,
       windowsHide: true,
       timeout: 30000,
       maxBuffer: 1024 * 1024,
@@ -99,7 +106,7 @@ async function openRunCheckout(run, target) {
     throw conflict('The run folder is no longer the worktree registered for this project.');
   }
   if ((await headBranch(source.cwd)) !== `refs/heads/${run.branch}`) {
-    throw conflict('The run folder has a different branch checked out.');
+    throw conflict('The run folder has a different branch checked out.', 'stale_review');
   }
   return source;
 }
@@ -151,24 +158,31 @@ function changes(cwd) {
   return git(cwd, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none');
 }
 
-async function checkpointRun(cwd) {
-  if (await git(cwd, 'ls-files', '--unmerged')) {
-    throw conflict('Resolve the unmerged files in the run folder before creating a checkpoint.');
-  }
-  await git(cwd, 'add', '--all');
+// Build from the staged tree, then reread every file using an index with no
+// cached timestamps. Never stage or commit against the user's own index.
+async function savedTrees(cwd) {
+  const temp = await mkdtemp(join(tmpdir(), 'intelli-link-review-'));
   try {
-    await git(cwd, 'commit', '--quiet', '--no-gpg-sign', '-m', 'Checkpoint Intelli-Link run changes');
-  } catch (error) {
-    const detail = error.stderr?.trim() || error.stdout?.trim() || error.message;
-    throw conflict(`Could not commit the run checkpoint. Check the run's staged changes and try again. ${detail}`);
+    const stagedIndex = join(temp, 'staged');
+    await copyFile(await git(cwd, 'rev-parse', '--path-format=absolute', '--git-path', 'index'), stagedIndex);
+    const staged = await runGit(cwd, { ...gitEnvironment, GIT_INDEX_FILE: stagedIndex }, ['write-tree']);
+    const env = { ...gitEnvironment, GIT_INDEX_FILE: join(temp, 'saved') };
+    await runGit(cwd, env, ['read-tree', staged]);
+    await runGit(cwd, env, ['add', '--all', '--', '.']);
+    const tree = await runGit(cwd, env, ['write-tree']);
+    return { staged, tree };
+  } finally {
+    await rm(temp, { recursive: true, force: true });
   }
-  if (await changes(cwd)) {
-    throw conflict('The checkpoint was committed on the run branch. Resolve the remaining run changes before merging.');
-  }
-  return git(cwd, 'rev-parse', '--verify', 'HEAD');
 }
 
-async function mergeRun(run, target, source, includeUncommitted) {
+async function changedPaths(cwd, before, after) {
+  if (before === after) return [];
+  const paths = await git(cwd, 'diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', before, after, '--');
+  return paths.split('\0').filter(Boolean);
+}
+
+async function snapshot(run, target, source) {
   if (
     typeof run.baseBranch !== 'string' ||
     !run.baseBranch.startsWith('refs/heads/') ||
@@ -177,35 +191,60 @@ async function mergeRun(run, target, source, includeUncommitted) {
     throw conflict('The original branch and base commit for this run could not be verified.');
   }
   if ((await headBranch(target.cwd)) !== run.baseBranch) {
-    throw conflict(`Check out ${run.baseBranch.slice('refs/heads/'.length)} in the original project before merging.`);
+    throw conflict(
+      `Check out ${run.baseBranch.slice('refs/heads/'.length)} in the original project before merging.`,
+      'stale_review',
+    );
   }
   await Promise.all([requireNoGitOperation(target.cwd, 'project'), requireNoGitOperation(source.cwd, 'run')]);
-  if (await changes(target.cwd)) throw conflict('Commit or stash the changes in the original project before merging.');
-  const [initialSourceCommit, targetCommit] = await Promise.all([
+  const [sourceHead, targetCommit, { staged, tree }] = await Promise.all([
     git(source.cwd, 'rev-parse', '--verify', 'HEAD'),
     git(target.cwd, 'rev-parse', '--verify', 'HEAD'),
+    savedTrees(source.cwd),
   ]);
-  let sourceCommit = initialSourceCommit;
   if (
-    !commitId.test(sourceCommit) ||
+    !commitId.test(sourceHead) ||
     !commitId.test(targetCommit) ||
-    !(await containsCommit(target.cwd, run.baseCommit, sourceCommit)) ||
+    !(await containsCommit(target.cwd, run.baseCommit, sourceHead)) ||
     !(await containsCommit(target.cwd, run.baseCommit, targetCommit))
   ) {
-    throw conflict('The run branch and project branch must both contain the recorded base commit.');
+    throw conflict('The run branch and project branch must both contain the recorded base commit.', 'stale_review');
   }
-  if (await changes(source.cwd)) {
-    if (includeUncommitted !== true) {
-      throw conflict(
-        'The run has uncommitted changes. Confirm to commit them on the run branch before merging.',
-        'run_changes',
-      );
-    }
-    if ((await headBranch(source.cwd)) !== `refs/heads/${run.branch}`) {
-      throw conflict('The run folder has a different branch checked out.');
-    }
-    sourceCommit = await checkpointRun(source.cwd);
-  }
+  const identity = {
+    runId: run.id,
+    source: source.cwd,
+    project: target.cwd,
+    branch: run.branch,
+    targetBranch: run.baseBranch,
+    base: run.baseCommit,
+    sourceHead,
+    targetCommit,
+    staged,
+    tree,
+  };
+  const reviewId = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+  const files = await changedPaths(source.cwd, run.baseCommit, tree);
+  return { ...identity, reviewId, files };
+}
+
+async function requireRevision(cwd, approved, current) {
+  if (!approved) throw conflict('Review the saved changes before continuing.', 'review_required');
+  if (approved.reviewId === current.reviewId) return;
+  const paths = await Promise.all(
+    ['tree', 'staged', 'sourceHead', 'targetCommit'].map((key) => changedPaths(cwd, approved[key], current[key])),
+  );
+  throw Object.assign(conflict('The revision changed. Review the updated diff before continuing.', 'stale_review'), {
+    changedPaths: [...new Set(paths.flat())],
+  });
+}
+
+async function mergeRun(run, target, source, approved) {
+  const { sourceHead, targetCommit, tree } = approved;
+  if (await changes(target.cwd)) throw conflict('Commit or stash the changes in the original project before merging.');
+  const sourceCommit =
+    (await git(source.cwd, 'rev-parse', `${sourceHead}^{tree}`)) === tree
+      ? sourceHead
+      : await git(source.cwd, 'commit-tree', tree, '-p', sourceHead, '-m', 'Checkpoint Intelli-Link run changes');
   const branch = run.baseBranch.slice('refs/heads/'.length);
   if (await containsCommit(target.cwd, sourceCommit, targetCommit)) {
     return { commit: targetCommit, branch, alreadyMerged: true };
@@ -222,14 +261,9 @@ async function mergeRun(run, target, source, includeUncommitted) {
       );
     }
   }
-  if (
-    (await headBranch(target.cwd)) !== run.baseBranch ||
-    (await git(target.cwd, 'rev-parse', '--verify', 'HEAD')) !== targetCommit ||
-    (await changes(target.cwd))
-  ) {
-    throw conflict('The project checkout changed while preparing the merge. Review it and try again.');
-  }
-  await requireNoGitOperation(target.cwd, 'project');
+  await requireRevision(source.cwd, approved, await snapshot(run, target, await openRunCheckout(run, target)));
+  if (await changes(target.cwd))
+    throw conflict('The project checkout changed while preparing the merge. Review it and try again.', 'stale_review');
   try {
     await git(
       target.cwd,
@@ -257,7 +291,73 @@ async function mergeRun(run, target, source, includeUncommitted) {
   return { commit: await git(target.cwd, 'rev-parse', '--verify', 'HEAD'), branch, alreadyMerged: false };
 }
 
+async function checkRevision(current) {
+  try {
+    await git(current.source, 'diff', '--no-ext-diff', '--no-textconv', '--check', current.base, current.tree, '--');
+    return { passed: true, detail: 'No whitespace errors or new conflict markers.' };
+  } catch (error) {
+    if (error.code !== 2) throw error;
+    return { passed: false, detail: error.stdout.trim().slice(0, 2000) };
+  }
+}
+
+async function recoveryPreview(current) {
+  const status = await git(
+    current.source,
+    'status',
+    '--porcelain=v1',
+    '-z',
+    '--ignored=matching',
+    '--untracked-files=normal',
+    '--ignore-submodules=none',
+  );
+  const cleanTree = await git(current.source, 'rev-parse', `${current.sourceHead}^{tree}`);
+  const canRemove = !status && cleanTree === current.tree && cleanTree === current.staged;
+  return {
+    canRemove,
+    detail: canRemove
+      ? `Removing ${current.source} keeps branch ${current.branch} at ${current.sourceHead}. Restore it with Git worktree add.`
+      : 'Commit or move local files, including ignored files, before removing this worktree.',
+  };
+}
+
+function reviewFeedback(current, message, items = []) {
+  if (!Array.isArray(items) || items.length > 100) throw new ReviewError(400, 'Send at most 100 comments together.');
+  const comments = items.map((item) => {
+    const { path, line, text } = item || {};
+    if (
+      !current.files.includes(path) ||
+      !Number.isSafeInteger(line) ||
+      line < 1 ||
+      typeof text !== 'string' ||
+      !text.trim()
+    ) {
+      throw new ReviewError(400, 'Choose a changed file and line and enter a comment.');
+    }
+    return { id: randomUUID(), path, line, text: text.trim() };
+  });
+  const content = [
+    message,
+    comments.length && `Review comments on revision ${current.reviewId}`,
+    ...comments.map((item) => `${item.path}:${item.line} — ${item.text}`),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  if (!content || content.length > 16000) throw new ReviewError(400, 'Send a review under 16,000 characters.');
+  return { content, comments };
+}
+
+function evidence(input) {
+  const { kind, url } = input;
+  if (['screenshot', 'ci'].includes(kind) && typeof url === 'string' && url.length <= 2048 && URL.canParse(url)) {
+    const link = new URL(url);
+    if (link.protocol === 'https:' && !link.username && !link.password) return { kind, url: link.href };
+  }
+  throw new ReviewError(400, 'Enter an HTTPS link for a screenshot or CI result.');
+}
+
 export function createWorkspaceReviewRoutes({
+  store = () => null,
   getRun,
   removeRunWorktree,
   sendFeedback,
@@ -265,6 +365,7 @@ export function createWorkspaceReviewRoutes({
 }) {
   const projectJobs = new Map();
   const runJobs = new Map();
+  const approvals = new Map();
   let admission = Promise.resolve();
 
   async function schedule(runId, reviewAction, operation) {
@@ -309,11 +410,15 @@ export function createWorkspaceReviewRoutes({
         throw new ReviewError(400, 'Enter a valid review request.');
       }
       const { action, runId } = input ?? {};
-      if (typeof runId !== 'string' || !runId || !['merge', 'discard', 'feedback'].includes(action)) {
+      if (
+        typeof runId !== 'string' ||
+        !runId ||
+        !['prepare', 'compare', 'verify', 'evidence', 'resolve', 'merge', 'discard', 'feedback'].includes(action)
+      ) {
         throw new ReviewError(400, 'Choose a run and a review action.');
       }
       const message = typeof input.message === 'string' ? input.message.trim() : '';
-      if (action === 'feedback' && (!message || message.length > 16000)) {
+      if (action === 'feedback' && ((!message && !input.comments?.length) || message.length > 16000)) {
         throw new ReviewError(400, 'Enter a review note under 16,000 characters.');
       }
       const result = await schedule(runId, action, async (target) => {
@@ -327,15 +432,79 @@ export function createWorkspaceReviewRoutes({
           throw conflict('The run folder has already been removed.');
         }
         const source = await openRunCheckout(run, target);
-        if (action === 'feedback') return await sendFeedback(run, message);
-        if (action === 'discard') return await removeRunWorktree(run.id);
-        return await mergeRun(run, target, source, input.includeUncommitted);
+        if (action === 'feedback' && !input.reviewId && !input.comments) return await sendFeedback(run, message);
+        const current = await snapshot(run, target, source);
+        const history = store()?.reviewHistory(run.id) || [];
+        function record(detail) {
+          const entry = { action, reviewId: current.reviewId, tree: current.tree, at: Date.now(), ...detail };
+          return store()?.recordReview(run.id, entry) || [entry];
+        }
+        function completed(result, detail) {
+          try {
+            const entries = record(detail);
+            return store() ? { ...result, history: entries } : result;
+          } catch {
+            // A completed mutation must not be retried because logging failed.
+            return { ...result, historyUnavailable: true };
+          }
+        }
+        if (action === 'prepare') {
+          approvals.set(current.reviewId, current);
+          if (approvals.size > 128) approvals.delete(approvals.keys().next().value);
+          return { ...current, history, recovery: await recoveryPreview(current) };
+        }
+        const approved = approvals.get(input.reviewId);
+        if (
+          action === 'merge' &&
+          approved?.runId === run.id &&
+          approved.merged &&
+          approved.merged.commit === current.targetCommit
+        ) {
+          return { ...approved.merged, alreadyMerged: true };
+        }
+        await requireRevision(source.cwd, approved?.runId === run.id ? approved : null, current);
+        if (action === 'discard') {
+          const recovery = await recoveryPreview(current);
+          if (!recovery.canRemove) throw conflict(recovery.detail, 'local_files');
+          return completed(await removeRunWorktree(run.id), { branch: current.branch });
+        }
+        if (action === 'feedback') {
+          const { content, comments } = reviewFeedback(current, message, input.comments);
+          return completed(await sendFeedback(run, content), { comments, message });
+        }
+        if (action === 'resolve') {
+          const found = history.some((entry) => entry.comments?.some((comment) => comment.id === input.commentId));
+          if (!found) throw new ReviewError(400, 'Choose a review comment.');
+          return { history: record({ commentId: input.commentId }) };
+        }
+        if (action === 'compare') {
+          const previous = history.find((entry) => entry.reviewId === input.previousReviewId);
+          const from = input.previousReviewId ? previous?.tree : current.base;
+          if (!commitId.test(from)) throw conflict('That earlier revision is no longer available.');
+          const diff = await git(source.cwd, 'diff', '--no-ext-diff', '--no-textconv', from, current.tree, '--');
+          return { diff };
+        }
+        if (action === 'verify') {
+          const check = await checkRevision(current);
+          return { check, history: record({ check }) };
+        }
+        if (action === 'evidence') return { history: record(evidence(input)) };
+        const result = await mergeRun(run, target, source, approved);
+        approved.merged = result;
+        return completed(result, { commit: result.commit });
       });
       return { status: 200, data: { ...result, ok: true, action, runId } };
     } catch (error) {
       const detail = error.stderr?.trim() || error.message || 'The review could not be completed.';
       const code = typeof error.code === 'string' && error instanceof ReviewError ? error.code : undefined;
-      return { status: error.status || 409, data: { error: detail.slice(0, 1500), ...(code && { code }) } };
+      return {
+        status: error.status || 409,
+        data: {
+          error: detail.slice(0, 1500),
+          ...(code && { code }),
+          ...(code === 'stale_review' && { changedPaths: error.changedPaths || [] }),
+        },
+      };
     }
   }
 

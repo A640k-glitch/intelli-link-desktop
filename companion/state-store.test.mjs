@@ -170,3 +170,14 @@ test('opening an older store drops provider-kept messages once, after a backup',
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('startup distinguishes a Codex viewer from a turn this process actually owned', () => {
+  withStore((store) => {
+    store.save({ threadId: 'external', provider: 'codex', state: 'working', providerHistory: true, messages: [] });
+    store.save({ threadId: 'local', provider: 'codex', state: 'working', turnId: 'mine', messages: [] });
+    const restored = store.restoreOwnedChats();
+    assert.equal(restored.find((c) => c.threadId === 'external').state, 'unknown');
+    assert.equal(restored.find((c) => c.threadId === 'external').error, null);
+    assert.equal(restored.find((c) => c.threadId === 'local').state, 'interrupted');
+  });
+});

@@ -11,6 +11,8 @@ html:not(#_):not(#__):not(#___)[data-theme="white"] #window {
   --v2-sheet: #ffffff;
   --v2-subtle: #f7f6f3;
   --v2-raised: #ffffff;
+  --v2-frost: #ffffff;
+  --v2-frost-sheen: linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(246, 245, 241, .98));
   --v2-inset: #efeeea;
   --v2-hover: rgba(28, 27, 25, .04);
   --v2-selected: rgba(28, 27, 25, .1);
@@ -67,6 +69,8 @@ html:not(#_):not(#__):not(#___):not([data-theme="white"]) #window {
   --v2-sheet: #1c1c1b;
   --v2-subtle: #222221;
   --v2-raised: #282826;
+  --v2-frost: #222220;
+  --v2-frost-sheen: linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 48%);
   --v2-inset: #181817;
   --v2-hover: rgba(255, 255, 255, .045);
   --v2-selected: rgba(255, 255, 255, .075);
@@ -109,6 +113,8 @@ html:not(#_):not(#__):not(#___)[data-theme="pitch-black"] #window {
   --v2-sheet: #0d0d0d;
   --v2-subtle: #141414;
   --v2-raised: #1a1a1a;
+  --v2-frost: #111116;
+  --v2-frost-sheen: linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, 0) 48%);
   --v2-inset: #080808;
   --v2-bubble: #1c1c1c;
 }
@@ -120,6 +126,8 @@ html:not(#_):not(#__):not(#___)[data-theme="kryptonite"] #window {
   --v2-sheet: rgba(12, 44, 29, .72);
   --v2-subtle: #153928; /* solid: nested fills must not stack into visible boxes */
   --v2-raised: rgba(16, 52, 35, .9);
+  --v2-frost: rgba(8, 34, 21, .98);
+  --v2-frost-sheen: linear-gradient(135deg, rgba(220, 255, 235, .09) 0%, rgba(220, 255, 235, 0) 55%);
   --v2-inset: #0a2418;
   --v2-hover: rgba(170, 255, 205, .07);
   --v2-selected: rgba(170, 255, 205, .1);
@@ -288,8 +296,20 @@ html:not(#_):not(#__):not(#___) #window :is(.pill, .badge, .status-pill, .chip-s
 /* focus ring removed */
 
 /* ---------- popovers & dialogs ---------- */
-html:not(#_):not(#__):not(#___) :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .constellation-tip, .cmdk-panel) {
-  background: var(--v2-raised) !important; border: 0 !important; border-radius: 12px !important; box-shadow: var(--v2-shadow-pop) !important;
+html:not(#_):not(#__):not(#___) :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .permission-menu, .model-menu, #chat-model-menu, [data-ref="chat-model-menu"], #home-model-menu, .side-pop, .constellation-tip, .cmdk-panel, .cselect-menu, .target-popout, #workspace-menu) {
+  background: var(--v2-raised) !important; border: 1px solid var(--v2-hairline) !important; border-radius: 12px !important; box-shadow: var(--v2-shadow-pop) !important;
+  box-sizing: border-box !important;
+}
+html[data-theme="white"]:not(#_):not(#__):not(#___) :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .permission-menu, .model-menu, #chat-model-menu, [data-ref="chat-model-menu"], #home-model-menu, .side-pop, .constellation-tip, .cmdk-panel, .cselect-menu, .target-popout, #workspace-menu) {
+  background: #ffffff !important;
+}
+html[data-theme="pitch-black"]:not(#_):not(#__):not(#___) :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .permission-menu, .model-menu, #chat-model-menu, [data-ref="chat-model-menu"], #home-model-menu, .side-pop, .constellation-tip, .cmdk-panel, .cselect-menu, .target-popout, #workspace-menu) {
+  background: #0d0d12 !important;
+}
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___) :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .permission-menu, .model-menu, #chat-model-menu, [data-ref="chat-model-menu"], #home-model-menu, .side-pop, .constellation-tip, .cmdk-panel, .cselect-menu, .target-popout, #workspace-menu) {
+  background: rgba(8, 34, 21, .96) !important;
+  backdrop-filter: blur(32px) saturate(1.6) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(1.6) !important;
 }
 html:not(#_):not(#__):not(#___) :is(.popmenu-item, .split-menu button) { border-radius: 8px !important; border: 0 !important; }
 html:not(#_):not(#__):not(#___) :is(.popmenu-item, .split-menu button):hover { background: var(--v2-hover) !important; }
@@ -586,17 +606,79 @@ html:not(#_):not(#__):not(#___) #window #view-chat:not([hidden]) { height: 100%;
 html:not(#_):not(#__):not(#___) #window #view-chat #direct-chat { background: transparent !important; }
 
 /* ---------- legacy surfaces with their own hard-coded (green glass) tokens ---------- */
-html:not(#_):not(#__):not(#___) #window .usage-pop {
+html:not(#_):not(#__):not(#___) #window #view-chat { position: relative; z-index: 2; }
+html:not(#_):not(#__):not(#___) #window #view-chat .chat-head,
+html:not(#_):not(#__):not(#___) #window .dock-pane-head { position: relative; z-index: 20; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) {
   --text: var(--v2-text); --text-2: var(--v2-text-2); --text-3: var(--v2-text-3); --accent: var(--v2-primary); --accent-soft: var(--v2-hover); --teal: var(--v2-success);
-  background: var(--v2-raised) !important; color: var(--v2-text) !important; border: 0 !important; border-radius: 14px !important;
-  box-shadow: var(--v2-shadow-pop) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  --pc: var(--v2-primary);
+  width: min(286px, calc(100vw - 24px)) !important; padding: 10px 12px !important; margin: 0 !important; box-sizing: border-box !important; overflow-y: auto !important;
+  background-color: var(--v2-frost, var(--v2-raised)) !important; background-image: var(--v2-frost-sheen, none) !important; color: var(--v2-text) !important;
+  border: 1px solid var(--v2-hairline) !important; border-radius: 12px !important;
+  box-shadow: var(--v2-shadow-pop) !important; backdrop-filter: blur(28px) saturate(1.5) !important; -webkit-backdrop-filter: blur(28px) saturate(1.5) !important;
+  isolation: isolate; z-index: 260 !important;
+  transition: border-color .18s ease, box-shadow .18s ease;
 }
-html:not(#_):not(#__):not(#___) #window .usage-pop :is(strong, b, h3, #usage-context-pct) { color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop)[data-provider="codex"] { --pc: #3b82f6; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop)[data-provider="claude"] { --pc: #f97316; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop)[data-provider="opencode"] { --pc: #a855f7; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop)[data-provider="antigravity"] { --pc: #38bdf8; }
+/* Subtle provider-colored glowing ring matching the 3D connection tiles across all 4 themes */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(#usage-pop, .usage-pop)[data-provider]:not([data-provider="none"]):not([data-provider=""]) {
+  border: 1px solid color-mix(in srgb, var(--pc) 36%, var(--v2-hairline)) !important;
+  box-shadow:
+    var(--v2-shadow-pop),
+    inset 0 0 0 1px color-mix(in srgb, var(--pc) 13%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--pc) 16%, transparent),
+    0 0 18px color-mix(in srgb, var(--pc) 15%, transparent) !important;
+}
+html[data-theme="white"]:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(#usage-pop, .usage-pop)[data-provider]:not([data-provider="none"]):not([data-provider=""]) {
+  background-color: #ffffff !important;
+  border: 1px solid color-mix(in srgb, var(--pc) 38%, rgba(28, 27, 25, .1)) !important;
+  box-shadow:
+    var(--v2-shadow-pop),
+    inset 0 0 0 1px color-mix(in srgb, var(--pc) 10%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--pc) 14%, transparent),
+    0 4px 16px color-mix(in srgb, var(--pc) 12%, transparent) !important;
+}
+html[data-theme="pitch-black"]:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(#usage-pop, .usage-pop)[data-provider]:not([data-provider="none"]):not([data-provider=""]) {
+  background-color: #0d0d12 !important;
+  border: 1px solid color-mix(in srgb, var(--pc) 42%, rgba(255, 255, 255, .1)) !important;
+  box-shadow:
+    var(--polish-pop-shadow, var(--v2-shadow-pop)),
+    inset 0 0 0 1px color-mix(in srgb, var(--pc) 16%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--pc) 20%, transparent),
+    0 0 20px color-mix(in srgb, var(--pc) 18%, transparent) !important;
+}
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(#usage-pop, .usage-pop)[data-provider]:not([data-provider="none"]):not([data-provider=""]) {
+  background-color: rgba(8, 34, 21, .96) !important;
+  border: 1px solid color-mix(in srgb, var(--pc) 44%, rgba(185, 255, 212, .14)) !important;
+  box-shadow:
+    var(--polish-pop-shadow, var(--v2-shadow-pop)),
+    inset 0 0 0 1px color-mix(in srgb, var(--pc) 16%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--pc) 22%, transparent),
+    0 0 20px color-mix(in srgb, var(--pc) 20%, transparent) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop).is-open {
+  opacity: 1 !important; visibility: visible !important; transform: none !important; pointer-events: auto !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop):not(.is-open) {
+  opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-more { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop).show-details .usage-more { display: block !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-pop-head { margin-bottom: 7px !important; gap: 8px !important; align-items: center !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-pop-logo { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-pop-logo:empty { display: none; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-pop-logo :is(svg, img) { width: 14px; height: 14px; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-pop-titles { flex: 1; min-width: 0; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-context { margin-bottom: 7px !important; }
+html:not(#_):not(#__):not(#___) #window .usage-pop :is(strong, b, h3, #usage-context-pct, [data-ref="usage-context-pct"]) { color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___) #window .usage-pop :is(small, span, p, label, .usage-quick div > *:first-child) { color: var(--v2-text-2) !important; }
 html:not(#_):not(#__):not(#___) #window .usage-pop :is(.usage-context, .usage-quick div, .usage-grid div, .usage-limit) { background: var(--v2-subtle) !important; border: 0 !important; border-radius: 10px !important; }
 html:not(#_):not(#__):not(#___) #window .usage-pop :is(.usage-bar, .usage-limit-bar) { background: var(--v2-hover) !important; }
-html:not(#_):not(#__):not(#___) #window .usage-pop :is(.usage-bar, .usage-limit-bar) > * { background: var(--v2-primary) !important; }
-html:not(#_):not(#__):not(#___) #window .usage-pop #usage-new-chat { background: var(--v2-raised) !important; color: var(--v2-text) !important; border: 0 !important; box-shadow: var(--v2-shadow-chip) !important; }
+html:not(#_):not(#__):not(#___) #window .usage-pop :is(.usage-bar, .usage-limit-bar) > * { background: var(--pc, var(--v2-primary)) !important; }
+html:not(#_):not(#__):not(#___) #window .usage-pop :is(#usage-new-chat, [data-ref="usage-new-chat"]) { background: var(--v2-raised) !important; color: var(--v2-text) !important; border: 0 !important; box-shadow: var(--v2-shadow-chip) !important; }
 html:not(#_):not(#__):not(#___) #window .usage-pop .usage-more-toggle { color: var(--v2-text-2) !important; background: none !important; }
 
 /* native and custom selects */
@@ -764,7 +846,14 @@ html:not(#_):not(#__):not(#___) body .target-popout .tp-empty { margin: 0; paddi
 html:not(#_):not(#__):not(#___) body .cselect-menu { width: max-content !important; max-width: min(300px, calc(100vw - 16px)) !important; }
 html:not(#_):not(#__):not(#___) body .cselect-menu .cselect-opt { white-space: nowrap; }
 html:not(#_):not(#__):not(#___) body .cselect-menu .cselect-copy :is(strong, small) { overflow: hidden; text-overflow: ellipsis; }
-html:not(#_):not(#__):not(#___) body #chat-model-menu { width: max-content !important; min-width: 200px; max-width: min(260px, calc(100vw - 24px)) !important; }
+html:not(#_):not(#__):not(#___) body :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu) {
+  width: min(308px, calc((100vw - 24px) / var(--ui-zoom, 1))) !important;
+  min-width: min(260px, calc((100vw - 24px) / var(--ui-zoom, 1))) !important;
+  max-width: calc((100vw - 24px) / var(--ui-zoom, 1)) !important;
+  max-height: min(440px, calc((100vh - 96px) / var(--ui-zoom, 1)));
+  padding: 8px !important;
+  overflow-y: auto !important;
+}
 
 /* ---------- text fields: one look everywhere — filled, never outlined, no inner box ----------
    A search wrapper draws the field; the input inside it is see-through, focused or not.
@@ -927,7 +1016,7 @@ html:not(#_):not(#__):not(#___) #window #view-runs .run-header p { margin: 4px 0
 html:not(#_):not(#__):not(#___) #window #view-runs .run-header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-filter { display: inline-flex; gap: 2px; }
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-filter .seg-btn { height: 28px; padding: 0 12px !important; font-size: 13px !important; }
-html:not(#_):not(#__):not(#___) #window #view-runs #runs-new { height: 34px; padding: 0 14px !important; gap: 6px; font-size: 13.5px !important; font-weight: 500 !important; background: var(--v2-raised) !important; color: var(--v2-text) !important; box-shadow: var(--v2-shadow-chip) !important; border: 0 !important; border-radius: 8px !important; }
+html:not(#_):not(#__):not(#___) #window #view-runs #runs-new { height: 34px; padding: 0 14px !important; gap: 6px; font-size: 13.5px !important; font-weight: 500 !important; background: transparent !important; color: var(--v2-text) !important; box-shadow: none !important; border: 0 !important; border-radius: 8px !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-new[aria-expanded="true"],
 html:not(#_):not(#__):not(#___) #window #view-runs #runs-new:hover { background: var(--v2-hover) !important; }
 html:not(#_):not(#__):not(#___) #window .runs-new-menu { position: fixed; z-index: 60; width: max-content; min-width: 180px; padding: 5px !important; display: flex; flex-direction: column; gap: 1px; }
@@ -1050,9 +1139,6 @@ html:not(#_):not(#__):not(#___) #titlebar .tb-status.offline::before { backgroun
 }
 
 /* runs: New run is the page's primary action; scheduled reads like the rest */
-html:not(#_):not(#__):not(#___) #window #view-runs #runs-new { background: var(--v2-primary) !important; color: var(--v2-on-primary) !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___) #window #view-runs #runs-new:hover,
-html:not(#_):not(#__):not(#___) #window #view-runs #runs-new[aria-expanded="true"] { background: var(--v2-primary) !important; opacity: .88; }
 html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-runs { margin-top: 18px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; padding: 0 !important; border: 0 !important; }
 html:not(#_):not(#__):not(#___) #window #view-runs .scheduled-heading h2 { margin: 0 !important; font-size: 15px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
@@ -1591,7 +1677,7 @@ html:not(#_):not(#__):not(#___) #cmdk .cmdk-icon { display: grid; place-items: c
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-icon .ic { width: 15px !important; height: 15px !important; color: inherit !important; }
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-text-wrap { display: flex !important; flex-direction: row !important; align-items: baseline !important; gap: 10px !important; flex: 1; min-width: 0; }
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-item-title { flex: 0 1 auto; min-width: 0; color: var(--v2-text) !important; font-size: 14px !important; font-weight: 500 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html:not(#_):not(#__):not(#___) #cmdk .cmdk-item-sub { flex: 0 10 auto; min-width: 0; margin: 0 !important; color: var(--v2-text-3) !important; font-size: 12.5px !important; text-align: left !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___) #cmdk .cmdk-item-sub { flex: 0 10 auto; min-width: 0; margin: 0 !important; color: var(--v2-text-2) !important; font-size: 12.5px !important; text-align: left !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-empty { padding: 28px 16px !important; color: var(--v2-text-3) !important; font-size: 13px !important; text-align: center; }
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-foot { display: flex !important; align-items: center; gap: 16px !important; height: 40px; margin: 0 !important; padding: 0 16px !important; border: 0 !important; background: var(--v2-subtle) !important; color: var(--v2-text-2) !important; font-size: 12.5px !important; }
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-foot span { display: inline-flex; align-items: center; gap: 4px; }
@@ -1604,35 +1690,37 @@ html:not(#_):not(#__):not(#___) #cmdk .cmdk-item-title { flex: 1 1 auto; }
 html:not(#_):not(#__):not(#___) #cmdk .cmdk-item-sub { flex: 0 0 auto; max-width: 42%; }
 
 /* ---------- Fork dialog (Figma v2) ---------- */
-html:not(#_):not(#__):not(#___) .fork-dialog { width: min(480px, calc(100vw - 32px)) !important; max-width: none !important; }
-html:not(#_):not(#__):not(#___) .fork-card { display: flex !important; flex-direction: column; gap: 0 !important; padding: 24px !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___) .fork-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-html:not(#_):not(#__):not(#___) .fork-ic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--v2-subtle); color: var(--v2-text); }
-html:not(#_):not(#__):not(#___) .fork-ic .ic { width: 15px; height: 15px; }
-html:not(#_):not(#__):not(#___) .fork-card h2 { margin: 0 !important; font-size: 16px !important; line-height: 22px; font-weight: 600 !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___) .fork-sub { margin: 2px 0 0 !important; font-size: 13px !important; line-height: 19px !important; color: var(--v2-text-2) !important; }
-html:not(#_):not(#__):not(#___) .fork-label { margin: 0 0 8px !important; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--v2-text); }
-html:not(#_):not(#__):not(#___) .fork-models { display: flex !important; flex-direction: column; gap: 12px !important; max-height: 320px; margin: 0 !important; padding: 4px !important; border-radius: 12px; background: var(--v2-subtle); overflow: auto; }
-html:not(#_):not(#__):not(#___) .fork-models section { display: flex !important; flex-direction: column; gap: 2px !important; }
-html:not(#_):not(#__):not(#___) .fork-models h3 { margin: 6px 0 2px !important; padding: 0 10px !important; font-size: 12px !important; font-weight: 500 !important; color: var(--v2-text-3) !important; text-transform: none !important; letter-spacing: 0 !important; }
-html:not(#_):not(#__):not(#___) .fork-models h3 small { margin-left: 4px; font-size: 12px; opacity: 1; color: var(--v2-text-3); }
-html:not(#_):not(#__):not(#___) #fork-dialog .fork-model { display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 12px !important; min-height: 40px !important; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text) !important; font-size: 14px !important; font-weight: 500 !important; outline: 0 !important; }
+html:not(#_):not(#__):not(#___) .fork-dialog { width: min(340px, calc(100vw - 24px)) !important; max-width: none !important; padding: 0 !important; border: 0 !important; border-radius: 12px !important; background: transparent !important; box-shadow: none !important; overflow: visible !important; }
+html:not(#_):not(#__):not(#___) .fork-card { display: flex !important; flex-direction: column; gap: 0 !important; padding: 12px 14px !important; border-radius: 12px !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___) .fork-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+html:not(#_):not(#__):not(#___) .fork-ic { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 6px; background: var(--v2-subtle); color: var(--v2-text); }
+html:not(#_):not(#__):not(#___) .fork-ic .ic { width: 13px; height: 13px; }
+html:not(#_):not(#__):not(#___) .fork-card h2 { margin: 0 !important; font-size: 13px !important; line-height: 17px; font-weight: 600 !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___) .fork-sub { margin: 1px 0 0 !important; font-size: 11.5px !important; line-height: 15px !important; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___) .fork-models { display: flex !important; flex-direction: column; gap: 4px !important; max-height: min(220px, 42vh); margin: 0 !important; padding: 3px !important; border-radius: 8px; background: var(--v2-subtle); overflow: auto; }
+html:not(#_):not(#__):not(#___) .fork-models section { display: flex !important; flex-direction: column; gap: 1px !important; }
+html:not(#_):not(#__):not(#___) .fork-models h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 3px 0 1px !important; padding: 0 6px !important; font-size: 11px !important; font-weight: 500 !important; color: var(--v2-text-3) !important; text-transform: none !important; letter-spacing: 0 !important; }
+html:not(#_):not(#__):not(#___) .fork-models h3 small { margin-left: auto; font-size: 10.5px; opacity: 1; color: var(--v2-text-3); }
+html:not(#_):not(#__):not(#___) .fork-models h3 .fork-status { color: var(--v2-danger); }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model { display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 8px !important; min-height: 26px !important; padding: 0 7px !important; border: 0 !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text) !important; font-size: 12.5px !important; font-weight: 500 !important; outline: 0 !important; }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model .fork-model-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model .fork-model-reason { flex: none; font-size: 10.5px; color: var(--v2-danger); font-weight: 400; }
 html:not(#_):not(#__):not(#___) #fork-dialog .fork-model:hover { background: var(--v2-hover) !important; }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model:disabled { opacity: .45; cursor: not-allowed; }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model:disabled:hover { background: transparent !important; }
 html:not(#_):not(#__):not(#___) #fork-dialog .fork-model[aria-checked="true"] { background: var(--v2-raised) !important; box-shadow: var(--v2-shadow-chip) !important; }
 html:not(#_):not(#__):not(#___):not([data-theme="white"]) #fork-dialog .fork-model[aria-checked="true"] { box-shadow: none !important; }
 html:not(#_):not(#__):not(#___) #fork-dialog .fork-model::after { display: none !important; }
-html:not(#_):not(#__):not(#___) #fork-dialog .fork-model::before { content: ""; flex: none; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--v2-text-3); background: transparent; }
-html:not(#_):not(#__):not(#___) #fork-dialog .fork-model[aria-checked="true"]::before { border: 5px solid var(--v2-primary); background: var(--v2-on-primary); }
-html:not(#_):not(#__):not(#___) .fork-models > .hint { margin: 0; padding: 12px; font-size: 13px; color: var(--v2-text-2); }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--v2-text-3); background: transparent; }
+html:not(#_):not(#__):not(#___) #fork-dialog .fork-model[aria-checked="true"]::before { border: 3.5px solid var(--v2-primary); background: var(--v2-on-primary); }
+html:not(#_):not(#__):not(#___) .fork-models > .hint { margin: 0; padding: 10px; font-size: 12px; color: var(--v2-text-2); }
 html:not(#_):not(#__):not(#___) #fork-error:empty { display: none; }
-html:not(#_):not(#__):not(#___) #fork-error { margin: 12px 0 0 !important; font-size: 12.5px; color: var(--v2-danger) !important; }
-html:not(#_):not(#__):not(#___) .fork-actions { display: flex !important; justify-content: flex-end; gap: 8px !important; margin-top: 20px; padding: 0 !important; }
-html:not(#_):not(#__):not(#___) .fork-actions .btn { height: 34px; padding: 0 14px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text) !important; font-size: 13.5px !important; font-weight: 500 !important; }
+html:not(#_):not(#__):not(#___) #fork-error { margin: 6px 0 0 !important; font-size: 11.5px; color: var(--v2-danger) !important; }
+html:not(#_):not(#__):not(#___) .fork-actions { display: flex !important; justify-content: flex-end; gap: 6px !important; margin-top: 10px; padding: 0 !important; }
+html:not(#_):not(#__):not(#___) .fork-actions .btn { height: 28px; padding: 0 10px !important; border: 0 !important; border-radius: 7px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text) !important; font-size: 12.5px !important; font-weight: 500 !important; }
 html:not(#_):not(#__):not(#___) .fork-actions .btn:hover { background: var(--v2-hover) !important; }
 html:not(#_):not(#__):not(#___) .fork-actions .btn.primary { background: var(--v2-primary) !important; color: var(--v2-on-primary) !important; font-weight: 600 !important; }
 html:not(#_):not(#__):not(#___) .fork-actions .btn.primary:disabled { opacity: .4; }
-html:not(#_):not(#__):not(#___) .fork-dialog { padding: 0 !important; border: 0 !important; border-radius: 16px !important; background: transparent !important; box-shadow: none !important; overflow: visible !important; }
-html:not(#_):not(#__):not(#___) .fork-label { font-size: 14px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
 
 /* ---------- Browser drawer (Figma v2): tabs, toolbar, inset page, status line ---------- */
 html:not(#_):not(#__):not(#___) #window #browser-sidebar .browser-tabs { display: flex; align-items: center; gap: 4px; min-height: 40px !important; height: auto !important; padding: 8px 8px 0 12px !important; }
@@ -1688,7 +1776,9 @@ html:not(#_):not(#__):not(#___) #window .chat-start-other:hover { background: va
 html:not(#_):not(#__):not(#___) #window .chat-empty.chat-start { width: 100% !important; max-width: none !important; margin: 0 !important; }
 html:not(#_):not(#__):not(#___) #window .chat-start-head p { max-width: none !important; }
 /* no usage yet: no empty meter track beside "Context" */
-html:not(#_):not(#__):not(#___) #window #usage-btn:has(#usage-meter-fill[style*="width: 0%"]) .usage-meter { display: none !important; }
+#window #usage-btn .usage-meter { display:block; background:var(--v2-hover); }
+#window #usage-btn .usage-meter i[data-tone="warn"] {background:var(--v2-warn,var(--amber)) !important;}
+#window #usage-btn .usage-meter i[data-tone="danger"] {background:var(--v2-danger,var(--red)) !important;}
 
 /* ---------- labels are sentence case everywhere: no shouty caps or tracking ---------- */
 html:not(#_):not(#__):not(#___) :is(dialog, #window) :is(label.field > span, .device-code-box > span, .approval-kind, .dir-label .badge, .editor-name-row .badge, .format-pill, .usage-pop *, .chat-reasoning-control > label, .account-menu h3) { text-transform: none !important; letter-spacing: 0 !important; }
@@ -1971,7 +2061,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs .nav-item:is(.active, [aria-current]) { color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs .nav-item .ic { width: 16px !important; height: 16px !important; flex: none; color: inherit !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-layout > .page { grid-column: 2; grid-row: 1; position: relative; min-height: 0; overflow: auto; scroll-behavior: auto; padding: 0 !important; background: transparent !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-layout > .page > .page-inner { max-width: none !important; margin: 0 !important; padding: 22px 32px 32px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-layout > .page > .page-inner { max-width: none !important; margin: 0 !important; padding: 20px clamp(16px, 3vw, 26px) 26px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-modal-close { position: absolute !important; top: 32px !important; right: 32px !important; display: grid; place-items: center; width: 30px !important; height: 30px !important; padding: 0 !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text-2) !important; z-index: 2; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-modal-close:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-modal-close .ic { width: 16px; height: 16px; }
@@ -2038,7 +2128,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-pane
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-layout { grid-template-columns: minmax(0, 1fr) !important; width: calc(100vw - 24px) !important; }
   /* Narrow: the section list becomes a row of tabs above the content. */
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-layout { grid-template-rows: auto minmax(0, 1fr) !important; }
-  html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-modal-nav { display: block !important; grid-column: 1; grid-row: 1; padding: 10px !important; overflow: hidden; mask-image: none; }
+  html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-modal-nav { display: block !important; grid-column: 1; grid-row: 1; padding: 10px 14px !important; overflow: hidden; mask-image: none; }
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings .settings-modal-nav-title { display: none !important; }
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs { flex-direction: row !important; flex-wrap: wrap; row-gap: 2px !important; }
   html:not(#_):not(#__):not(#___):not(#____) #window #view-settings #settings-tabs::-webkit-scrollbar { display: none; }
@@ -2137,12 +2227,12 @@ html:not(#_):not(#__):not(#___):not(#____) #app-tooltip.directory-tip { color: v
 
 /* Context & usage popover: one surface; sections separated by space, not boxes. */
 html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop :is(.usage-context, .usage-quick div, .usage-grid div, .usage-limit) { background: transparent !important; padding-left: 0 !important; padding-right: 0 !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop .usage-quick { gap: 4px 16px !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop .usage-quick { gap: 4px 12px !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop .usage-quick div > *:first-child { font-size: 11.5px !important; color: var(--v2-text-3) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop :is(.usage-bar, .usage-limit-bar) { height: 6px !important; border-radius: 3px !important; overflow: hidden; background: var(--v2-hover) !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop :is(.usage-bar, .usage-limit-bar) > i { background: var(--v2-primary) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop :is(.usage-bar, .usage-limit-bar) > i { background: var(--pc, var(--v2-primary)) !important; }
 html:not(#_):not(#__):not(#___):not(#____) #window .usage-pop .usage-bar > .usage-mark { display: none !important; }
-html:not(#_):not(#__):not(#___):not(#____) #window #usage-pop.usage-pop .usage-pop-state { background: transparent !important; border: 0 !important; padding: 0 !important; color: var(--v2-text-3) !important; font-size: 11.5px !important; font-weight: 500 !important; letter-spacing: 0 !important; text-transform: none !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window :is(#usage-pop, .usage-pop) .usage-pop-state { background: transparent !important; border: 0 !important; padding: 0 !important; color: var(--v2-text-3) !important; font-size: 11px !important; font-weight: 500 !important; letter-spacing: 0 !important; text-transform: none !important; }
 
 /* Compact density applies to lists and navigation, not whole pages or dialogs. */
 html:not(#_):not(#__):not(#___):not(#____)[data-density="compact"] #window .chat-history-item { min-height: 26px !important; }
@@ -2211,11 +2301,20 @@ html:not(#_):not(#__):not(#___):not(#____) #window .dock-pane .dock-chat-head :i
 html:not(#_):not(#__):not(#___):not(#____) #window :is(#chat-form, .dock-compose) .compose-foot .chat-cwd-badge { flex: 0 1 auto; min-width: 0; }
 html:not(#_):not(#__):not(#___):not(#____) #window :is(#chat-form, .dock-compose) .compose-foot .chat-model-control { flex: none; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-settings .account-row input.account-name:not(:hover) { background: transparent !important; box-shadow: none !important; }
-/* Docked chat head: the same "Context" button as the main chat (opens this pane's usage popover). */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .context-indicator { display: inline-flex !important; align-items: center; height: 30px; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text-2) !important; font: inherit; font-size: 12px !important; cursor: pointer; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .context-indicator:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .context-indicator svg { display: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage { display: flex !important; width: auto !important; }
+/* Docked chat head: identical sleek Context meter bar as the main chat (opens this pane's usage popover). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat-head { container-type: inline-size; container-name: dock-chat-head; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage { display: flex !important; width: auto !important; flex: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .sb-usage-btn { display: inline-flex !important; align-items: center; gap: 6px; height: 30px; min-width: 0; padding: 0 9px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; box-shadow: none !important; color: var(--v2-text-2) !important; font: inherit; font-size: 12px !important; white-space: nowrap; cursor: pointer; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .sb-usage-btn:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .sb-usage-btn :is(.sb-sep, .usage-chev) { display: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .usage-meter { display: block !important; width: 32px; height: 5px; border-radius: 999px; background: var(--v2-hover); overflow: hidden; flex: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .usage-meter i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--v2-primary, var(--accent)); transition: width .3s ease, background .3s ease; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .usage-meter i[data-tone="warn"] { background: var(--v2-warn, var(--amber)) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .usage-meter i[data-tone="danger"] { background: var(--v2-danger, var(--red)) !important; }
+@container dock-chat-head (max-width: 390px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .sb-usage-btn { padding: 0 6px !important; gap: 5px; font-size: 11.5px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .dock-chat .chat-head-right .dock-usage .usage-meter { width: 24px; }
+}
 /* Same scroll gutter as the main transcript, so both columns sit the same way. */
 html:not(#_):not(#__):not(#___):not(#____) #window .dock-chat .dock-chat-messages { padding: 8px 10px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#chat-form, .dock-compose) .compose-foot .chat-model-control { flex: none !important; }
@@ -2260,13 +2359,13 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #sid
 /* Chat list to Figma 22:980: 10px side inset, header 38 (Chats 15/600), search 32
    full width, group labels 37 (11/500), rows 32 with 2px between (13/500 + 12/400 time). */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane { position: relative; padding: 14px 10px 8px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-head { height: 38px !important; min-height: 38px !important; margin: 0 0 2px !important; padding: 2px 36px 8px 10px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-head { height: 38px !important; min-height: 38px !important; margin: 0 0 2px !important; padding: 2px 0 8px 10px !important; gap: 3px; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-head strong { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -.075px; line-height: 1.35 !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-head .icon-btn { width: 28px !important; height: 28px !important; border-radius: 7px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .pane-tools { margin: 0 !important; padding: 0 !important; gap: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .pane-tools .search { flex: 1 1 auto !important; width: 100% !important; height: 32px !important; border-radius: 9px !important; padding: 0 10px !important; gap: 8px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .pane-tools .search input { font-size: 12px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .pane-tools #chat-history-collapse { position: absolute !important; top: 16px; right: 14px; width: 28px !important; height: 28px !important; margin: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-head #chat-history-collapse { position: static !important; width: 28px !important; height: 28px !important; margin: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions { margin: 8px 0 0 !important; padding: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-list { padding: 0 !important; gap: 0 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-group { display: flex !important; flex-direction: column; gap: 2px; }
@@ -2276,8 +2375,10 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #cha
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-item:is(.active, [aria-current="true"]) :is(.chat-item-copy, .chat-item-copy *) { color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-item .session-age { font-size: 12px !important; font-weight: 400 !important; color: var(--v2-text-3) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-scrollbar { right: 2px !important; }
-/* All / Active filter lives in the header row so the list starts where Figma has it. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions { position: absolute !important; top: 19px; left: 84px; margin: 0 !important; padding: 0 !important; height: 28px; align-items: center; }
+#chat-history-head strong { margin-right: auto; }
+#chat-history-head .icon-btn { flex: none; }
+/* Keep history controls in the normal flow, including when older threads appear. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions { position: static !important; display:flex; flex-wrap:wrap; gap:4px; padding:0 !important; height:auto; align-items:center; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #chat-history-pane .chat-history-actions .seg-btn { height: 24px !important; padding: 0 8px !important; font-size: 12px !important; }
 #window .history-window-toggle { flex: none; min-height: 28px; }
 #window .chat-history-actions .history-window-toggle { margin-left: 8px; }
@@ -2360,8 +2461,7 @@ html:not(#_):not(#__):not(#___):not(#____) #window #product-feedback-send .ic { 
   html:not(#_):not(#__):not(#___):not(#____) #window #view-feedback .v2-page-head { flex-direction: column; align-items: flex-start; }
 }
 
-/* Chat at narrow widths: the title ellipsizes inside its group, and a narrow
-   chat list puts All / Active on their own row instead of under New chat. */
+/* Chat titles ellipsize before crowding the toolbar. */
 html:not(#_):not(#__):not(#___):not(#____) #window #view-chat .chat-title-group > :is(h1, h2) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html:not(#_):not(#__):not(#___):not(#____) #window #chat-history-pane { container: chat-list / inline-size; }
 @container chat-list (max-width: 260px) {
@@ -2926,44 +3026,44 @@ html[data-reduce-motion]:not(#_):not(#__):not(#___):not(#____):not(#_____) #wind
 @keyframes panelFlashCalm { 0% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---- Setup walkthrough, v2: same surfaces, nav and controls as Settings ---- */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog { width: min(880px, calc(100vw - 32px)) !important; max-width: none !important; height: min(580px, calc(100vh - 32px)) !important; max-height: none !important; padding: 0 !important; border: 0 !important; border-radius: 20px !important; background: var(--v2-sheet) !important; box-shadow: var(--v2-shadow-dialog) !important; color: var(--v2-text) !important; overflow: hidden !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog { container: ob-dialog / inline-size; width: min(860px, calc((100vw - 24px) / var(--ui-zoom, 1))) !important; max-width: calc((100vw - 24px) / var(--ui-zoom, 1)) !important; height: min(556px, calc((100vh - 24px) / var(--ui-zoom, 1))) !important; max-height: calc((100vh - 24px) / var(--ui-zoom, 1)) !important; padding: 0 !important; border: 0 !important; border-radius: 18px !important; background: var(--v2-sheet) !important; box-shadow: var(--v2-shadow-dialog) !important; color: var(--v2-text) !important; overflow: hidden !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog::backdrop { background: var(--v2-scrim) !important; backdrop-filter: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-shell { display: grid !important; grid-template-columns: 248px minmax(0, 1fr) !important; height: 100% !important; min-height: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-visual { display: flex !important; flex-direction: column !important; gap: 20px !important; padding: 20px 12px !important; background: var(--v2-subtle) !important; border: 0 !important; overflow: hidden !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-shell { display: grid !important; grid-template-columns: clamp(188px, 24%, 232px) minmax(0, 1fr) !important; height: 100% !important; min-height: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-visual { display: flex !important; flex-direction: column !important; gap: 14px !important; padding: 16px 10px !important; background: var(--v2-subtle) !important; border: 0 !important; overflow: hidden !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-orb { display: grid !important; place-items: center !important; width: 100% !important; aspect-ratio: auto !important; margin: 0 !important; flex: 1 1 auto !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-orb img { width: 120px !important; height: 120px !important; image-rendering: pixelated; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-orb img { width: 96px !important; height: 96px !important; image-rendering: pixelated; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps { counter-reset: ob-step; display: grid !important; gap: 2px !important; margin: auto 0 0 !important; padding: 0 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li { counter-increment: ob-step; display: flex !important; align-items: center !important; gap: 10px !important; height: 34px !important; padding: 0 10px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; color: var(--v2-text-3) !important; font-size: 13px !important; font-weight: 500 !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li i { display: grid !important; place-items: center !important; width: 20px !important; height: 20px !important; flex: none !important; border: 0 !important; border-radius: 50% !important; background: var(--v2-control, var(--v2-hover)) !important; box-shadow: none !important; color: var(--v2-text-2) !important; font: 600 11px/1 var(--font, system-ui) !important; font-style: normal !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li { counter-increment: ob-step; display: flex !important; align-items: center !important; gap: 9px !important; height: 32px !important; padding: 0 9px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; color: var(--v2-text-3) !important; font-size: 12.5px !important; font-weight: 500 !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li i { display: grid !important; place-items: center !important; width: 19px !important; height: 19px !important; flex: none !important; border: 0 !important; border-radius: 50% !important; background: var(--v2-control, var(--v2-hover)) !important; box-shadow: none !important; color: var(--v2-text-2) !important; font: 600 10.5px/1 var(--font, system-ui) !important; font-style: normal !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li i::before { content: counter(ob-step); }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li.done { color: var(--v2-text-2) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li.done i::before { content: '✓'; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li.active { background: var(--v2-selected) !important; color: var(--v2-text) !important; font-weight: 600 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-steps li.active i { background: var(--v2-primary) !important; color: var(--v2-on-primary) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-main { display: flex !important; flex-direction: column !important; min-width: 0 !important; min-height: 0 !important; background: transparent !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-top { display: flex !important; align-items: center !important; gap: 12px !important; height: 64px !important; padding: 0 20px 0 32px !important; border: 0 !important; background: transparent !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-brand-copy strong { font-size: 14px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-top { display: flex !important; align-items: center !important; gap: 10px !important; height: 48px !important; padding: 0 18px 0 26px !important; border: 0 !important; background: transparent !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-brand-copy strong { font-size: 13.5px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-brand-copy strong span { color: inherit !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-progress-label { font-size: 12px !important; color: var(--v2-text-3) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-close { display: grid !important; place-items: center !important; width: 30px !important; height: 30px !important; padding: 0 !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; color: var(--v2-text-3) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-progress-label { font-size: 11.5px !important; color: var(--v2-text-3) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-close { display: grid !important; place-items: center !important; width: 28px !important; height: 28px !important; padding: 0 !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; color: var(--v2-text-3) !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-close:hover { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog [data-step] { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; padding: 8px 32px 16px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero { margin: 0 0 24px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero h2 { margin: 0 0 6px !important; font-size: 22px !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -0.01em !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero p { max-width: 52ch !important; margin: 0 !important; font-size: 14px !important; line-height: 1.5 !important; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog [data-step] { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; padding: 4px 26px 10px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero { margin: 0 0 12px !important; padding: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero h2 { margin: 0 0 3px !important; font-size: 19px !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -0.01em !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-hero p { max-width: 56ch !important; margin: 0 !important; font-size: 13px !important; line-height: 1.42 !important; color: var(--v2-text-2) !important; }
 
 /* Theme cards: a fixed preview of each theme, a neutral fill and a check when chosen. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-themes { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 12px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme { position: relative !important; display: grid !important; min-width: 0 !important; grid-template-columns: minmax(0, 1fr) !important; gap: 10px !important; padding: 8px 8px 12px !important; border: 0 !important; border-radius: 14px !important; background: var(--v2-subtle) !important; color: var(--v2-text-2) !important; box-shadow: none !important; text-align: left !important; transform: none !important; transition: background-color .15s ease !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-themes { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 10px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme { position: relative !important; display: grid !important; min-width: 0 !important; grid-template-columns: minmax(0, 1fr) !important; gap: 7px !important; padding: 6px 6px 9px !important; border: 0 !important; border-radius: 12px !important; background: var(--v2-subtle) !important; color: var(--v2-text-2) !important; box-shadow: none !important; text-align: left !important; transform: none !important; transition: background-color .15s ease !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme:hover { background: var(--v2-hover) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme.active { background: var(--v2-selected) !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme.active::after { content: '✓'; position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--v2-primary); color: var(--v2-on-primary); font: 700 11px/1 var(--font, system-ui); }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-name { padding: 0 4px !important; font-size: 13px !important; font-weight: 600 !important; color: inherit !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview { position: relative !important; display: block !important; width: 100% !important; min-width: 0 !important; height: auto !important; aspect-ratio: 16 / 10 !important; border-radius: 9px !important; overflow: hidden !important; border: 0 !important; box-shadow: inset 0 0 0 1px rgba(127,127,127,.18) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme.active::after { content: '✓'; position: absolute; top: 11px; right: 11px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--v2-primary); color: var(--v2-on-primary); font: 700 10px/1 var(--font, system-ui); }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-name { padding: 0 4px !important; font-size: 12.5px !important; font-weight: 600 !important; color: inherit !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview { position: relative !important; display: block !important; width: 100% !important; min-width: 0 !important; height: auto !important; aspect-ratio: 16 / 9 !important; border-radius: 8px !important; overflow: hidden !important; border: 0 !important; box-shadow: inset 0 0 0 1px rgba(127,127,127,.18) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview i { position: absolute !important; inset: 0 auto 0 0 !important; width: 26% !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b { position: absolute !important; left: 34% !important; right: 10% !important; height: 8px !important; border-radius: 4px !important; opacity: 1 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b { position: absolute !important; left: 34% !important; right: 10% !important; height: 7px !important; border-radius: 4px !important; opacity: 1 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b:first-of-type { top: 22% !important; right: 38% !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b:last-of-type { top: auto !important; bottom: 18% !important; height: 26% !important; border-radius: 7px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview b:last-of-type { top: auto !important; bottom: 18% !important; height: 26% !important; border-radius: 6px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-glass { background: #1f2022 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-glass i { background: #18191b !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-glass b { background: #3a3b3f !important; }
@@ -2981,38 +3081,67 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-kryptonite b:last-of-type { background: rgba(170, 255, 205, .1) !important; box-shadow: inset 0 1px 0 rgba(220, 255, 235, .18) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-theme-preview.ob-theme-black b:last-of-type { background: #161617 !important; }
 
-/* This computer: four status cards with a coloured dot. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; margin: 0 0 16px !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check { display: flex !important; align-items: flex-start !important; gap: 10px !important; padding: 14px 16px !important; border: 0 !important; border-radius: 12px !important; background: var(--v2-subtle) !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check .status-dot { display: block !important; flex: none !important; width: 8px !important; height: 8px !important; margin-top: 6px !important; border-radius: 50% !important; background: var(--v2-warn) !important; box-shadow: none !important; }
+/* Onboarding Step 1: live Text size + Workspace zoom controls synced with Settings */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-controls { display: grid !important; gap: 8px !important; margin-top: 14px !important; padding-top: 12px !important; border-top: 1px solid var(--v2-hairline) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-row { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 12px !important; flex-wrap: wrap !important; min-height: 34px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-copy { display: grid !important; gap: 1px !important; min-width: 0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-copy strong { font-size: 12.5px !important; font-weight: 600 !important; line-height: 1.3 !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-copy small { font-size: 11.5px !important; line-height: 1.3 !important; color: var(--v2-text-3) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-controls .seg { display: inline-flex !important; align-items: center !important; gap: 2px !important; flex: none !important; height: 31px !important; padding: 3px !important; border: 0 !important; border-radius: 9px !important; background: var(--v2-subtle) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-controls .seg .seg-btn { height: 25px !important; min-height: 25px !important; padding: 0 10px !important; border: 0 !important; border-radius: 7px !important; background: transparent !important; box-shadow: none !important; font-size: 12px !important; font-weight: 500 !important; color: var(--v2-text-2) !important; cursor: pointer !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-controls .seg .seg-btn:hover:not(.active):not(:disabled) { background: var(--v2-hover) !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-controls .seg .seg-btn:is(.active, [aria-pressed="true"]) { background: var(--v2-primary) !important; color: var(--v2-on-primary) !important; font-weight: 600 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-scale-controls .seg .seg-btn:disabled { opacity: .42 !important; cursor: not-allowed !important; }
+
+/* This computer: compact minimal status pills (3-col) so the whole step fits without scroll. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; margin: 0 0 10px !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check { display: flex !important; align-items: center !important; gap: 7px !important; min-width: 0 !important; padding: 7px 10px !important; border: 0 !important; border-radius: 10px !important; background: var(--v2-subtle) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check .status-dot { display: block !important; flex: none !important; width: 7px !important; height: 7px !important; margin-top: 0 !important; border-radius: 50% !important; background: var(--v2-warn) !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check .status-dot.active { background: var(--v2-success) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check > div { display: grid !important; gap: 2px !important; min-width: 0 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check strong { font-size: 13.5px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check small { font-size: 12.5px !important; line-height: 1.4 !important; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check > div { display: grid !important; gap: 1px !important; min-width: 0 !important; flex: 1 1 auto !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check strong { font-size: 12px !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--v2-text) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-env .check small { font-size: 11px !important; line-height: 1.25 !important; color: var(--v2-text-2) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .step-actions { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; }
 
-/* Agent account: provider rows. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-providers { display: grid !important; gap: 8px !important; margin: 0 0 16px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider { display: flex !important; align-items: center !important; gap: 12px !important; min-height: 60px !important; padding: 10px 14px !important; border: 0 !important; border-radius: 12px !important; background: var(--v2-subtle) !important; box-shadow: none !important; color: var(--v2-text) !important; transform: none !important; text-align: left !important; }
+/* Agent account: compact chat sim + aligned 34x34 provider tiles. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-agentchat { margin: 0 0 10px !important; padding: 9px 10px !important; gap: 6px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-agent-thread { height: 74px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-providers { display: grid !important; gap: 6px !important; margin: 0 0 8px !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider { display: flex !important; align-items: center !important; gap: 12px !important; min-height: 48px !important; padding: 7px 12px !important; border: 0 !important; border-radius: 11px !important; background: var(--v2-subtle) !important; box-shadow: none !important; color: var(--v2-text) !important; transform: none !important; text-align: left !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider:hover { background: var(--v2-hover) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider img { width: 32px !important; height: 32px !important; padding: 6px !important; border-radius: 8px !important; background: #fff !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider strong { font-size: 13.5px !important; font-weight: 600 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider small { font-size: 12.5px !important; color: var(--v2-text-2) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .hint { font-size: 12.5px !important; color: var(--v2-text-3) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider img { width: 34px !important; height: 34px !important; box-sizing: border-box !important; flex: none !important; padding: 6px !important; border-radius: 9px !important; background: #fff !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider strong { font-size: 13px !important; font-weight: 600 !important; line-height: 1.3 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider small { font-size: 12px !important; line-height: 1.3 !important; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .hint { margin: 0 !important; font-size: 12px !important; color: var(--v2-text-3) !important; }
 
 /* First task: four tips, title over text. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow > div { display: grid !important; grid-template-columns: none !important; gap: 4px !important; padding: 14px 16px !important; border: 0 !important; border-radius: 12px !important; background: var(--v2-subtle) !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow dt { margin: 0 !important; font-size: 13.5px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow > div { display: grid !important; grid-template-columns: none !important; gap: 4px !important; padding: 12px 14px !important; border: 0 !important; border-radius: 12px !important; background: var(--v2-subtle) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow dt { margin: 0 !important; font-size: 13px !important; font-weight: 600 !important; color: var(--v2-text) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow dt kbd { display: inline-grid !important; place-items: center !important; min-width: 22px !important; height: 22px !important; padding: 0 6px !important; border: 0 !important; border-radius: 6px !important; background: var(--v2-control, var(--v2-hover)) !important; box-shadow: none !important; color: var(--v2-text) !important; font: 600 12px/1 var(--mono, ui-monospace, monospace) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow dd { margin: 0 !important; font-size: 13px !important; line-height: 1.45 !important; color: var(--v2-text-2) !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-workflow dd { margin: 0 !important; font-size: 12.5px !important; line-height: 1.42 !important; color: var(--v2-text-2) !important; }
 
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-foot { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; padding: 16px 32px 24px !important; border: 0 !important; background: transparent !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-foot { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; padding: 10px 26px 16px !important; border: 0 !important; background: transparent !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .onboard-nav { display: flex !important; gap: 8px !important; }
 
 @media (max-width: 720px), (max-height: 520px) {
   html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-shell { grid-template-columns: minmax(0, 1fr) !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-visual { display: none !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog :is(.ob-themes, .ob-env, .ob-workflow) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@container ob-dialog (max-width: 720px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-shell { grid-template-columns: minmax(0, 1fr) !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-visual { display: none !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog :is(.ob-themes, .ob-env, .ob-workflow) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  dialog#onboard-dialog .ob-linkmap.is-3d { grid-template-columns: auto minmax(18px, 1fr) auto minmax(24px, 1fr) minmax(132px, 176px) !important; }
+}
+@container ob-dialog (max-width: 540px) {
+  dialog#onboard-dialog .ob-linkmap.is-3d { grid-template-columns: 1fr !important; gap: 8px !important; }
+  dialog#onboard-dialog .ob-linkmap.is-3d .ob-wire,
+  dialog#onboard-dialog .ob-linkmap.is-3d .ob-bus-gap { display: none !important; }
+  dialog#onboard-dialog .ob-linkmap.is-3d .ob-node-stack { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+}
+@media (max-width: 480px) {
   html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog :is(.ob-themes, .ob-env, .ob-workflow) { grid-template-columns: minmax(0, 1fr) !important; }
 }
 /* Keep long chat history navigable without rendering every row at once. */
@@ -3078,12 +3207,35 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .chat-limit-notice { max-width: calc(100% - 16px) !important; white-space: normal !important; border-radius: 10px !important; padding: 4px 6px 4px 10px !important; gap: 6px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .chat-limit-notice div { white-space: normal !important; overflow: visible !important; flex-wrap: wrap; gap: 0 6px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window .chat-limit-notice p { white-space: normal !important; display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden !important; line-height: 1.3 !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts { max-width: min(360px, calc(100vw - 24px)) !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast { max-width: 100% !important; padding: 8px 10px !important; gap: 8px !important; font-size: 12.5px !important; line-height: 1.35 !important; white-space: normal !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts { max-width: min(360px, calc((100vw - 24px) / var(--ui-zoom, 1))) !important; z-index: 520 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast {
+  max-width: 100% !important; padding: 8px 11px !important; gap: 8px !important; font-size: 12.5px !important; line-height: 1.35 !important; white-space: normal !important;
+  background: var(--v2-raised) !important;
+  color: var(--v2-text) !important;
+  border: 1px solid var(--v2-hairline) !important;
+  box-shadow: var(--v2-shadow-pop) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-theme="white"]:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast { background: #ffffff !important; color: #1c1b19 !important; }
+html[data-theme="pitch-black"]:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast { background: #121218 !important; color: #f5f5f7 !important; }
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast { background: #092215 !important; color: #e8fff0 !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast.err { border-color: color-mix(in srgb, var(--v2-danger) 48%, var(--v2-hairline)) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____) .toasts .toast > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______) #window #browser-sidebar .browser-frame-wrap { margin: 0 8px 8px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .chat-limit-notice { width: calc(100% - 16px) !important; max-width: none !important; left: 8px !important; right: 8px !important; transform: none !important; justify-content: space-between !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window .chat-limit-notice div { flex: 1 1 auto; min-width: 0 !important; }
+html:not(#_):not(#__):not(#___) #window .home-limit-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; max-width: 680px; margin: 10px auto 0; padding: 6px 8px 6px 12px; border-radius: 10px; background: rgba(127, 29, 29, .24); border: 1px solid rgba(248, 113, 113, .28); }
+html:not(#_):not(#__):not(#___) #window .home-limit-notice[hidden] { display: none !important; }
+html:not(#_):not(#__):not(#___) #window .home-limit-notice > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; flex: 1 1 auto; }
+html:not(#_):not(#__):not(#___) #window .home-limit-notice strong { font-size: 12px; font-weight: 600; color: #fca5a5; flex: none; }
+html:not(#_):not(#__):not(#___) #window .home-limit-notice p { margin: 0; font-size: 12px; line-height: 1.35; color: #f87171; min-width: 0; }
+html:not(#_):not(#__):not(#___) #window :is(.home-limit-notice, .chat-limit-notice) .btn.tiny { flex: none; height: 24px; padding: 0 9px !important; border-radius: 7px !important; font-size: 11.5px !important; background: rgba(255, 255, 255, .1) !important; color: #fecaca !important; border: 0 !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___) #window :is(.home-limit-notice, .chat-limit-notice) .btn.tiny:hover { background: rgba(255, 255, 255, .18) !important; }
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .home-limit-notice { background: #fcece8; border-color: #dca59a; }
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .home-limit-notice :is(strong, p) { color: #7c2920; }
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window :is(.home-limit-notice, .chat-limit-notice) .btn.tiny { background: rgba(124, 41, 32, .1) !important; color: #7c2920 !important; }
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window :is(.home-limit-notice, .chat-limit-notice) .btn.tiny:hover { background: rgba(124, 41, 32, .18) !important; }
 /* Full width: the browser covers the whole workspace below the title bar,
    with the same 8px inset as the panes; the toggle puts it back. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window.browser-open.browser-zoomed #browser-sidebar { position: fixed !important; top: calc(var(--tb-h, 40px) + 4px) !important; left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; height: auto !important; max-width: none !important; margin: 0 !important; z-index: 420 !important; }
@@ -3152,8 +3304,8 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .target-control { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) .target-control .home-chip-clear { width: 22px !important; height: 22px !important; margin-top: 4px !important; padding: 0 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; background: transparent !important; }
 @container composer (max-width: 420px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder) > span { display: none !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder) { max-width: none !important; padding: 0 6px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder) > span { display: block !important; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(#view-home .quick, .chat-compose .compose-card) :is(.chat-cwd-badge, [data-ref="chat-cwd-badge"], #home-folder) { max-width: 31cqi !important; padding: 0 6px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-home .quick #home-model { max-width: calc(100% - 40px) !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window form.chat-compose .chat-account-control #chat-account-name { display: none; }
 }
@@ -3185,8 +3337,8 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
   overflow: auto !important;
   padding-inline: 0 !important;
 }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner {
-  padding-inline: clamp(12px, 2cqi, 24px) !important;
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view:where(:not(#view-settings)) .page-inner {
+  padding-inline: clamp(16px, 2cqi, 24px) !important;
   padding-block: clamp(14px, 2.25cqi, 28px) 20px !important;
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) {
@@ -3199,8 +3351,8 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
   padding-block: 10px 14px !important;
 }
 @container v2-content-pane (max-width: 560px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 12px 8px 16px !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) { padding-inline: 8px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view:where(:not(#view-settings)) .page-inner { padding: 12px 14px 16px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) { padding-inline: 14px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head { margin-bottom: 10px !important; gap: 8px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head h1 { font-size: 20px !important; line-height: 26px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head p { font-size: 12.5px !important; }
@@ -3212,8 +3364,8 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .card { padding: 10px !important; }
 }
 @container v2-content-pane (max-width: 400px) {
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner { padding: 9px 6px 14px !important; }
-  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) { padding-inline: 6px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view:where(:not(#view-settings)) .page-inner { padding: 10px 12px 14px !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window #view-sessions :is(.sessions-heading, .sessions-workspace) { padding-inline: 12px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .v2-page-head h1 { font-size: 18px !important; line-height: 24px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .btn:not(.icon-btn) { height: 28px !important; min-height: 28px !important; padding: 0 10px !important; }
   html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window :is(.view-stack, .dock-pane-body) .view .page-inner .seg .seg-btn { padding: 0 8px !important; font-size: 12px !important; }
@@ -3310,3 +3462,1349 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="
 /* Chat tables (all themes): compact — 2px under the message text, tighter
    cells and line height. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .chat-bubble .message-table-scroll table :is(th, td) { font-size: calc(1em - 2px) !important; padding: 4px 10px !important; line-height: 1.4 !important; }
+
+html:not(#_):not(#__):not(#___):not(#____) #window #view-chat #chat-changes {
+  width:auto !important; min-width:max-content; height:28px !important; padding:0 8px !important; margin:0 4px; border:0 !important; border-radius:7px;
+  color:var(--v2-text-2) !important; background:var(--v2-subtle) !important; line-height:1; font-size:12px;
+}
+#window #view-chat #chat-changes b {
+  display:inline-block; flex:0 0 4ch; width:4ch; text-align:left; margin:0;
+  font-size:12px; font-weight:550; font-variant-numeric:tabular-nums; line-height:16px;
+}
+#window #view-chat #chat-changes[hidden] {display:none !important;}
+#window #runs-filter .seg-btn .ic {display:none;}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .run-header-actions #runs-filter.seg {
+  flex:0 1 auto; margin-inline-end:2px;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .run-header-actions #runs-new:not(:hover):not(:focus-visible):not([aria-expanded="true"]) {
+  background:transparent !important; box-shadow:none !important; border-color:transparent !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head .run-header-actions #runs-new {
+  color:var(--v2-text-2) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head #runs-filter.seg .seg-btn {
+  flex:0 1 auto !important; padding-inline:8px !important;
+}
+#window .dock-pane-head .run-header-actions { justify-content:flex-end; }
+@container (min-width: 364px) and (max-width: 460px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .dock-pane-head:has(#runs-filter) .dock-pane-title { display:flex !important; }
+}
+/* The toolbar moves from the page to the split header. Size to its own pane. */
+@container (max-width: 516px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .run-header-actions {
+    justify-content:flex-end;
+    display:flex; flex-wrap:nowrap; min-width:0; gap:6px;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .run-header-actions #runs-filter {
+    display:flex !important; flex:0 1 186px; min-width:0; height:28px !important; gap:2px !important; padding:2px !important; overflow:visible;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .run-header-actions #runs-filter.seg .seg-btn {
+    display:grid !important; place-items:center; min-width:0 !important; flex:1 1 0 !important; width:32px; height:24px !important; padding:0 !important;
+  }
+  #window #runs-filter .seg-btn .ic { display:block; width:15px; height:15px; margin:0; }
+  #window #runs-filter .seg-btn > span, #window #runs-new > span { display:none; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________) #window .run-header-actions #runs-new {
+    display:grid !important; place-items:center; flex:none; width:30px !important; height:30px !important; min-width:0 !important; padding:0 !important;
+  }
+}
+#window #view-runs button.run-stat { text-align:left; color:var(--v2-text); cursor:pointer; }
+#window #view-runs button.run-stat:hover { background:var(--v2-hover) !important; }
+@container chat-list (max-width: 220px) {
+  #window #chat-history-pane .history-window-toggle { font-size:11px; padding:0 4px; }
+}
+
+
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #chat-changes:not([hidden]) {
+  display:inline-flex !important; align-items:center; justify-content:center; gap:5px; white-space:nowrap; flex:0 0 auto; margin-inline:3px !important; padding-inline:6px 0 !important;
+}
+#chat-changes .ic { display:none; flex:none; }
+#window #view-chat #sb-context {text-align:left;}
+#view-chat .chat-bar-head { container: chat-bar / inline-size; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat .chat-title-group {min-width:0 !important;}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat .chat-head-right #usage-widget {flex:0 0 auto !important; width:auto !important; min-width:0 !important;}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat:has(#chat-split.history-collapsed) > .chat-bar-head {padding-left:50px !important;}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #chat-split.history-collapsed #chat-history-expand {width:30px !important; min-width:30px !important; padding:0 !important;}
+@container chat-bar (max-width: 560px) {
+  #window #view-chat #usage-btn .usage-meter {width:30px; height:5px;}
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat .chat-title-group {gap:0 !important;}
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #chat-sub {font-size:11px !important; line-height:15px !important; margin:0 !important; font-weight:400 !important;}
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat .chat-head-right {gap:2px !important;}
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #chat-changes span,
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #sb-context { display:none !important; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #chat-changes .ic { display:inline-block !important; width:16px; height:16px; }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #usage-btn { min-width:30px !important; width:auto !important; padding-inline:3px !important; }
+}
+
+@container chat-bar (max-width: 370px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-chat #chat-changes:not([hidden]) {min-width:28px !important; width:28px !important; margin-inline:0 !important; padding:0 !important;}
+  #window #view-chat #chat-changes b { display:none !important; }
+}
+#about-notices {min-width:0; padding:12px 16px; color:var(--v2-text);}
+#about-notices summary {cursor:pointer; font-weight:550;}
+#about-notices pre {max-height:46vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; line-height:1.5; color:var(--v2-text-2);}
+
+/* ---------- Composer-bottom account dot removed -> Folder icon SVG tinted with active account color ---------- */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(.chat-account-control, #chat-account-select, [data-ref="chat-account-select"], .account-chip) {
+  display: none !important;
+}
+@container composer (max-width: 420px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________):not(#__________) #window form.chat-compose .chat-cwd-badge {
+    translate: none !important;
+  }
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window :is(#home-folder, #chat-cwd-badge, [data-ref="chat-cwd-badge"])[data-account-color] :is(svg.ic, svg.ic use) {
+  color: var(--account-folder-color) !important;
+  stroke: var(--account-folder-color) !important;
+}
+
+/* ---------- Model selector accordions + Recent quick picks + Effort auto-hide ---------- */
+html:not(#_):not(#__):not(#___):not(#____) :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu) .chat-reasoning-control:is([hidden], .fixed) {
+  display: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-recent {
+  padding-bottom: 6px !important;
+  margin-bottom: 6px !important;
+  border-bottom: 1px solid var(--v2-hairline) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-recent > h3,
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-recent > .popmenu-caption {
+  margin: 0 0 4px !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: .04em !important;
+  text-transform: uppercase !important;
+  color: var(--v2-text-3) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group {
+  border-radius: 8px;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group + .model-group {
+  margin-top: 2px;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) summary.model-group-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 6px 8px !important;
+  border-radius: 7px !important;
+  cursor: pointer !important;
+  list-style: none !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--v2-text-2) !important;
+  user-select: none;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) summary.model-group-head::-webkit-details-marker,
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) summary.model-group-head::marker {
+  display: none !important;
+  content: "" !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) summary.model-group-head:hover {
+  background: var(--v2-hover) !important;
+  color: var(--v2-text) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) summary.model-group-head .provider-badge {
+  flex: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group-title {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  text-align: left !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group-count {
+  flex: none !important;
+  margin-left: auto !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  color: var(--v2-text-3) !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  background: var(--v2-hover) !important;
+  font-variant-numeric: tabular-nums;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group-head .chev {
+  width: 12px !important;
+  height: 12px !important;
+  color: var(--v2-text-3) !important;
+  transition: transform .16s ease !important;
+  flex: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group[open] > .model-group-head .chev {
+  transform: rotate(90deg) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#home-model-menu, #chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) .model-group-body {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding: 2px 0 4px 4px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) button[data-pick] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-height: 30px !important;
+  padding: 5px 8px !important;
+  border-radius: 7px !important;
+  text-align: left !important;
+  box-sizing: border-box !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) button[data-pick] > .provider-badge {
+  flex: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) button[data-pick] > span:not(.provider-badge):not(.model-pill-free):not(.model-pill-agent) {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  text-align: left !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) button[data-pick] > :is(.model-pill-free, .model-pill-agent, small, .ic) {
+  flex: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) :is(#chat-model-menu, [data-ref="chat-model-menu"], .model-menu, #fork-models) button[data-pick] > .ic:last-child {
+  margin-left: auto !important;
+  width: 14px !important;
+  height: 14px !important;
+}
+#home-model-menu {
+  width: min(296px, calc((100vw - 24px) / var(--ui-zoom, 1))) !important;
+  min-width: min(260px, calc((100vw - 24px) / var(--ui-zoom, 1))) !important;
+  max-width: calc((100vw - 24px) / var(--ui-zoom, 1)) !important;
+}
+#home-model-menu .popmenu-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  text-align: left !important;
+}
+#home-model-menu .home-model-name {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  text-align: left !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+#home-model-menu .home-model-blocked {
+  font-size: 10px;
+  color: var(--v2-danger);
+  flex: none;
+}
+.provider-badge.antigravity { color: #38bdf8; }
+
+/* ---------- Agent connections: 3D curved-rail pipeline stage + command-deck cards ---------- */
+@keyframes il-orbit-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes il-copy-pop {
+  0% { transform: scale(.55); opacity: 0; }
+  65% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes il-spotlight {
+  0% { box-shadow: 0 0 0 2px var(--card-accent, var(--v2-primary)), 0 12px 28px rgba(0, 0, 0, .4); }
+  100% { box-shadow: var(--v2-shadow-sheet); }
+}
+
+html:not(#_):not(#__):not(#___) #window #view-agents .agents-map {
+  perspective: 1100px;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: auto minmax(54px, 1fr) auto minmax(72px, 1.25fr) minmax(195px, 240px) !important;
+  align-items: center !important;
+  gap: 0 !important;
+  padding: 20px 22px 14px !important;
+  overflow: hidden;
+  border-radius: 16px !important;
+  background:
+    radial-gradient(380px 180px at 44% 46%, color-mix(in srgb, var(--v2-success) 13%, transparent), transparent 72%),
+    radial-gradient(280px 180px at 88% 50%, color-mix(in srgb, #38bdf8 10%, transparent), transparent 74%),
+    linear-gradient(180deg, color-mix(in srgb, var(--v2-subtle) 92%, transparent), var(--v2-sheet)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .08),
+    inset 0 -1px 0 rgba(0, 0, 0, .35),
+    0 14px 34px rgba(0, 0, 0, .32) !important;
+  transform-style: preserve-3d;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-bus-svg {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none;
+  z-index: 1 !important;
+  overflow: visible;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-bus-gap {
+  min-width: 56px;
+  min-height: 1px;
+  pointer-events: none;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d > :not(.ob-bus-svg) {
+  position: relative;
+  z-index: 2;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node-stack::before,
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node-stack::after,
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-agent::before,
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-agent::after {
+  display: none !important;
+  content: none !important;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node-stack {
+  border: 0 !important;
+  padding-left: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail-glow {
+  fill: none;
+  stroke: var(--rail-accent, var(--v2-success));
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: 0;
+  filter: blur(5px);
+  transition: opacity .25s ease;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail-path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--v2-text-3) 34%, transparent);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
+  transition: stroke .25s ease, stroke-width .25s ease, opacity .25s ease;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-port {
+  fill: color-mix(in srgb, var(--v2-text-3) 45%, transparent);
+  transition: fill .25s ease, filter .25s ease;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail-pulse {
+  fill: var(--rail-accent, var(--v2-success));
+  opacity: 0;
+  filter: drop-shadow(0 0 6px var(--rail-accent, var(--v2-success)));
+  transition: opacity .25s ease;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-active .ob-rail-glow {
+  opacity: .28;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-active .ob-rail-path {
+  stroke: color-mix(in srgb, var(--rail-accent, var(--v2-success)) 82%, transparent);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-active .ob-port {
+  fill: var(--rail-accent, var(--v2-success));
+  filter: drop-shadow(0 0 5px var(--rail-accent, var(--v2-success)));
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-active .ob-rail-pulse {
+  opacity: 1;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-exhausted .ob-rail-glow {
+  stroke: var(--v2-danger);
+  opacity: .18;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-exhausted .ob-rail-path {
+  stroke: color-mix(in srgb, var(--v2-danger) 68%, transparent);
+  stroke-dasharray: 5 4;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-exhausted .ob-port {
+  fill: var(--v2-danger);
+  filter: none;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-highlighted .ob-rail-glow {
+  opacity: .52;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-rail.is-highlighted .ob-rail-path {
+  stroke: var(--rail-accent, var(--v2-primary));
+  stroke-width: 2.6;
+  stroke-dasharray: none;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-agent.is-exhausted {
+  border-color: color-mix(in srgb, var(--v2-danger) 42%, transparent) !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agents-page {
+  container-type: inline-size;
+}
+@container (max-width: 720px) {
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+    padding: 16px 14px 12px !important;
+  }
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-wire,
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-bus-gap {
+    display: none !important;
+  }
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-app,
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-hub {
+    justify-self: center;
+  }
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node-stack {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-top: 14px;
+  }
+}
+@container (max-width: 460px) {
+  html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node-stack {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding-left: 18px !important;
+  }
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d::before {
+  content: "";
+  position: absolute;
+  inset: -10% -5% -25%;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, .035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, .035) 1px, transparent 1px);
+  background-size: 28px 28px;
+  transform: rotateX(62deg) translateY(34px);
+  transform-origin: center bottom;
+  mask-image: radial-gradient(ellipse 78% 72% at 50% 65%, #000 10%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 65%, #000 10%, transparent 80%);
+  pointer-events: none;
+  z-index: 0;
+}
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .ob-linkmap.is-3d {
+  background:
+    radial-gradient(380px 180px at 44% 46%, rgba(46, 117, 83, .09), transparent 72%),
+    radial-gradient(280px 180px at 88% 50%, rgba(14, 165, 233, .07), transparent 74%),
+    linear-gradient(180deg, #ffffff, #f3f2ee) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 8px 24px rgba(28, 27, 25, .07) !important;
+}
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .ob-linkmap.is-3d::before {
+  background-image:
+    linear-gradient(to right, rgba(28, 27, 25, .05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 27, 25, .05) 1px, transparent 1px);
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d > * {
+  position: relative;
+  z-index: 1;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-linkmap-foot {
+  grid-column: 1 / -1;
+  margin-top: 12px !important;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node {
+  transform: translateZ(14px);
+  border: 1px solid color-mix(in srgb, var(--agent-accent, var(--v2-text)) 16%, var(--v2-hairline)) !important;
+  background: color-mix(in srgb, var(--v2-raised) 92%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .1),
+    0 3px 0 color-mix(in srgb, var(--v2-window) 78%, transparent),
+    0 10px 22px rgba(0, 0, 0, .34) !important;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, border-color .2s ease, opacity .2s ease;
+}
+html:not(#_):not(#__):not(#___)[data-theme="white"] #window .ob-linkmap.is-3d .ob-node {
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 3px 0 rgba(28, 27, 25, .07),
+    0 8px 18px rgba(28, 27, 25, .09) !important;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-agent {
+  cursor: pointer;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-agent:not(.is-ready) {
+  opacity: .72;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-agent.is-ready {
+  border-color: color-mix(in srgb, var(--agent-accent, var(--v2-success)) 42%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 3px 0 color-mix(in srgb, var(--v2-window) 82%, transparent),
+    0 0 18px color-mix(in srgb, var(--agent-accent, var(--v2-success)) 18%, transparent),
+    0 10px 22px rgba(0, 0, 0, .36) !important;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node:hover,
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-highlighted {
+  transform: translateY(-3px) translateZ(24px);
+  border-color: color-mix(in srgb, var(--agent-accent, var(--v2-primary)) 75%, transparent) !important;
+  opacity: 1 !important;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-node.is-hub {
+  border-color: color-mix(in srgb, var(--v2-success) 38%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 3px 0 color-mix(in srgb, var(--v2-window) 82%, transparent),
+    0 0 26px color-mix(in srgb, var(--v2-success) 20%, transparent),
+    0 12px 26px rgba(0, 0, 0, .4) !important;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-hub-ring {
+  position: relative;
+}
+html:not(#_):not(#__):not(#___) #window .ob-linkmap.is-3d .ob-hub-ring::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: var(--v2-success);
+  border-right-color: color-mix(in srgb, var(--v2-success) 40%, transparent);
+  animation: il-orbit-spin 4.5s linear infinite;
+  pointer-events: none;
+}
+
+/* Redesigned Compact 2x2 Command-Deck Agent Cards */
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-cards {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+@container (max-width: 640px) {
+  html:not(#_):not(#__):not(#___) #window #view-agents .agent-cards {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+  }
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card {
+  --card-accent: var(--v2-primary);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px !important;
+  padding: 12px 14px !important;
+  border-radius: 13px !important;
+  border: 1px solid var(--v2-hairline) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card-accent) 4%, var(--v2-sheet)), var(--v2-sheet)) !important;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1), border-color .2s ease, box-shadow .2s ease;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-head { gap: 10px !important; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-logo { width: 32px !important; height: 32px !important; border-radius: 8px !important; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-logo .prov-ic { width: 17px !important; height: 17px !important; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-name strong { font-size: 14px !important; line-height: 18px !important; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-name small { font-size: 11px !important; line-height: 14px !important; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-status { margin-top: 1px !important; font-size: 11.5px !important; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-desc {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card[data-provider="codex"] { --card-accent: #3b82f6; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card[data-provider="claude"] { --card-accent: #f97316; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card[data-provider="opencode"] { --card-accent: #a855f7; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card[data-provider="antigravity"] { --card-accent: #38bdf8; }
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--card-accent), transparent 78%);
+  opacity: .55;
+  transition: opacity .2s ease;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--card-accent) 42%, var(--v2-hairline)) !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card:hover::before {
+  opacity: 1;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card.is-spotlight {
+  animation: il-spotlight 1.15s ease;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-status[data-tone="err"] {
+  color: var(--v2-danger) !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-status[data-tone="err"] i {
+  background: var(--v2-danger) !important;
+}
+/* Dense 2x2 spec micro-grid (half vertical height of a 4-row stack) */
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-rows {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px 12px !important;
+  margin: 0 !important;
+  padding: 8px 10px !important;
+  border-radius: 9px !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-rows > div {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 1px !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-rows > div.agent-row-install {
+  grid-column: 1 / -1 !important;
+  gap: 3px !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-rows dt {
+  font-size: 10.5px !important;
+  line-height: 1.2 !important;
+  color: var(--v2-text-3) !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-rows dd {
+  width: 100% !important;
+  min-width: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-actions {
+  margin-top: auto !important;
+  padding-top: 2px !important;
+  gap: 6px !important;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-actions .btn {
+  height: 28px !important;
+  padding: 0 11px !important;
+  font-size: 12px !important;
+  border-radius: 7px !important;
+}
+@container (max-width: 320px) {
+  html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-rows {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Inline install command pill + animated copy -> check icon */
+.inline-install-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 4px 3px 9px;
+  border-radius: 8px;
+  background: var(--v2-inset);
+  border: 1px solid var(--v2-hairline);
+}
+.inline-install-cmd code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--v2-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  user-select: all;
+}
+.inline-copy-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v2-text-2);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, transform .15s ease;
+}
+.inline-copy-btn:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+.inline-copy-btn:active {
+  transform: scale(.9);
+}
+.inline-copy-btn .ic {
+  width: 13px;
+  height: 13px;
+  grid-area: 1 / 1;
+  transition: transform .2s ease, opacity .2s ease;
+}
+.inline-copy-btn .ic-check {
+  opacity: 0;
+  transform: scale(.5);
+  color: var(--v2-success);
+}
+.inline-copy-btn.is-copied {
+  background: color-mix(in srgb, var(--v2-success) 16%, transparent);
+  color: var(--v2-success);
+}
+.inline-copy-btn.is-copied .ic-copy {
+  opacity: 0;
+  transform: scale(.5);
+}
+.inline-copy-btn.is-copied .ic-check {
+  animation: il-copy-pop .28s cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.agent-card-actions .btn.is-copied {
+  background: color-mix(in srgb, var(--v2-success) 20%, transparent) !important;
+  color: var(--v2-success) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-card-actions .btn.is-copied .ic {
+  width: 14px;
+  height: 14px;
+  animation: il-copy-pop .28s cubic-bezier(.22, 1, .36, 1) forwards;
+}
+
+/* Compact per-provider 5-hour & Weekly quota telemetry */
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-card-quotas {
+  display: grid;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--v2-inset);
+  border: 1px solid var(--v2-hairline);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.25;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-label {
+  flex: none;
+  color: var(--v2-text-2);
+  font-weight: 600;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-sep {
+  flex: none;
+  color: var(--v2-text-3);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-head b {
+  flex: none;
+  color: var(--v2-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota[data-tone="err"] .agent-quota-head b {
+  color: var(--v2-danger);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota[data-tone="warn"] .agent-quota-head b {
+  color: var(--v2-warn);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--v2-hover);
+  overflow: hidden;
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--v2-success);
+  transition: width .35s cubic-bezier(.22, 1, .36, 1);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota[data-tone="warn"] .agent-quota-bar > i {
+  background: var(--v2-warn);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota[data-tone="err"] .agent-quota-bar > i {
+  background: var(--v2-danger);
+}
+html:not(#_):not(#__):not(#___) #window #view-agents .agent-quota-reset {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--v2-text-3);
+  text-align: right;
+}
+@keyframes il-btn-spin {
+  to { transform: rotate(360deg); }
+}
+.btn-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: il-btn-spin .65s linear infinite;
+}
+html:not(#_):not(#__):not(#___) #window :is(.agent-card-actions .btn, #agents-check).is-loading {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  background: var(--v2-hover) !important;
+  color: var(--v2-text) !important;
+  opacity: .88 !important;
+  cursor: progress !important;
+}
+html:not(#_):not(#__):not(#___) #window .agent-card-actions .btn.primary.is-loading {
+  background: color-mix(in srgb, var(--v2-primary) 82%, transparent) !important;
+  color: var(--v2-on-primary) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner { animation: none !important; opacity: .75; }
+  html:not(#_):not(#__):not(#___) :is(#window, dialog) .ob-linkmap.is-3d .ob-hub-ring::after { animation: none; }
+  html:not(#_):not(#__):not(#___) :is(#window, dialog) .ob-linkmap.is-3d .ob-rail-pulse { display: none; }
+}
+
+/* Settings sticky header: opaque backdrop so scrolling content never overlaps the heading */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings .settings-head[data-sticky-page-header] {
+  position: sticky !important;
+  top: 0 !important;
+  inset-block-start: 0 !important;
+  z-index: 12 !important;
+  padding-top: 20px !important;
+  margin-top: -20px !important;
+  padding-bottom: 12px !important;
+  margin-bottom: 14px !important;
+  background: transparent !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings .settings-head[data-sticky-page-header]::before {
+  content: "" !important;
+  opacity: 1 !important;
+  inset: -24px -36px 0 !important;
+  background: var(--polish-modal-bg, var(--v2-raised)) !important;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  border-bottom: 1px solid var(--v2-hairline) !important;
+}
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings .settings-head[data-sticky-page-header]::before {
+  background: #092215 !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-settings #settings-close {
+  top: 18px !important;
+  right: 0 !important;
+  z-index: 14 !important;
+}
+
+/* Onboarding dialog: compact 3D connection pipeline & uniform 34x34 provider tiles */
+dialog#onboard-dialog .ob-linkmap.is-3d {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: auto minmax(28px, 1fr) auto minmax(38px, 1.15fr) minmax(146px, 196px) !important;
+  align-items: center !important;
+  gap: 0 !important;
+  margin: 0 0 10px !important;
+  padding: 10px 12px 8px !important;
+  overflow: hidden;
+  border-radius: 13px !important;
+  background:
+    radial-gradient(320px 150px at 44% 46%, color-mix(in srgb, var(--v2-success) 12%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--v2-subtle) 92%, transparent), var(--v2-sheet)) !important;
+}
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node {
+  padding: 4px 7px !important;
+  border-radius: 9px !important;
+}
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node b { font-size: 11.5px !important; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node small { font-size: 10px !important; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-bus-svg {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none;
+  z-index: 1 !important;
+  overflow: visible;
+}
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-bus-gap { min-width: 28px; min-height: 1px; pointer-events: none; }
+dialog#onboard-dialog .ob-linkmap.is-3d > :not(.ob-bus-svg) { position: relative; z-index: 2; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-linkmap-foot { grid-column: 1 / -1; margin-top: 6px !important; font-size: 11px !important; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node-stack::before,
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node-stack::after,
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node.is-agent::before,
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node.is-agent::after { display: none !important; content: none !important; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-node-stack { border: 0 !important; padding-left: 0 !important; display: flex; flex-direction: column; gap: 4px; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail-glow { fill: none; stroke: var(--rail-accent, var(--v2-success)); stroke-width: 6; opacity: 0; filter: blur(4px); }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail-path { fill: none; stroke: color-mix(in srgb, var(--v2-text-3) 34%, transparent); stroke-width: 1.5; stroke-dasharray: 4 5; stroke-linecap: round; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-port { fill: color-mix(in srgb, var(--v2-text-3) 45%, transparent); }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail-pulse { fill: var(--rail-accent, var(--v2-success)); opacity: 0; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail.is-active .ob-rail-glow { opacity: .24; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail.is-active .ob-rail-path { stroke: color-mix(in srgb, var(--rail-accent, var(--v2-success)) 82%, transparent); stroke-width: 1.9; stroke-dasharray: none; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail.is-active .ob-port { fill: var(--rail-accent, var(--v2-success)); }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail.is-active .ob-rail-pulse { opacity: 1; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail.is-exhausted .ob-rail-path { stroke: color-mix(in srgb, var(--v2-danger) 68%, transparent); stroke-dasharray: 5 4; }
+dialog#onboard-dialog .ob-linkmap.is-3d .ob-rail.is-exhausted .ob-port { fill: var(--v2-danger); }
+@media (max-width: 640px) {
+  dialog#onboard-dialog .ob-linkmap.is-3d { grid-template-columns: 1fr !important; gap: 8px !important; }
+  dialog#onboard-dialog .ob-linkmap.is-3d .ob-wire,
+  dialog#onboard-dialog .ob-linkmap.is-3d .ob-bus-gap { display: none !important; }
+  dialog#onboard-dialog .ob-linkmap.is-3d .ob-node-stack { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider .provider-badge.antigravity {
+  display: grid !important;
+  place-items: center !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: 9px !important;
+  background: rgba(56, 189, 248, .14) !important;
+  border: 1px solid rgba(56, 189, 248, .28) !important;
+  color: #38bdf8 !important;
+  flex: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #onboard-dialog .ob-provider .provider-badge.antigravity :is(.ic, svg) { width: 18px !important; height: 18px !important; }
+dialog#onboard-dialog .ob-agent-tab .ob-agent-logo { width: 14px; height: 14px; color: currentColor; }
+dialog#onboard-dialog .ob-agent-msg .ob-agent-logo { width: 15px; height: 15px; flex: none; color: #38bdf8; }
+
+/* =====================================================================
+   Wave 2: Redesigned Sessions (#view-sessions) & Agent Runs (#view-runs)
+   ===================================================================== */
+
+/* Sessions toolbar: clean two-row layout — Row 1 (search + provider tabs + Time|Project),
+   Row 2 (Show agent runs + Show older utility strip + count) with zero orphaned wrapping
+   and zero horizontal clipping even in narrow 340px split panes. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions {
+  container: sessions-view / inline-size;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-workspace {
+  container: sessions-pane / inline-size;
+  overflow-x: hidden !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  padding: 4px 0 10px !important;
+  background: var(--sticky-bg, var(--v2-sheet)) !important;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px 8px !important;
+  min-width: 0;
+  max-width: 100%;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > label.search {
+  flex: 1 1 200px !important;
+  max-width: 320px !important;
+  min-width: 0 !important;
+  width: 100%;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > #session-filter {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  flex: 0 1 auto !important;
+  height: auto !important;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible !important;
+  gap: 2px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > #session-group-by {
+  margin-left: auto !important;
+  flex: 0 0 auto !important;
+  max-width: 100%;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-meta {
+  justify-content: space-between !important;
+  gap: 6px 10px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-toggles {
+  display: inline-flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0;
+  max-width: 100%;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-meta .pane-foot {
+  display: inline-flex !important;
+  flex-wrap: wrap !important;
+  align-items: center;
+  gap: 4px 6px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 11.5px;
+  color: var(--v2-text-3);
+}
+@container sessions-pane (max-width: 780px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > label.search {
+    flex: 1 1 100% !important;
+    max-width: none !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > #session-group-by {
+    margin-left: auto !important;
+  }
+}
+@container sessions-view (max-width: 520px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions .sessions-heading {
+    flex-wrap: wrap !important;
+    gap: 8px 12px !important;
+    padding-inline: 14px !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions .sessions-workspace {
+    padding-inline: 14px !important;
+  }
+}
+@container sessions-pane (max-width: 520px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > #session-filter .seg-btn,
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > #session-group-by .seg-btn {
+    padding: 4px 8px !important;
+    font-size: 11.5px !important;
+    height: 26px !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-primary > #session-group-by {
+    margin-left: 0 !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sessions-toolbar-row.is-meta .pane-foot {
+    margin-left: 0 !important;
+  }
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions #sessions-toggle-internal[aria-pressed="true"],
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions #sessions-show-older[aria-expanded="true"] {
+  background: var(--v2-selected) !important;
+  color: var(--v2-text) !important;
+  font-weight: 600 !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-day > h3 {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  height: auto !important;
+  padding: 14px 10px 6px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--v2-subtle);
+  color: var(--v2-text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Session rows: generous vertical rhythm, clean hairline separation, crisp typographic subline, zero badge clutter */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list {
+  --sess-cols: 20px minmax(0, 1fr) 0px 0px 76px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list.has-counts {
+  --sess-cols: 20px minmax(0, 1fr) 0px 64px 76px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row > .sess-folder {
+  display: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions .sess-day .session-monitor-grid {
+  gap: 0 !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-row-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--v2-hairline) 72%, transparent);
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .session-monitor-group:last-child > .session-task-entry:last-child .sess-row-shell {
+  border-bottom-color: transparent;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto !important;
+  min-height: 52px !important;
+  padding: 9px 10px !important;
+  border-radius: 8px !important;
+  align-items: center !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____)[data-density="compact"] #window #view-sessions #session-list .sess-table-row {
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 6px 10px !important;
+}
+/* Narrow split panes (340px–540px): switch Sessions table to a tight 3-column grid
+   (icon + flexible title/meta + auto timestamp) so timestamps never clip off the right edge. */
+@container sessions-pane (max-width: 540px) {
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions #session-list,
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions #session-list.has-counts {
+    --sess-cols: 18px minmax(0, 1fr) auto !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) {
+    grid-template-columns: 18px minmax(0, 1fr) auto !important;
+    column-gap: 8px !important;
+    padding-inline: 6px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions #session-list :is(.sess-table-head, .sess-table-row) > :is(.sess-folder, .sess-count, :nth-child(3), :nth-child(4)) {
+    display: none !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions #session-list :is(.sess-table-head > :nth-child(5), .sess-table-row > .session-age) {
+    grid-column: 3 !important;
+    justify-self: end !important;
+    white-space: nowrap !important;
+    font-size: 11.5px !important;
+  }
+  html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions .sess-meta-folder {
+    max-width: 120px !important;
+  }
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-title {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row .sess-title strong {
+  font-size: 13.5px !important;
+  line-height: 1.32 !important;
+  font-weight: 500 !important;
+  color: var(--v2-text) !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____) #window #view-sessions #session-list .sess-table-row .sess-title strong.is-untitled {
+  color: var(--v2-text-3) !important;
+  font-weight: 450 !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--v2-text-3);
+  overflow: hidden;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 220px;
+  color: var(--v2-text-2);
+  overflow: hidden;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-folder .ic {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--v2-text-3);
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-folder > span,
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-dot {
+  flex: none;
+  opacity: .55;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-meta-run {
+  flex: none;
+  color: var(--v2-warn);
+  font-weight: 500;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-row-shell .session-age {
+  transition: opacity .12s ease;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-row-shell:is(:hover, :focus-within) .session-age {
+  opacity: 0;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-row-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--v2-raised);
+  border: 1px solid var(--v2-hairline);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+  z-index: 4;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-row-shell:is(:hover, :focus-within) .sess-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v2-text-2);
+  font: 500 11.5px/1 var(--font, system-ui);
+  cursor: pointer;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-quick-btn:hover {
+  background: var(--v2-hover);
+  color: var(--v2-text);
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-sessions .sess-quick-btn .ic {
+  width: 12px;
+  height: 12px;
+}
+
+/* Agent Runs: working animation, crisp state pills, folder/model badges, live duration */
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-row {
+  position: relative;
+  overflow: hidden;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-row[data-group="running"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, var(--v2-success) 45%, #38bdf8 65%, transparent 100%);
+  background-size: 200% 100%;
+  animation: runSweep 1.8s linear infinite;
+  pointer-events: none;
+}
+@keyframes runSweep {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-row-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 2px;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs :is(.run-folder-badge, .run-model-badge) {
+  display: inline-flex;
+  align-items: center;
+  max-width: 160px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-folder-badge {
+  background: var(--v2-subtle);
+  color: var(--v2-text-2);
+  font-weight: 500;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-model-badge {
+  background: color-mix(in srgb, var(--v2-text) 6%, transparent);
+  color: var(--v2-text-3);
+  font-family: var(--mono, ui-monospace, monospace);
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-snippet {
+  font-size: 11.5px;
+  color: var(--v2-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 36ch;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-state {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-state .run-state-ic {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-state[data-group="done"] { color: var(--v2-success) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-state[data-group="attention"] { color: var(--v2-warn) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-state[data-group="failed"] { color: var(--v2-danger) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-state[data-group="stopped"] { color: var(--v2-text-3) !important; }
+html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v2-warn);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--v2-warn) 55%, transparent);
+  animation: runAttentionPulse 1.6s ease-out infinite;
+  flex: none;
+}
+@keyframes runAttentionPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--v2-warn) 55%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+html:not(#_):not(#__):not(#___):not(#____) #schedule-dialog .schedule-model-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  html:not(#_):not(#__):not(#___):not(#____) #schedule-dialog .schedule-model-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-row[data-group="running"]::after,
+  html:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-pulse-dot {
+    animation: none !important;
+  }
+}
+html[data-reduce-motion]:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-row[data-group="running"]::after,
+html[data-reduce-motion]:not(#_):not(#__):not(#___):not(#____) #window #view-runs .run-pulse-dot {
+  animation: none !important;
+}
+
+/* Pause infinite compositor animations inside hidden views, closed dialogs,
+   and backgrounded windows to eliminate idle GPU/CPU drain. */
+html.is-window-hidden *,
+html.is-window-hidden *::before,
+html.is-window-hidden *::after,
+#window .view[hidden] *,
+#window .view[hidden] *::before,
+#window .view[hidden] *::after,
+dialog:not([open]) *,
+dialog:not([open]) *::before,
+dialog:not([open]) *::after {
+  animation-play-state: paused !important;
+}

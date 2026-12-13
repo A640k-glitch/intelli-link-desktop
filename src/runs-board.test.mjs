@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runGroup, runMatchesFilter, runStats, runSteps, runTimeLabel } from './runs-board.js';
+import {
+  runActiveSnippet,
+  runDurationLabel,
+  runGroup,
+  runMatchesFilter,
+  runStateLabel,
+  runStats,
+  runSteps,
+  runsEmptyCopy,
+  runTimeLabel,
+} from './runs-board.js';
 
 const now = new Date(2026, 11, 6, 15, 0, 0);
 const at = (hoursAgo) => new Date(now.getTime() - hoursAgo * 3600_000).toISOString();
@@ -14,7 +24,20 @@ test('run states fall into running, needs input, done and failed', () => {
   assert.equal(runGroup({ state: 'completed', pendingApproval: true }), 'attention');
   assert.equal(runGroup({ state: 'failed' }), 'failed');
   assert.equal(runGroup({ state: 'completed' }), 'done');
-  assert.equal(runGroup({ state: 'interrupted' }), 'done');
+  for (const state of ['interrupted', 'cancelled', 'stopped', 'canceled']) assert.equal(runGroup({ state }), 'stopped');
+  assert.equal(runGroup({ state: 'working', pendingApproval: true }), 'attention');
+  assert.equal(runGroup({ state: 'disconnected' }), 'unknown');
+  assert.equal(
+    runStats(
+      [
+        { state: 'completed', startedAt: at(32), completedAt: at(2) },
+        { state: 'cancelled', startedAt: at(1) },
+        { state: 'unknown', startedAt: at(0) },
+      ],
+      now,
+    ).doneToday,
+    1,
+  );
 });
 
 test('the stat tiles count running, needs input, done today and failed', () => {
@@ -30,11 +53,12 @@ test('the stat tiles count running, needs input, done today and failed', () => {
   assert.deepEqual(runStats([], now), { running: 0, attention: 0, doneToday: 0, failed: 0 });
 });
 
-test('the filter keeps waiting runs under Running and splits finished ones', () => {
+test('the filter separates waiting runs from running and finished ones', () => {
   const runs = ['working', 'blocked', 'completed', 'failed'].map((state) => ({ state }));
   const kept = (filter) => runs.filter((run) => runMatchesFilter(run, filter)).map((run) => run.state);
   assert.deepEqual(kept('all'), ['working', 'blocked', 'completed', 'failed']);
-  assert.deepEqual(kept('running'), ['working', 'blocked']);
+  assert.deepEqual(kept('running'), ['working']);
+  assert.deepEqual(kept('attention'), ['blocked']);
   assert.deepEqual(kept('done'), ['completed']);
   assert.deepEqual(kept('failed'), ['failed']);
 });
@@ -108,4 +132,64 @@ test('a continued run ranks by its new activity, and active runs stay above newe
     runListGroups(orderRunsByActivity(runs), now).flatMap((group) => group.runs.map((run) => run.id)),
     ['continued', 'recent', 'finished'],
   );
+});
+
+test('run notices track approval, completion and acknowledgement without replays', async () => {
+  const { runNotices } = await import('./runs-board.js');
+  const live = { id: 'a', state: 'working' };
+  const done = { id: 'a', state: 'completed' };
+  const waiting = { ...live, pendingApproval: true };
+  assert.equal(runNotices(null, [done]).unread, 0);
+  const started = runNotices(null, [live]);
+  const asked = runNotices(started.entries, [waiting]);
+  assert.equal(asked.attention, 1);
+  assert.deepEqual(asked.events, ['attention']);
+  assert.deepEqual(runNotices(asked.entries, [waiting]).events, []);
+  const finished = runNotices(asked.entries, [done]);
+  assert.equal(finished.unread, 1);
+  assert.equal(runNotices(finished.entries, [done], true).unread, 0);
+  assert.equal(runNotices(finished.entries, []).unread, 0);
+});
+
+test('every run filter explains its own empty state', () => {
+  const filters = ['all', 'running', 'attention', 'stopped', 'done', 'failed'];
+  const copies = filters.map((filter) => runsEmptyCopy(filter));
+  for (const copy of copies) {
+    assert.ok(copy.title && copy.body);
+  }
+  assert.equal(new Set(copies.map((copy) => copy.title)).size, filters.length);
+  assert.equal(new Set(copies.map((copy) => copy.body)).size, filters.length);
+  assert.deepEqual(runsEmptyCopy('unknown'), runsEmptyCopy('all'));
+  assert.match(runsEmptyCopy('attention').title, /input/i);
+});
+
+test('queued runs count as running and every run state produces a crisp label, duration and snippet', () => {
+  assert.equal(runGroup({ state: 'queued' }), 'running');
+  assert.equal(runStateLabel({ state: 'queued' }), 'Queued');
+  assert.equal(runStateLabel({ state: 'starting' }), 'Starting');
+  assert.equal(runStateLabel({ state: 'working' }), 'Running');
+  assert.equal(runStateLabel({ state: 'blocked' }), 'Needs input');
+  assert.equal(runStateLabel({ state: 'completed' }), 'Done');
+  assert.equal(runStateLabel({ state: 'interrupted' }), 'Stopped');
+  assert.equal(runStateLabel({ state: 'failed' }), 'Failed');
+
+  const ms = now.getTime();
+  assert.equal(
+    runDurationLabel(
+      { state: 'completed', startedAt: new Date(ms - 125_000).toISOString(), completedAt: new Date(ms).toISOString() },
+      ms,
+    ),
+    '2m 05s',
+  );
+  assert.equal(runDurationLabel({ state: 'working', startedAt: new Date(ms - 42_000).toISOString() }, ms), '42s');
+  assert.equal(
+    runActiveSnippet({ state: 'working', commands: [{ command: 'npm test', status: 'inProgress' }] }),
+    'npm test',
+  );
+  assert.equal(runActiveSnippet({ state: 'failed', error: 'Exit code 1\nstack trace' }), 'Exit code 1');
+  assert.equal(
+    runActiveSnippet({ state: 'completed', answer: 'All checks passed cleanly.\nMore details' }),
+    'All checks passed cleanly.',
+  );
+  assert.equal(runActiveSnippet({ state: 'working', pendingApproval: true }), 'Approval requested');
 });

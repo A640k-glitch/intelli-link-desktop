@@ -35,17 +35,29 @@ const models = [
   { id: 'opencode/big', displayName: 'Big', provider: 'opencode', reasoning: [], contextWindow: 0 },
 ];
 
-test('the model menu groups models by provider with free models first', () => {
-  const html = modelMenuMarkup(models, { ...options, selectedId: 'gpt-5.5' });
-  const sections = html.split('<section>').slice(1);
+test('the model menu groups models into provider accordions with free models first and recent quick picks', () => {
+  const html = modelMenuMarkup(models, {
+    ...options,
+    selectedId: 'gpt-5.5',
+    recentIds: ['claude-opus-5-5', 'opencode/big'],
+  });
+  assert.match(html, /<section class="model-recent"><h3>Recent<\/h3>/);
+  assert.match(html, /<section class="model-recent">[\s\S]*data-pick="claude-opus-5-5"/);
+  assert.doesNotMatch(html.split('</section>')[0], /data-pick="opencode\/big"/, 'unready recent model is skipped');
+
+  const sections = html.split('<details class="model-group"').slice(1);
   assert.equal(sections.length, 3);
-  assert.match(sections[0], /^<h3><i class="logo-codex"><\/i>ChatGPT \/ Codex<\/h3>/);
+  assert.match(
+    sections[0],
+    /^ open><summary class="model-group-head"><i class="logo-codex"><\/i><span class="model-group-title">ChatGPT \/ Codex<\/span>/,
+  );
   assert.ok(
     sections[0].indexOf('data-pick="gpt-5.5-mini"') < sections[0].indexOf('data-pick="gpt-5.5"'),
     'free model first',
   );
   assert.match(sections[0], /data-pick="gpt-5.5" aria-pressed="true"/);
   assert.match(sections[0], /400K context · 2 reasoning levels/);
+  assert.doesNotMatch(sections[1], /^ open>/, 'non-selected provider starts collapsed');
   assert.match(sections[1], /data-pick="claude-opus-5-5" aria-pressed="false"/);
   assert.match(sections[1], /1M context/);
 });
@@ -79,4 +91,21 @@ test('setModelRows writes rows once and skips identical markup', async () => {
   setModelRows(host, '<b>b</b>');
   assert.equal(writes, 2);
   assert.equal(host.html, '<b>b</b>');
+});
+
+test('a conversation keeps its recorded model visible when the provider no longer lists it', () => {
+  const html = modelMenuMarkup(models, { ...options, selectedId: 'gpt-6.3-astra', activeProvider: 'codex' });
+  assert.match(html, /data-pick="gpt-6.3-astra" aria-pressed="true" disabled/);
+  assert.match(html, /gpt-6.3-astra<small[^>]*>Current chat · Not listed/);
+  assert.doesNotMatch(modelMenuMarkup(models, { ...options, selectedId: 'gpt-6.3-astra' }), /6\.3-astra/);
+});
+
+test('the picker respects observed effort before any per-thread override, without inventing support', async () => {
+  const { effortSelection } = await import('./model-menu.js');
+  const choices = effortChoices([{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }], 'low');
+  assert.equal(effortSelection(choices, null, 'high').index, 2);
+  assert.equal(effortSelection(choices, '', 'high').index, 0);
+  assert.equal(effortSelection(choices, 'low', 'high').index, 1);
+  assert.equal(effortSelection(choices, null, 'future').label, 'Future · recorded');
+  assert.equal(effortSelection(choices, null, 'future').index, 0);
 });

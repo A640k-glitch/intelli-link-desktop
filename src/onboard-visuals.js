@@ -16,6 +16,15 @@ function h(tag, className, text) {
 }
 
 function logo(chat) {
+  if (String(chat.logo || '').startsWith('#')) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ic ob-agent-logo');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', chat.logo);
+    svg.append(use);
+    return svg;
+  }
   const img = h('img', 'ob-agent-logo');
   img.src = chat.logo;
   img.alt = '';

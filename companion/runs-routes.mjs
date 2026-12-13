@@ -35,11 +35,19 @@ export function createRunsRoutes(deps) {
       const runs = [...listRuns(), ...[...providerRuns.values()].map(providerRunSnapshot)].sort((a, b) =>
         String(b.startedAt || '').localeCompare(String(a.startedAt || '')),
       );
+      const requests = (d.pendingRequests?.() || []).map((entry) => entry.params).filter((p) => p?.threadId);
+      for (const [index, run] of runs.entries()) {
+        if (!['working', 'starting', 'running', 'responding'].includes(run.state)) continue;
+        const matches = requests.some(
+          (p) => p.threadId === run.threadId && (!run.turnId || !p.turnId || p.turnId === run.turnId),
+        );
+        if (matches) runs[index] = { ...run, pendingApproval: true };
+      }
       return { status: 200, data: { runs } };
     }
     if (method === 'POST' && pathname === '/runs') {
       const input = parseBody(bodyText);
-      const provider = ['codex', 'claude', 'opencode'].includes(input.provider)
+      const provider = ['codex', 'claude', 'opencode', 'antigravity'].includes(input.provider)
         ? input.provider
         : providerForModel(input.model);
       const fullAccess =
@@ -47,7 +55,9 @@ export function createRunsRoutes(deps) {
           ? codexPermissionMode(await readLibraryConfig()) === 'full'
           : provider === 'claude'
             ? (await readClaudePermissionMode()) === 'bypassPermissions'
-            : provider === 'opencode' && openCodePermissionMode(await readLibraryConfig()) === 'auto';
+            : provider === 'antigravity'
+              ? (await readLibraryConfig())?.antigravityPermissionMode === 'full'
+              : provider === 'opencode' && openCodePermissionMode(await readLibraryConfig()) === 'auto';
       if (fullAccess && input.confirmedFullAccess !== true) {
         return { status: 409, data: { error: FULL_ACCESS_UNCONFIRMED, code: 'full-access-confirmation' } };
       }

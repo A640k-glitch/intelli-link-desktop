@@ -97,6 +97,8 @@ async function worker() {
       let mergeAttempts = 0;
       let saved = '';
       let reviewNote = '';
+      let comments = [];
+      let history = [];
       let saves = 0;
       let loadedCodeMirror = false;
       let loadedPdf = false;
@@ -128,7 +130,18 @@ async function worker() {
             data = { runs: listRun ? [run] : [] };
             break;
           case '/workspace/changes':
-            data = { files };
+            data = {
+              files: url.searchParams.has('runId') ? [...files, { path: 'src/extra.js', status: 'added' }] : files,
+              commits: [
+                {
+                  hash: 'abc1234567890123456789012345678901234567',
+                  committedAt: Date.now(),
+                  shortHash: 'abc1234',
+                  subject: 'Long commit subject '.repeat(16),
+                  files: [],
+                },
+              ],
+            };
             break;
           case '/workspace/diff':
             if (path.endsWith('.png') || path.endsWith('.pdf') || path.endsWith('.zip'))
@@ -210,22 +223,43 @@ async function worker() {
           case '/workspace/review': {
             const body = req.postDataJSON();
             assert.equal(body.runId, run.id);
-            if (body.action === 'feedback') reviewNote = body.message;
+            const reviewId = mergeAttempts ? 'updated-12345678' : 'original-12345678';
+            data = { ok: true, runId: body.runId, action: body.action };
+            if (body.action === 'prepare') {
+              Object.assign(data, {
+                reviewId,
+                files: ['src/sort.js', 'src/extra.js'],
+                sourceHead: '0123456789',
+                targetCommit: '9876543210',
+                history,
+                recovery: { canRemove: false, detail: 'Commit or move local files.' },
+              });
+              break;
+            }
+            if (body.action === 'feedback') {
+              reviewNote = body.message;
+              comments = body.comments;
+            }
+            if (body.action === 'verify') {
+              history = [{ action: 'verify', reviewId, at: Date.now(), check: { passed: true, detail: 'Passed' } }];
+              Object.assign(data, { check: history[0].check, history });
+            }
             if (body.action === 'merge') {
+              assert.equal(body.reviewId, reviewId);
+              assert.equal(body.includeUncommitted, undefined);
               mergeAttempts++;
-              if (!body.includeUncommitted) {
+              if (mergeAttempts === 1) {
                 status = 409;
-                data = { code: 'run_changes', error: 'Run has saved changes.' };
+                data = { code: 'stale_review', error: 'Review the updated diff.', changedPaths: ['src/extra.js'] };
                 break;
               }
             }
-            data = { ok: true, runId: body.runId, action: body.action };
             break;
           }
         }
         return route.fulfill({ status, headers, json: data });
       });
-      await page.goto(`${base}/#home`, { waitUntil: 'domcontentloaded' });
+      await page.goto(new URL('/#home', base).href, { waitUntil: 'domcontentloaded' });
       await page.locator('#splash').waitFor({ state: 'detached', timeout: 15000 });
       assert.equal(loadedCodeMirror, false, 'app boot must avoid loading CodeMirror');
       await page.locator('#tb-split-btn').click();
@@ -242,9 +276,11 @@ async function worker() {
       const inspect = async (size) => {
         const metrics = await pane.evaluate((el) => {
           const editor = el.querySelector('.workspace-editor');
+          const list = el.querySelector('.workspace-list');
           const style = getComputedStyle(el);
           return {
             page: document.documentElement.scrollWidth,
+            lateralOverflow: Math.max(list.scrollWidth - list.clientWidth, el.scrollWidth - el.clientWidth),
             viewport: innerWidth,
             pane: el.clientWidth,
             document: editor.clientWidth,
@@ -256,6 +292,7 @@ async function worker() {
           };
         });
         assert.ok(metrics.page <= metrics.viewport + 4, JSON.stringify(metrics));
+        assert.ok(metrics.lateralOverflow <= 1, JSON.stringify(metrics));
         assert.ok(metrics.editorHeight > 45, JSON.stringify(metrics));
         assert.equal(metrics.font, metrics.baseFont + 1, JSON.stringify(metrics));
         await pane.screenshot({
@@ -346,12 +383,45 @@ async function worker() {
       await page.reload();
       await pane.getByRole('button', { name: /sort.js/ }).waitFor();
       assert.equal(await pane.getByText('Worktree removed', { exact: true }).count(), 0);
+      await pane.getByRole('button', { name: /sort.js/ }).click();
+      await pane.locator('.cm-deletedChunk').waitFor();
       await pane.getByRole('button', { name: 'Request Changes' }).click();
+      const note = pane.getByRole('textbox', { name: 'Review Note' });
+      for (const path of ['sort.js', 'extra.js']) {
+        await pane
+          .locator('.workspace-list')
+          .getByRole('button', { name: new RegExp(path) })
+          .click();
+        await pane.locator('.cm-deletedChunk').waitFor();
+        await note.fill(`Fix ${path}`);
+        await pane.getByRole('button', { name: 'Add Comment' }).click();
+      }
       await pane.getByRole('textbox', { name: 'Review Note' }).fill('Please add a test for older dates.');
       await pane.getByRole('button', { name: 'Send to Agent' }).click();
       await pane.getByText('Review note sent.').waitFor();
       assert.equal(reviewNote, 'Please add a test for older dates.');
+      assert.deepEqual(
+        comments.map((item) => item.path),
+        ['src/sort.js', 'src/extra.js'],
+      );
+      await pane.locator('.workspace-revision summary').click();
+      await pane.getByRole('button', { name: 'Check Diff' }).click();
+      await pane
+        .getByText(/Diff check passed/)
+        .first()
+        .waitFor();
+      for (const width of [1440, 560]) {
+        await page.setViewportSize({ width, height: 740 });
+        await pane.screenshot({ path: join(screenshots, `review-${width}.png`) });
+        assert.ok(await pane.evaluate((node) => node.scrollWidth <= node.clientWidth + 2));
+      }
       page.on('dialog', (dialog) => dialog.accept());
+      await pane.getByRole('button', { name: 'Merge', exact: true }).click();
+      await pane
+        .getByText(/Check stale/)
+        .first()
+        .waitFor();
+      assert.equal(mergeAttempts, 1);
       await pane.getByRole('button', { name: 'Merge', exact: true }).click();
       await pane.getByText('Branch merged.').waitFor();
       assert.equal(mergeAttempts, 2);

@@ -6,6 +6,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { hasRecoveryMessages } from './chat-retention.mjs';
+import { enqueue, queueBlocked, recordReceipt } from './delivery.mjs';
 import { isOpenCodeSessionId, isUuid } from './session-ids.mjs';
 
 // `deps()` returns the companion's helpers and live state; it is read on every request so nothing is captured early.
@@ -33,12 +34,18 @@ export function createChatRoutes(deps) {
     }
     if (chat.provider === 'codex' && (chat.providerHistory || (empty && chat.state !== 'working')) && !chat.turnId) {
       const history = await recentConversation(chat.threadId).catch(() => null);
-      if (history && !preserve() && !chat.turnId) {
+      if (!preserve() && !chat.turnId && !history?.messages?.length) chat.historyUnavailable = true;
+      if (history?.messages?.length && !preserve() && !chat.turnId) {
+        chat.historyUnavailable = false;
+        for (const field of ['model', 'reasoningEffort', 'observedPermission', 'cwd', 'observedTurnId']) {
+          if (history[field] !== undefined) chat[field] = history[field];
+        }
         chat.messages = history.messages;
         chat.usage = history.usage;
         chat.historyTruncated = history.historyTruncated;
         chat.providerHistory = true;
-        if (chat.state !== 'interrupted') {
+        chat.compaction = history.compaction || null;
+        if (history.observedState === 'active' || history.observedState === 'idle') {
           chat.state = history.observedState === 'active' ? 'working' : 'idle';
           chat.error = null;
         }
@@ -54,6 +61,7 @@ export function createChatRoutes(deps) {
         chat.messages = backup.messages;
         chat.historyTruncated = false;
         chat.historyFromBackup = true;
+        chat.historyUnavailable = false;
         chat.providerHistory = false;
       }
     }
@@ -78,7 +86,6 @@ export function createChatRoutes(deps) {
       emit,
       emitSelectedChat,
       externalSessionMessage,
-      finishOpenCodeTurn,
       forkContextFrom,
       handleRoute,
       loadChatThread,
@@ -122,8 +129,6 @@ export function createChatRoutes(deps) {
       if (requestedChat?.provider === 'opencode' && requestedChat.sessionId) {
         await syncOpenCodeInbox(requestedChat).catch(() => {});
       }
-      if (requestedChat?.pendingQueue?.length && requestedChat.state !== 'working')
-        void processPendingQueue(requestedChat);
       if (!requestedChat) {
         const now = new Date().toISOString();
         return {
@@ -178,6 +183,9 @@ export function createChatRoutes(deps) {
       const input = parseBody(bodyText);
       const model = typeof input.model === 'string' && input.model ? input.model : null;
       if (!model) return { status: 400, data: { error: 'Choose the model to continue with.' } };
+      const targetProvider = providerForModel(model);
+      const blocked = usageBlocked?.(targetProvider, model);
+      if (blocked) return { status: 429, data: { error: blocked.error } };
       const source = input.threadId && d.chat?.threadId === input.threadId ? d.chat : ownedChats.get(input.threadId);
       if (!source) return { status: 404, data: { error: 'Open the chat you want to fork first.' } };
       if (source.state === 'working')
@@ -187,7 +195,7 @@ export function createChatRoutes(deps) {
           status: 400,
           data: { error: 'The project folder of this chat is unavailable, so it cannot be forked.' },
         };
-      const labels = { codex: 'ChatGPT / Codex', claude: 'Claude', opencode: 'OpenCode' };
+      const labels = { codex: 'ChatGPT / Codex', claude: 'Claude', opencode: 'OpenCode', antigravity: 'Antigravity' };
       const context = forkContextFrom(source.messages, {
         providerLabel: labels[source.provider] || 'another provider',
         cwd: source.cwd,
@@ -227,7 +235,7 @@ export function createChatRoutes(deps) {
       if (!isValidId) return { status: 400, data: { error: 'Invalid session.' } };
       const loaded = await loadChatThread(input);
       if (loaded.error) return loaded.error;
-      if (!loaded.selected.messages?.length || loaded.selected.historyTruncated)
+      if (loaded.selected.providerHistory || !loaded.selected.messages?.length || loaded.selected.historyTruncated)
         await refreshChatHistory(loaded.selected);
       d.stateStore?.save(loaded.selected, 'owned');
       return { status: 200, data: publicChat(loaded.selected, messageLimit) };
@@ -255,7 +263,8 @@ export function createChatRoutes(deps) {
       const loaded = await loadChatThread(input);
       if (loaded.error) return loaded.error;
       const selected = loaded.selected;
-      if (!selected.messages?.length || selected.historyTruncated) await refreshChatHistory(selected);
+      if (selected.providerHistory || !selected.messages?.length || selected.historyTruncated)
+        await refreshChatHistory(selected);
       if (selectionRevision === d.chatSelectionRevision) {
         d.setChat(selected);
         const id = d.stateStore?.save(selected, 'owned') || canonicalId(selected);
@@ -333,14 +342,27 @@ export function createChatRoutes(deps) {
         const chatBlocked = usageBlocked(turnProvider, turnModel);
         if (chatBlocked) return chatBlocked;
       }
+      if (input.delivery === 'queue') return enqueue(target, input, emitSelectedChat);
+      if (
+        input.delivery === 'steer' &&
+        (target.state !== 'working' ||
+          (!input.executionId && !input.turnId) ||
+          (input.executionId && input.executionId !== target.executionId) ||
+          (input.turnId && input.turnId !== target.turnId) ||
+          (target.providerHistory && !target.turnId))
+      ) {
+        return { status: 409, data: { error: 'This turn changed. Check the chat before sending.' } };
+      }
       if (target.state === 'working') {
+        if (input.delivery !== 'steer')
+          return { status: 409, data: { error: 'A turn is already active. Choose Steer or Queue.' } };
         if (target.provider === 'opencode' && target.sessionId) {
           if (files.length)
             return {
               status: 400,
               data: { error: 'Attachments cannot be added mid-turn. Send them with the next message.' },
             };
-          const delivery = input.delivery === 'queue' ? 'queue' : 'steer';
+          const delivery = 'steer';
           try {
             await deliverOpenCodeInput(target, input.message.trim(), delivery);
           } catch (error) {
@@ -353,39 +375,6 @@ export function createChatRoutes(deps) {
               delivery,
               threadId: target.threadId,
               sessionId: target.sessionId,
-              provider: target.provider,
-              cwd: target.cwd,
-            },
-          };
-        }
-        if (input.delivery === 'queue') {
-          if (files.length)
-            return {
-              status: 400,
-              data: { error: 'Attachments cannot be added to a queued message. Send them after this turn.' },
-            };
-          const pendingQueue = Array.isArray(target.pendingQueue) ? target.pendingQueue : [];
-          const queued = {
-            id: randomUUID(),
-            message: input.message.trim(),
-            at: new Date().toISOString(),
-            cwd: target.cwd,
-            model: target.model,
-            effort: input.effort || null,
-            skill: Array.isArray(input.skills) ? input.skills : input.skill || null,
-          };
-          pendingQueue.push(queued);
-          target.pendingQueue = pendingQueue;
-          target.queued = pendingQueue.length;
-          target.updatedAt = new Date().toISOString();
-          emitSelectedChat(target);
-          return {
-            status: 200,
-            data: {
-              accepted: true,
-              status: 'queued',
-              delivery: 'queue',
-              threadId: target.threadId,
               provider: target.provider,
               cwd: target.cwd,
             },
@@ -516,6 +505,9 @@ export function createChatRoutes(deps) {
       if (!target) return { status: 404, data: { error: 'Chat not found.' } };
       const pendingQueue = Array.isArray(target.pendingQueue) ? target.pendingQueue : [];
       if (pendingQueue.some((item) => item.id === messageId)) {
+        if (pendingQueue.some((item) => item.id === messageId && item.status === 'sending'))
+          return { status: 409, data: { error: 'This message is already being sent.' } };
+        recordReceipt(target, messageId, 'cancelled');
         target.pendingQueue = pendingQueue.filter((item) => item.id !== messageId);
         target.queued = target.pendingQueue.length;
       } else if (target.provider === 'opencode' && target.sessionId) {
@@ -539,39 +531,50 @@ export function createChatRoutes(deps) {
       return { status: 200, data: { cancelled: true, queued: Number(target.queued || 0) } };
     }
 
-    if (method === 'POST' && pathname === '/chat/queue/retry') {
-      if (!d.chat.pendingQueue?.length) return { status: 200, data: { accepted: true, queued: 0 } };
-      if (d.chat.state === 'working')
-        return {
-          status: 409,
-          data: { error: 'The chat is still working. The pending message will be retried when the turn finishes.' },
-        };
-      void processPendingQueue(d.chat);
-      return { status: 200, data: { accepted: true, queued: d.chat.pendingQueue.length } };
+    if (method === 'POST' && ['/chat/queue/edit', '/chat/queue/retry', '/chat/queue/pause'].includes(pathname)) {
+      const input = parseBody(bodyText);
+      const target = input.threadId ? ownedChats.get(input.threadId) : d.chat;
+      if (!target) return { status: 404, data: { error: 'Chat not found.' } };
+      const pending = target.pendingQueue || [];
+      if (pathname.endsWith('/edit')) {
+        const item = pending.find((entry) => entry.id === input.messageId);
+        if (!item || item.status === 'sending' || item.status === 'uncertain')
+          return { status: 409, data: { error: 'This message can no longer be edited.' } };
+        if (typeof input.message !== 'string' || !input.message.trim() || input.message.length > 16000)
+          return { status: 400, data: { error: 'Enter a message up to 16,000 characters.' } };
+        item.message = input.message.trim();
+      } else if (pathname.endsWith('/pause')) {
+        target.queuePaused = true;
+      } else {
+        if (!pending.length) return { status: 200, data: { accepted: true, queued: 0 } };
+        if (queueBlocked(target))
+          return { status: 409, data: { error: 'Wait for the active work to finish before resuming.' } };
+        if (pending[0].status === 'uncertain' && input.confirmMessageId !== pending[0].id)
+          return { status: 409, data: { error: 'Check whether the first message was received before retrying it.' } };
+        if (pending[0].status === 'uncertain') pending[0].status = 'queued';
+        target.queuePaused = false;
+        target.queueError = null;
+        void processPendingQueue(target, true);
+      }
+      target.updatedAt = new Date().toISOString();
+      emitSelectedChat(target);
+      return { status: 200, data: { accepted: true, queued: pending.length } };
     }
 
     if (method === 'POST' && pathname === '/chat/interrupt') {
-      const { threadId = d.chat.threadId } = parseBody(bodyText);
-      const owned = threadId ? ownedChats.get(threadId) : null;
-      if (owned?.provider === 'opencode' && owned.sessionId) {
-        try {
-          const result = await opencodeFetch(`/api/session/${encodeURIComponent(owned.sessionId)}/interrupt`, {
-            method: 'POST',
-          });
-          finishOpenCodeTurn(owned, 'interrupted');
-          return { status: 200, data: { ok: true, interrupted: Boolean(result?.data?.interrupted) } };
-        } catch (error) {
-          return { status: 502, data: { error: error.message } };
-        }
+      const { threadId, executionId, turnId } = parseBody(bodyText);
+      const owned = ownedChats.get(threadId);
+      if (!owned || (executionId && owned.executionId !== executionId) || (turnId && owned.turnId !== turnId)) {
+        return {
+          status: 409,
+          data: { error: 'This turn is no longer available here. Refresh or stop it in its original runtime.' },
+        };
       }
-      if (!d.child || !isUuid(threadId || '')) {
-        return { status: 409, data: { error: 'No active Codex turn is available to stop.' } };
+      try {
+        return { status: 200, data: await d.interruptOwnedChat(owned) };
+      } catch (error) {
+        return { status: error.status || 502, data: { error: error.message } };
       }
-      const result = await rpc('thread/read', { threadId, includeTurns: true });
-      const turn = result.thread?.turns?.findLast((item) => item.status === 'inProgress');
-      if (!turn) return { status: 200, data: { ok: true, interrupted: false, alreadyFinished: true } };
-      await rpc('turn/interrupt', { threadId, turnId: turn.id }, 15000);
-      return { status: 200, data: { ok: true, interrupted: true } };
     }
 
     if (method === 'GET' && pathname === '/thread') {
@@ -596,40 +599,28 @@ export function createChatRoutes(deps) {
         return { status: 400, data: { error: 'Invalid feedback' } };
       }
       let session = ownedChats.get(input.threadId);
-      // Claude and OpenCode sessions found in history are adopted before their
+      if (input.delivery === 'queue') {
+        if (!session) return { status: 409, data: { error: 'Open this session in Chat before queuing a message.' } };
+        return enqueue(session, input, emitSelectedChat);
+      }
+      // Claude, OpenCode and Antigravity sessions found in history are adopted before their
       // next turn; sending them to Codex would fail with "thread not found".
       const knownProvider =
+        session?.provider ||
         input.provider ||
         d.stateStore?.findThread(input.threadId, input.provider)?.provider ||
         (input.threadId.startsWith('ses_') ? 'opencode' : null);
-      if (!session && ['claude', 'opencode'].includes(knownProvider)) {
-        const adopted = await handleRoute('POST', '/chat/select', new URLSearchParams(), {
+      if (!session && ['claude', 'opencode', 'antigravity'].includes(knownProvider)) {
+        const adopted = await handleRoute('POST', '/chat/open', new URLSearchParams(), {
           threadId: input.threadId,
           provider: knownProvider,
         });
         if (adopted.status !== 200) return adopted;
         session = ownedChats.get(input.threadId) || ownedChats.get(adopted.data?.threadId);
       }
+      if (session?.state === 'working' || input.delivery === 'steer')
+        return { status: 409, data: { error: 'Use the active chat to steer or queue this message.' } };
       if (session && session.provider !== 'codex') {
-        if (session.state === 'working') {
-          if (session.provider === 'opencode' && session.sessionId && !files.length) {
-            const delivery = input.delivery === 'queue' ? 'queue' : 'steer';
-            try {
-              await deliverOpenCodeInput(session, input.message.trim(), delivery);
-            } catch (error) {
-              return { status: 502, data: { error: error.message } };
-            }
-            return {
-              status: 200,
-              data: {
-                status: delivery === 'queue' ? 'queued' : 'steered',
-                delivery,
-                detail: delivery === 'queue' ? 'Queued for after the current turn.' : 'Added to the running turn.',
-              },
-            };
-          }
-          return { status: 409, data: { error: 'This provider cannot steer an active turn. Wait for it to finish.' } };
-        }
         await sendChat(
           input.message.trim(),
           false,
@@ -721,21 +712,7 @@ export function createChatRoutes(deps) {
           return { status: 200, data: { status: 'started', detail: 'Turn started in the selected chat.' } };
         }
         if (!/active|progress|steer|busy/i.test(message)) throw startError;
-        let turnId = null;
-        try {
-          const resumed = await rpc('thread/resume', { threadId: input.threadId });
-          const turns = resumed?.thread?.turns || [];
-          const active = [...turns].reverse().find((turn) => turn.status === 'inProgress');
-          turnId = active?.id || null;
-        } catch {}
-        if (!turnId) throw startError;
-        await rpc('turn/steer', { threadId: input.threadId, expectedTurnId: turnId, input: userInput });
-        accepted = true;
-        const detail =
-          input.model || input.effort
-            ? 'Message sent. The active turn kept its model and reasoning settings.'
-            : 'Steered the active turn in the selected chat.';
-        return { status: 200, data: { status: 'steered', detail } };
+        return { status: 409, data: { error: 'The chat became busy. Check the current turn before sending again.' } };
       } finally {
         if (sentMessage && !accepted) {
           const index = session.messages.indexOf(sentMessage);

@@ -3,12 +3,12 @@ import DOMPurify from './vendor/purify.es.js';
 import { RUN_ANSWER_SANITIZE } from './markdown-safe.js';
 import { splitMemoryCitations } from './message-text.js';
 import { isLiveRun } from './work-state.js';
-import { runStats, runMatchesFilter, runTimeLabel, runSteps, runGroup, runListGroups, orderRunsByActivity } from './runs-board.js';
+import { runStats, runMatchesFilter, runTimeLabel, runDurationLabel, runStateLabel, runActiveSnippet, runSteps, runGroup, runListGroups, orderRunsByActivity, runsEmptyCopy } from './runs-board.js';
 import { historyOf, runsOf, scheduleState } from './runs-payload.js';
 
-const PROVIDER_NAMES = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
+const PROVIDER_NAMES = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode', antigravity: 'Antigravity' };
 
-export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgradeSelects, providerMark = () => '', openThread = null, openWorkspace = null}) {
+export function wireRuns({onInventory,api, invoke, isTauri, state, navigate, allModels, upgradeSelects, providerMark = () => '', openThread = null, openWorkspace = null}) {
   const get = id => document.getElementById(id);
   const dialog = get('run-dialog');
   const teamDialog = get('team-dialog');
@@ -75,7 +75,9 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     if (!note) return;
     const mixed = Boolean(workerProviderField.value);
     note.hidden = !mixed;
-    note.textContent = mixed ? `${providerNames[leadProviderField.value]} leads and reviews; ${providerNames[workerProviderField.value]} subagents do the assignments. Their reports go back to the lead.` : '';
+    get('team-shared-row').hidden = !mixed;
+    if (!mixed) get('team-shared').checked = false;
+    note.textContent = mixed ? `${providerNames[leadProviderField.value]} leads and reviews; ${providerNames[workerProviderField.value]} subagents do the assignments. Reports go back to the lead. Writers use separate Git worktrees by default. Review their assignments before they start.` : '';
   }
   function refillAssignmentModels() {
     assignmentList.querySelectorAll('.team-assignment-row').forEach(row => {
@@ -88,7 +90,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   const autoPlanField = get('team-auto-plan');
   const manualSettings = get('team-manual-settings');
   let assignmentSequence = 0;
-  const providerNames = {codex:'ChatGPT / Codex',claude:'Claude',opencode:'OpenCode'};
+  const providerNames = {codex:'ChatGPT / Codex',claude:'Claude',opencode:'OpenCode',antigravity:'Antigravity'};
   const modelsFor = provider => allModels().filter(model => model.provider === provider && !model.addon);
   const providersFor = () => [...new Set(allModels().filter(model => !model.addon).map(model => model.provider))]
     .filter(provider => providerNames[provider]);
@@ -162,10 +164,33 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     select.disabled = options.length === 0;
     select.dispatchEvent(new Event('change', {bubbles:true}));
   }
-  function setScheduleModelOptions(selected = '', effort = '') {
-    const models = modelsFor('codex');
+  function setScheduleProviderOptions(selectedProvider = '', selectedModel = '', effort = '') {
+    const providerSelect = get('schedule-provider');
+    const providers = providersFor();
+    const list = providers.length ? providers : ['codex'];
+    const chosen = list.includes(selectedProvider) ? selectedProvider : list.includes('codex') ? 'codex' : list[0];
+    if (providerSelect) {
+      providerSelect.replaceChildren(...list.map(provider => {
+        const option = new Option(providerNames[provider] || provider, provider);
+        option.dataset.provider = provider;
+        return option;
+      }));
+      providerSelect.value = chosen;
+    }
+    setScheduleModelOptions(selectedModel, effort, chosen);
+  }
+  function setScheduleModelOptions(selected = '', effort = '', provider = get('schedule-provider')?.value || 'codex') {
+    const models = modelsFor(provider).slice().sort((a, b) => {
+      const aFree = (a.isFree || a.isAgent) ? 1 : 0;
+      const bFree = (b.isFree || b.isAgent) ? 1 : 0;
+      if (aFree !== bFree) return bFree - aFree;
+      return (a.displayName || a.id).localeCompare(b.displayName || b.id);
+    });
     const field = get('schedule-model');
-    field.replaceChildren(...models.map(model => new Option(model.displayName || model.id, model.id)));
+    field.replaceChildren(...models.map(model => {
+      const label = model.isFree ? `${model.displayName || model.id} (Free)` : (model.displayName || model.id);
+      return new Option(label, model.id);
+    }));
     if (models.some(model => model.id === selected)) field.value = selected;
     const model = models.find(item => item.id === field.value);
     const reasoning = get('schedule-effort');
@@ -202,7 +227,9 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       const cadence = item.cadenceKind === 'weekly' ? `Every ${item.daysOfWeek.map(day => scheduleDays[day]).join(', ')}` : 'Every day';
       const next = item.nextRunAt ? new Date(item.nextRunAt).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short', timeZone:item.timezone}) : 'No next run';
       const outcome = item.lastOutcome ? `Last: ${item.lastOutcome.state}${item.lastOutcome.finishedAt ? ` · ${new Date(item.lastOutcome.finishedAt).toLocaleString()}` : ''}` : 'No runs yet';
-      detail.textContent = `${item.archivedAt ? 'Archived · ' : ''}${cadence} at ${item.timeOfDay} · ${item.timezone} · Next: ${item.archivedAt ? 'Not scheduled' : next} · ${outcome}`;
+      const providerLabel = PROVIDER_NAMES[item.provider || 'codex'] || 'Codex';
+      const modelShort = String(item.model || '').replace(/^(?:antigravity|opencode)\//i, '');
+      detail.textContent = `${item.archivedAt ? 'Archived · ' : ''}${providerLabel}${modelShort ? ` (${modelShort})` : ''} · ${cadence} at ${item.timeOfDay} · ${item.timezone} · Next: ${item.archivedAt ? 'Not scheduled' : next} · ${outcome}`;
       const folder = document.createElement('small'); folder.textContent = item.cwd;
       info.append(title, detail, folder);
       const controls = document.createElement('div'); controls.className = 'schedule-row-actions';
@@ -262,13 +289,15 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     const zoneField=get('schedule-timezone'); zoneField.replaceChildren(...zones.map(zone=>new Option(zone,zone)));
     const timezone=item?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     if (zones.includes(timezone)) zoneField.value=timezone;
-    setScheduleModelOptions(item?.model || values.model || modelsFor('codex')[0]?.id || '', item?.effort || values.effort || '');
+    const scheduleProvider = item?.provider || values.provider || 'codex';
+    setScheduleProviderOptions(scheduleProvider, item?.model || values.model || modelsFor(scheduleProvider)[0]?.id || '', item?.effort || values.effort || '');
     get('schedule-cadence').value=item?.cadenceKind || 'daily'; get('schedule-time').value=item?.timeOfDay || '08:00';
     setScheduleWeekdays(item?.daysOfWeek || []);
     get('schedule-weekdays').hidden=get('schedule-cadence').value !== 'weekly';
     if (!scheduleDialog.open) scheduleDialog.showModal();
   }
-  get('schedule-model').addEventListener('change', () => setScheduleModelOptions(get('schedule-model').value));
+  get('schedule-provider')?.addEventListener('change', () => setScheduleModelOptions('', '', get('schedule-provider').value));
+  get('schedule-model').addEventListener('change', () => setScheduleModelOptions(get('schedule-model').value, '', get('schedule-provider')?.value || 'codex'));
   get('schedule-cadence').addEventListener('change', () => { get('schedule-weekdays').hidden=get('schedule-cadence').value !== 'weekly'; });
   get('schedule-create').onclick = () => openScheduleForm();
   get('schedule-cancel').onclick = () => scheduleDialog.close();
@@ -285,7 +314,8 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     const cadenceKind=get('schedule-cadence').value;
     const daysOfWeek=cadenceKind==='weekly'?[...get('schedule-weekdays').querySelectorAll('input:checked')].map(input=>Number(input.value)):[];
     if(cadenceKind==='weekly'&&!daysOfWeek.length) { get('schedule-form-error').textContent='Choose at least one day.'; return; }
-    const definition={title:get('schedule-name').value.trim(),cwd:field.value,provider:'codex',model:get('schedule-model').value,effort:get('schedule-effort').value||null,task:get('schedule-task').value.trim(),policyVersion:'codex-read-only-v1',cadenceKind,timeOfDay:get('schedule-time').value,daysOfWeek,timezone:get('schedule-timezone').value};
+    const selectedProvider = get('schedule-provider')?.value || 'codex';
+    const definition={title:get('schedule-name').value.trim(),cwd:field.value,provider:selectedProvider,model:get('schedule-model').value,effort:get('schedule-effort').value||null,task:get('schedule-task').value.trim(),policyVersion:selectedProvider==='codex'?'codex-read-only-v1':'provider-read-only-v1',cadenceKind,timeOfDay:get('schedule-time').value,daysOfWeek,timezone:get('schedule-timezone').value};
     const button=get('schedule-save'); button.disabled=true;
     try { if(editingScheduleId) await api('/schedules/update',{method:'POST',body:{id:editingScheduleId,patch:definition}}); else await api('/schedules',{method:'POST',body:definition}); scheduleDialog.close(); await refreshSchedules(); }
     catch(error) { get('schedule-form-error').textContent=error.message; } finally { button.disabled=false; }
@@ -298,6 +328,9 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   function updateAssignmentEffort(row, selected = row.querySelector('.team-agent-effort').value) {
     const provider = workerProvider();
     const sameProvider = provider === leadProviderField.value;
+    const review = row.querySelector('.team-review-only');
+    review.parentElement.hidden = sameProvider || provider !== 'codex';
+    if (review.parentElement.hidden) review.checked = false;
     const modelId = row.querySelector('.team-agent-model').value || (sameProvider ? leadModelField.value : '') || modelsFor(provider)[0]?.id || '';
     fillReasoning(row.querySelector('.team-agent-effort'), provider, modelId, 'Lead chooses', selected);
   }
@@ -358,7 +391,9 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     effortLabel.append(effortTitle, effortSelect);
     modelSelect.addEventListener('change', () => updateAssignmentEffort(row));
     choices.append(modelLabel, effortLabel);
-    row.append(head, taskLabel, choices);
+    const review = document.createElement('label');
+    review.innerHTML = '<input type="checkbox" class="team-review-only"> Read-only reviewer';
+    row.append(head, taskLabel, choices, review);
     assignmentList.append(row);
     // These selects are created after the app's initial select upgrade pass.
     // Upgrade them now so the normal themed picker works on every new row.
@@ -461,6 +496,55 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   let selectedId = '';
   let runFilter = 'all';
   let lastRuns = [];
+  let elapsedTicker = null;
+  function updateLiveElapsedTimes(now = Date.now()) {
+    for (const run of lastRuns) {
+      if (runGroup(run) !== 'running') continue;
+      const entry = panels.get(run.id);
+      if (!entry?.row.isConnected) continue;
+      const label = runTimeLabel(run, now);
+      const timeNode = entry.row.querySelector('.run-time');
+      if (timeNode && timeNode.textContent !== label) timeNode.textContent = label;
+      const inlineElapsed = entry.row.querySelector('.run-state-elapsed');
+      if (inlineElapsed) {
+        const timeHidden = !timeNode || timeNode.offsetWidth === 0;
+        inlineElapsed.hidden = !timeHidden || !label;
+        const inlineText = label ? `· ${label}` : '';
+        if (inlineElapsed.textContent !== inlineText) inlineElapsed.textContent = inlineText;
+      }
+    }
+  }
+  function syncElapsedTicker() {
+    const hasRunning = lastRuns.some(run => runGroup(run) === 'running');
+    const visible = state.currentView === 'runs' || state.dockedViews?.has('runs');
+    if (hasRunning && visible) {
+      if (!document.hidden) requestAnimationFrame(() => updateLiveElapsedTimes());
+      if (!elapsedTicker) {
+        elapsedTicker = setInterval(() => {
+          if (state.currentView !== 'runs' && !state.dockedViews?.has('runs')) {
+            clearInterval(elapsedTicker);
+            elapsedTicker = null;
+            return;
+          }
+          if (document.hidden) return;
+          updateLiveElapsedTimes();
+        }, 1000);
+      }
+    } else if (elapsedTicker) {
+      clearInterval(elapsedTicker);
+      elapsedTicker = null;
+    }
+  }
+  let elapsedResizeRaf = 0;
+  window.addEventListener('resize', () => {
+    if (elapsedResizeRaf || document.hidden) return;
+    if (state.currentView !== 'runs' && !state.dockedViews?.has('runs')) return;
+    if (!lastRuns.some(run => runGroup(run) === 'running')) return;
+    elapsedResizeRaf = requestAnimationFrame(() => {
+      elapsedResizeRaf = 0;
+      updateLiveElapsedTimes();
+    });
+  }, { passive: true });
   // A run's details open right under its row; clicking the row again closes them.
   function selectRun(id) {
     selectedId = selectedId === id ? '' : id;
@@ -484,11 +568,11 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       row.type = 'button';
       row.className = 'run-row';
       row.dataset.runId = run.id;
-      row.innerHTML = '<span class="run-mark" aria-hidden="true"></span><span class="run-summary-copy"><strong></strong><small></small></span><span class="run-time"></span><span class="run-state"></span>';
+      row.innerHTML = '<span class="run-mark" aria-hidden="true"></span><span class="run-summary-copy"><strong></strong><span class="run-row-meta"><span class="run-folder-badge"></span><span class="run-model-badge"></span><small class="run-snippet"></small></span></span><span class="run-time"></span><span class="run-state"></span>';
       row.onclick = () => selectRun(run.id);
       const body = document.createElement('div');
       body.className = 'run-detail';
-      body.innerHTML = '<header class="run-detail-head"><span class="run-mark" aria-hidden="true"></span><div><strong class="run-detail-title"></strong><small class="run-detail-started"></small></div></header><dl class="run-meta"></dl><p class="run-description"></p><p class="run-task"></p><div class="run-steps-wrap"><h3>Steps</h3><ol class="run-steps"></ol></div><div class="run-answer"></div><details class="run-output"><summary>Command output</summary><pre tabindex="0" aria-label="Agent command output"></pre></details><div class="run-actions"><button type="button" class="btn run-open-chat" hidden>Open chat</button><button type="button" class="btn quiet run-interrupt"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg>Stop</button><button type="button" class="btn quiet run-remove-worktree" hidden>Remove branch folder</button><button type="button" class="btn quiet run-schedule-action">Schedule this task</button></div>';
+      body.innerHTML = '<header class="run-detail-head"><span class="run-mark" aria-hidden="true"></span><div><strong class="run-detail-title"></strong><small class="run-detail-started"></small></div></header><dl class="run-meta"></dl><p class="run-description"></p><p class="run-task"></p><div class="run-steps-wrap"><h3>Steps</h3><ol class="run-steps"></ol></div><div class="run-answer"></div><details class="run-output"><summary>Command output</summary><pre tabindex="0" aria-label="Agent command output"></pre></details><div class="run-actions"><button type="button" class="btn primary run-respond" hidden>Respond / Approve</button><button type="button" class="btn run-open-chat" hidden>Open transcript</button><button type="button" class="btn quiet run-retry" hidden>Retry</button><button type="button" class="btn quiet run-interrupt"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg>Stop</button><button type="button" class="btn quiet run-remove-worktree" hidden>Remove branch folder</button><button type="button" class="btn quiet run-schedule-action">Schedule this task</button></div>';
       entry = { row, body, run };
       const review = document.createElement('button');
       review.type = 'button';
@@ -496,7 +580,29 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       review.textContent = 'Review changes';
       review.onclick = () => openWorkspace?.(entry.run);
       body.querySelector('.run-actions').prepend(review);
+      body.querySelector('.run-respond').onclick = () => { const id = entry.run.threadId; if (id) openThread?.(id); };
       body.querySelector('.run-open-chat').onclick = () => { const id = entry.run.threadId; if (id) openThread?.(id); };
+      body.querySelector('.run-retry').onclick = async event => {
+        const button = event.currentTarget;
+        const target = entry.run;
+        if (!target?.cwd || !target?.title) return;
+        button.disabled = true;
+        try {
+          await api('/runs', {
+            method: 'POST',
+            body: {
+              task: target.title,
+              cwd: target.cwd,
+              provider: target.provider || 'codex',
+              model: target.model || undefined,
+              effort: target.effort || undefined,
+              worktree: Boolean(target.branch),
+            },
+          });
+          await refresh();
+        } catch (error) { setNotice(error.message); }
+        finally { button.disabled = false; }
+      };
       body.querySelector('.run-interrupt').onclick = async event => {
         const button = event.currentTarget;
         button.disabled = true;
@@ -513,7 +619,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
         finally { button.disabled = false; }
       };
       body.querySelector('.run-schedule-action').onclick = () => openScheduleForm(null, {
-        title: entry.run.title.slice(0, 120), task: entry.run.title, cwd: entry.run.cwd, model: entry.run.model,
+        title: entry.run.title.slice(0, 120), task: entry.run.title, cwd: entry.run.cwd, provider: entry.run.provider || 'codex', model: entry.run.model, effort: entry.run.effort,
       });
       panels.set(run.id, entry);
     }
@@ -533,28 +639,66 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     for (const mark of [row.querySelector('.run-mark'), body.querySelector('.run-mark')]) {
       if (mark.dataset.provider !== provider) { mark.innerHTML = markup; mark.dataset.provider = provider; }
     }
-    row.querySelector('.run-time').textContent = runTimeLabel(run);
+    const timeText = runTimeLabel(run);
+    const durationText = group !== 'running' ? runDurationLabel(run) : '';
+    row.querySelector('.run-time').textContent = durationText ? `${durationText} · ${timeText}` : timeText;
     const startedLabel = runTimeLabel({ ...run, state: 'completed' });
-    body.querySelector('.run-detail-started').textContent = startedLabel ? `Started ${startedLabel}` : '';
+    body.querySelector('.run-detail-started').textContent = [
+      startedLabel ? `Started ${startedLabel}` : '',
+      durationText ? `Duration ${durationText}` : '',
+    ].filter(Boolean).join(' · ');
     const descriptionNode = body.querySelector('.run-description');
     descriptionNode.textContent = description;
     descriptionNode.hidden = !description;
     // A run's own branch folder ("<repo>-agent-<id>") is named after its repo.
     const folder = String(run.cwd || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean).at(-1)?.replace(/-agent-[0-9a-f]{8}$/i, '') || '';
-    const role = row.querySelector('.run-summary-copy small');
-    // Provider (logo) and folder live in the opened details; the row keeps only a team role.
-    role.textContent = '';
-    role.hidden = true;
+    const modelShort = String(run.model || '').replace(/^(?:antigravity|opencode|opencode-agent)\//i, '').replace(/^(?:openai|anthropic)\//i, '');
+    const folderBadge = row.querySelector('.run-folder-badge');
+    folderBadge.textContent = folder;
+    folderBadge.title = run.cwd || '';
+    folderBadge.hidden = !folder;
+    const modelBadge = row.querySelector('.run-model-badge');
+    modelBadge.textContent = modelShort || providerName;
+    modelBadge.title = [providerName, run.model].filter(Boolean).join(' · ');
+    modelBadge.hidden = !modelBadge.textContent;
+    const snippet = row.querySelector('.run-snippet');
+    const snippetText = runActiveSnippet(run);
+    snippet.textContent = snippetText;
+    snippet.title = snippetText;
+    snippet.hidden = !snippetText;
     const task = body.querySelector('.run-task');
     task.textContent = run.title;
     task.hidden = title === run.title;
     const status = row.querySelector('.run-state');
-    const stateLabel = { running: run.state === 'starting' ? 'Starting' : 'Running', attention: 'Needs input', failed: 'Failed', done: run.state === 'interrupted' ? 'Stopped' : 'Done' }[group];
+    const stateLabel = runStateLabel(run);
     // A live run keeps the working glyph beside its state until it ends.
-    const working = isLiveRun(run);
-    if (status.dataset.working !== String(working) || status.textContent !== stateLabel) {
-      status.innerHTML = working ? `<span class="work-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>${stateLabel}` : stateLabel;
-      status.dataset.working = String(working);
+    const working = group === 'running';
+    const stateGlyph = working
+      ? '<span class="work-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>'
+      : group === 'attention'
+        ? '<span class="run-pulse-dot is-attention" aria-hidden="true"></span>'
+        : group === 'done'
+          ? '<svg class="ic run-state-ic" aria-hidden="true"><use href="#i-check"/></svg>'
+          : group === 'failed'
+            ? '<svg class="ic run-state-ic" aria-hidden="true"><use href="#i-alert"/></svg>'
+            : group === 'stopped'
+              ? '<svg class="ic run-state-ic" aria-hidden="true"><use href="#i-stop"/></svg>'
+              : '';
+    const stateSig = `${group}:${stateLabel}`;
+    if (status.dataset.stateSig !== stateSig) {
+      status.innerHTML = working
+        ? `${stateGlyph}<span>${stateLabel}</span><span class="run-state-elapsed" hidden></span>`
+        : `${stateGlyph}<span>${stateLabel}</span>`;
+      status.dataset.stateSig = stateSig;
+    }
+    if (working) {
+      const timeNode = row.querySelector('.run-time');
+      const inlineElapsed = status.querySelector('.run-state-elapsed');
+      if (inlineElapsed) {
+        const timeHidden = !timeNode || timeNode.offsetWidth === 0;
+        inlineElapsed.hidden = !timeHidden || !timeText;
+        inlineElapsed.textContent = timeText ? `· ${timeText}` : '';
+      }
     }
     status.classList.toggle('is-working', working);
     status.dataset.group = group;
@@ -615,11 +759,13 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     answer.hidden = !content;
     answer.classList.toggle('is-error', Boolean(run.error));
     body.querySelector('.run-output').hidden = !run.commands.length;
+    body.querySelector('.run-respond').hidden = !(group === 'attention' && run.threadId && openThread);
     body.querySelector('.run-open-chat').hidden = !(run.threadId && openThread);
-    body.querySelector('.run-interrupt').hidden = !['starting','working'].includes(run.state);
-    body.querySelector('.run-remove-worktree').hidden = !run.branch || run.worktreeRemoved || ['starting','working'].includes(run.state);
+    body.querySelector('.run-retry').hidden = !['failed', 'stopped'].includes(group) || !run.cwd;
+    body.querySelector('.run-interrupt').hidden = !isLiveRun(run);
+    body.querySelector('.run-remove-worktree').hidden = !run.branch || run.worktreeRemoved || isLiveRun(run);
     body.querySelector('.run-review-workspace').hidden = !run.cwd || run.worktreeRemoved || !openWorkspace;
-    body.querySelector('.run-schedule-action').hidden = !['completed','failed','blocked','interrupted'].includes(run.state) || provider !== 'codex';
+    body.querySelector('.run-schedule-action').hidden = !['completed','failed','blocked','interrupted'].includes(run.state);
   }
   function renderStats(runs) {
     const stats = runStats(runs);
@@ -635,8 +781,9 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     // Working runs and the latest five finished stay in view; older ones go to History.
     const live = run => ['running', 'attention'].includes(runGroup(run));
     const finished = runs.filter(run => !live(run));
-    const recent = runs.filter(run => live(run) || finished.slice(0, 5).includes(run));
-    const older = finished.slice(5);
+    // A filtered view searches the entire board, even when History is folded.
+    const recent = runFilter === 'all' ? runs.filter(run => live(run) || finished.slice(0, 5).includes(run)) : runs;
+    const older = runFilter === 'all' ? finished.slice(5) : [];
     const nodes = [];
     for (const group of runListGroups(recent)) {
       const shown = group.runs.filter(run => runMatchesFilter(run, runFilter));
@@ -646,8 +793,12 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       caption.textContent = group.label;
       nodes.push(caption, ...shown.map(run => panels.get(run.id).row));
     }
-    host.replaceChildren(...nodes);
-    get('run-history-list').replaceChildren(...older.map(run => panels.get(run.id).row));
+    const layout = JSON.stringify([runFilter, nodes.map(node => node.dataset.runId || node.textContent), older.map(run => run.id)]);
+    if (host.dataset.layout !== layout) {
+      host.dataset.layout = layout;
+      host.replaceChildren(...nodes);
+      get('run-history-list').replaceChildren(...older.map(run => panels.get(run.id).row));
+    }
     get('run-history').hidden = !older.length;
     get('run-history-count').textContent = String(older.length);
     get('runs-clear').hidden = finished.length === 0;
@@ -657,6 +808,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   }
   function setFilter(next) {
     runFilter = next;
+    get('run-stats').querySelector('[data-stat="attention"]')?.setAttribute('aria-pressed',String(next === 'attention'));
     for (const button of document.querySelectorAll('#runs-filter [data-runs-filter]')) {
       const on = button.dataset.runsFilter === next;
       button.classList.toggle('active', on);
@@ -664,9 +816,24 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     }
     for (const run of lastRuns) panel(run);
     placeRows(lastRuns);
+    renderEmptyCopy();
     renderSelection();
   }
+  // Each tab says what belongs in it, whether the board is empty or only the filter is.
+  function renderEmptyCopy() {
+    const copy = runsEmptyCopy(runFilter);
+    const title = get('runs-empty-title');
+    const body = get('runs-empty-body');
+    if (title) title.textContent = copy.title;
+    if (body) body.textContent = copy.body;
+    const filterEmpty = get('run-filter-empty');
+    if (filterEmpty) filterEmpty.textContent = `${copy.title}. ${copy.body}`;
+  }
   for (const button of document.querySelectorAll('#runs-filter [data-runs-filter]')) button.addEventListener('click', () => setFilter(button.dataset.runsFilter));
+  get('run-stats').querySelector('[data-stat="attention"]')?.addEventListener('click',()=>{
+    setFilter('attention');
+    host.querySelector('[data-run-id]:not([hidden])')?.focus();
+  });
   async function refresh() {
     if (state.currentView !== 'runs' && !state.dockedViews?.has('runs')) return;
     if (polling) { refreshAgain = true; return; }
@@ -686,6 +853,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       const runs = orderRunsByActivity(runsOf(reply));
       if (notice.dataset.teamOpenError !== 'true') setNotice('');
       lastRuns = runs;
+      onInventory?.(runs);
       const ids = new Set(runs.map(run=>run.id));
       for (const [id,entry] of panels) if (!ids.has(id)) { entry.row.remove(); entry.body.remove(); panels.delete(id); }
       runs.forEach(panel);
@@ -694,6 +862,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       if (selectedId && !ids.has(selectedId)) selectedId = '';
       renderSelection();
       applyRunsLayout(runs.length);
+      syncElapsedTicker();
       host.classList.remove('is-pending');
       holdRunsSpace(false);
       try {
@@ -792,6 +961,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
     const workerMode = autoPlanField.checked ? 'lead' : 'manual';
     const workers = workerMode === 'manual' ? [...assignmentList.querySelectorAll('.team-assignment-row')].map(row => ({
       name: row.querySelector('.team-agent-name').value.trim(),
+      access: row.querySelector('.team-review-only').checked ? 'read-only' : 'write',
       task: row.querySelector('.team-agent-task').value.trim(),
       model: row.querySelector('.team-agent-model').value || undefined,
       effort: row.querySelector('.team-agent-effort').value || undefined,
@@ -810,6 +980,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       const cwd = await verifyLaunchFolder(get('team-cwd'));
       const team = await api('/teams',{method:'POST',body:{
         goal:get('team-goal').value.trim(),cwd,workerMode,workers,
+        workspaceMode: workerMode === 'manual' && workerProviderField.value && get('team-shared').checked ? 'shared' : 'isolated',
         provider:leadProviderField.value,workerProvider:workerProviderField.value || undefined,
         leadModel:leadModelField.value || undefined,leadEffort:leadEffortField.value || undefined,
       }});
@@ -831,12 +1002,11 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
   get('run-cancel').onclick = () => dialog.close();
   get('run-schedule').onclick = async () => {
     try {
-      if (providerField.value !== 'codex') throw Error('Scheduled reports currently use ChatGPT / Codex. Choose Codex to continue.');
       const cwd = await verifyLaunchFolder(get('run-cwd'));
       const task = get('run-task').value.trim();
       if (!task) throw Error('Describe the task before creating its schedule.');
       dialog.close();
-      openScheduleForm(null, {title:task.slice(0,120),task,cwd,model:modelField.value,effort:effortField.value});
+      openScheduleForm(null, {title:task.slice(0,120),task,cwd,provider:providerField.value || 'codex',model:modelField.value,effort:effortField.value});
     } catch(error) { get('run-error').textContent=error.message; }
   };
   get('run-browse').onclick = async () => {
@@ -859,7 +1029,7 @@ export function wireRuns({api, invoke, isTauri, state, navigate, allModels, upgr
       let run;
       try { run = await api('/runs',{method:'POST',body}); }
       catch (error) {
-        if (error.status !== 409) throw error;
+        if (error.status !== 409 || error.data?.code !== 'full-access-confirmation') throw error;
         if (!window.confirm(`${error.message}\n\nThe agent can read, change and delete any file your Windows account can, and run any program. Start it with full access?`)) {
           get('run-error').textContent = 'Not started. Change the permission level in Settings → Permissions to run sandboxed.';
           return;

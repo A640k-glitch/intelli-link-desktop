@@ -9,6 +9,14 @@
   scroll-padding-block-start: min(var(--page-heading-clearance, 112px), max(112px, calc(100% - 160px)));
 }
 
+:root {
+  --sticky-bg: var(--v2-sheet);
+}
+
+html[data-theme="kryptonite"] {
+  --sticky-bg: #05190f;
+}
+
 #window [data-sticky-page-header],
 #window #view-sessions .sessions-toolbar {
   position: sticky;
@@ -17,14 +25,15 @@
 }
 
 /* Cover content moving underneath while keeping the existing layout and
-   gutters. The page owns sideways clipping. */
+   gutters. Extends upward over the scroll container's top padding so scrolled
+   rows never peek through above the sticky header or search bar. */
 #window [data-sticky-page-header]::before,
 #window #view-sessions .sessions-toolbar::before,
 #window .agents-sticky-header > .v2-page-head::before {
   position: absolute;
   z-index: -1;
-  inset: -8px -40px -6px;
-  background: var(--v2-sheet);
+  inset: -32px -48px -8px;
+  background: var(--sticky-bg, var(--v2-sheet));
   pointer-events: none;
 }
 
@@ -33,26 +42,8 @@
   content: "";
 }
 
-/* Hide the cover in its original position so translucent themes retain the
-   same uninterrupted sheet until content actually scrolls underneath. */
-@supports (container-type: scroll-state) {
-  #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head) {
-    container: sticky-heading / scroll-state;
-  }
-
-  #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
-    opacity: 0;
-  }
-
-  @container sticky-heading scroll-state(stuck: top) {
-    #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
-      opacity: 1;
-    }
-  }
-}
-
-html[data-theme="kryptonite"] #window :is([data-sticky-page-header], .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
-  backdrop-filter: blur(12px);
+#window #view-sessions .sessions-toolbar {
+  background: var(--sticky-bg, var(--v2-sheet));
 }
 
 #window #view-home .workbench-head {
@@ -82,10 +73,11 @@ html:not(#_):not(#__):not(#___) #window #view-agents .agents-sticky-header .agen
 
 #window #view-sessions .sessions-toolbar {
   inset-block-start: 0;
+  padding-block-start: 4px;
 }
 
 #window #view-sessions .sessions-toolbar::before {
-  inset-inline: 0;
+  inset: -32px -48px -6px;
 }
 
 html:not(#_):not(#__):not(#___):not(#____) #window #view-settings [data-sticky-page-header] {

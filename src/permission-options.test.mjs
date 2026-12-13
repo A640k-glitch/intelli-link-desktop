@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { permissionLevels } from './permission-levels.js';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const routes = readFileSync(new URL('../companion/claude-routes.mjs', import.meta.url), 'utf8');
 
 function optionValues(id) {
-  const select = html.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)</select>`));
-  assert.ok(select, `${id} exists`);
-  return [...select[1].matchAll(/value="([^"]+)"/g)].map((match) => match[1]);
+  const select = html.match(new RegExp(`<select[^>]*id="${id}"[^>]*data-permission-provider="([^"]+)"`));
+  assert.ok(select, `${id} is wired to the shared permission choices`);
+  assert.equal(select[1], 'claude');
+  return permissionLevels(select[1]).map((level) => level.value);
 }
 
 test('every Claude permission option is a mode the companion accepts', () => {
@@ -17,7 +19,7 @@ test('every Claude permission option is a mode the companion accepts', () => {
     .match(/'([^']+)'/g)
     .map((v) => v.slice(1, -1));
   const options = optionValues('claude-permission');
-  assert.ok(options.length >= 4);
+  assert.deepEqual([...options].sort(), [...accepted].sort());
   for (const value of options) assert.ok(accepted.includes(value), `${value} is accepted`);
 });
 

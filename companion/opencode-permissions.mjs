@@ -29,7 +29,7 @@ export function openCodePermissions(request, attached, emit, mode = () => 'ask',
     };
     const entry = { permission, approval };
     pending.set(id, entry);
-    if (mode() === 'auto' && driven(permission.sessionID)) {
+    if (mode(permission.sessionID) === 'auto' && driven(permission.sessionID)) {
       entry.auto = true;
       void autoApprove(id, entry);
       return;

@@ -5,7 +5,23 @@ import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
-export function createScheduleRoutes({ store, service, codexReady, codexOffline, codexModels, parseBody }) {
+const SCHEDULE_PROVIDERS = new Set(['codex', 'claude', 'opencode', 'antigravity']);
+
+export function createScheduleRoutes({
+  store,
+  service,
+  codexReady,
+  codexOffline,
+  codexModels,
+  modelsForProvider = null,
+  parseBody,
+}) {
+  const providerModels = async (provider) => {
+    if (provider === 'codex') return codexModels();
+    if (typeof modelsForProvider === 'function') return modelsForProvider(provider);
+    return [];
+  };
+
   // Returns { status, data }, or null when the path is not a schedule route.
   async function handle(method, pathname, searchParams, bodyText) {
     if (pathname === '/schedules' && method === 'GET') {
@@ -29,7 +45,15 @@ export function createScheduleRoutes({ store, service, codexReady, codexOffline,
     }
     if (pathname === '/schedules' && method === 'POST') {
       const input = parseBody(bodyText);
-      if (!service().isPolicyVerified())
+      const provider =
+        typeof input.provider === 'string' && input.provider.trim() ? input.provider.trim().toLowerCase() : 'codex';
+      if (!SCHEDULE_PROVIDERS.has(provider)) {
+        return {
+          status: 400,
+          data: { error: 'Choose ChatGPT / Codex, Claude, OpenCode, or Antigravity for this schedule.' },
+        };
+      }
+      if (provider === 'codex' && !service().isPolicyVerified())
         return {
           status: 503,
           data: {
@@ -37,7 +61,8 @@ export function createScheduleRoutes({ store, service, codexReady, codexOffline,
               'Scheduled runs are unavailable until the installed Codex read-only sandbox passes disposable-repository verification.',
           },
         };
-      if (!codexReady()) return { status: 503, data: { error: codexOffline() || 'ChatGPT / Codex is offline.' } };
+      if (provider === 'codex' && !codexReady())
+        return { status: 503, data: { error: codexOffline() || 'ChatGPT / Codex is offline.' } };
       if (typeof input.cwd !== 'string' || !isAbsolute(input.cwd))
         return { status: 400, data: { error: 'Choose a project folder first.' } };
       let cwd;
@@ -48,34 +73,38 @@ export function createScheduleRoutes({ store, service, codexReady, codexOffline,
       } catch (error) {
         return { status: 400, data: { error: `The read-only project folder is unavailable: ${error.message}` } };
       }
-      const models = await codexModels();
+      const models = await providerModels(provider);
       const model = models.find((entry) => entry.id === input.model);
       if (
         !model ||
         (input.effort &&
           !model.raw?.supportedReasoningEfforts?.some((option) => option.reasoningEffort === input.effort))
       ) {
-        return { status: 400, data: { error: 'Choose an available Codex model and supported reasoning effort.' } };
+        return { status: 400, data: { error: 'Choose an available model and supported reasoning effort.' } };
       }
-      return { status: 200, data: service().createSchedule({ ...input, cwd, provider: 'codex', enabled: false }) };
+      return { status: 200, data: service().createSchedule({ ...input, cwd, provider, enabled: false }) };
     }
     if (pathname === '/schedules/update' && method === 'POST') {
       const input = parseBody(bodyText);
       if (typeof input.id !== 'string' || !input.patch || typeof input.patch !== 'object')
         return { status: 400, data: { error: 'Choose a schedule and enter its updated details.' } };
       if (input.patch.model || input.patch.effort || input.patch.provider) {
-        if (input.patch.provider && input.patch.provider !== 'codex')
-          return { status: 400, data: { error: 'Scheduled runs currently support Codex only.' } };
         const existing = store().getSchedule(input.id);
+        const provider = String(input.patch.provider || existing?.provider || 'codex').toLowerCase();
+        if (!SCHEDULE_PROVIDERS.has(provider))
+          return {
+            status: 400,
+            data: { error: 'Choose ChatGPT / Codex, Claude, OpenCode, or Antigravity for this schedule.' },
+          };
         const modelId = input.patch.model || existing?.model;
         const effort = Object.hasOwn(input.patch, 'effort') ? input.patch.effort : existing?.effort;
-        const models = await codexModels();
+        const models = await providerModels(provider);
         const model = models.find((entry) => entry.id === modelId);
         if (
           !model ||
           (effort && !model.raw?.supportedReasoningEfforts?.some((option) => option.reasoningEffort === effort))
         ) {
-          return { status: 400, data: { error: 'Choose an available Codex model and supported reasoning effort.' } };
+          return { status: 400, data: { error: 'Choose an available model and supported reasoning effort.' } };
         }
       }
       if (input.patch.cwd) {
@@ -103,7 +132,9 @@ export function createScheduleRoutes({ store, service, codexReady, codexOffline,
           status: 400,
           data: { error: 'Review the schedule details and explicitly confirm before enabling it.' },
         };
-      if (input.enabled && !codexReady())
+      const schedule = store().getSchedule(input.id);
+      const provider = String(schedule?.provider || 'codex').toLowerCase();
+      if (input.enabled && provider === 'codex' && !codexReady())
         return { status: 503, data: { error: codexOffline() || 'ChatGPT / Codex is offline.' } };
       if (input.enabled && !service().isAvailable())
         return {
@@ -111,15 +142,14 @@ export function createScheduleRoutes({ store, service, codexReady, codexOffline,
           data: { error: 'Scheduled runs are unavailable because Windows sleep detection is not active.' },
         };
       if (input.enabled) {
-        const schedule = store().getSchedule(input.id);
-        const models = await codexModels();
+        const models = await providerModels(provider);
         const model = models.find((entry) => entry.id === schedule?.model);
         if (
           !model ||
           (schedule.effort &&
             !model.raw?.supportedReasoningEfforts?.some((option) => option.reasoningEffort === schedule.effort))
         ) {
-          return { status: 400, data: { error: 'The saved Codex model or reasoning level is no longer available.' } };
+          return { status: 400, data: { error: 'The saved model or reasoning level is no longer available.' } };
         }
       }
       return { status: 200, data: service().toggleSchedule(input.id, input.enabled) };

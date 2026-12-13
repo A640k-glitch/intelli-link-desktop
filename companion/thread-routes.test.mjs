@@ -70,12 +70,30 @@ test('an owned chat keeps its id and carries its team details', async () => {
   const t = setup({
     ownedChats: new Map([
       ['own', { threadId: 'own', provider: 'codex', messages: [], team: { members: ['x'] }, state: 'working' }],
+      [
+        'agy-1',
+        {
+          threadId: 'agy-1',
+          provider: 'antigravity',
+          model: 'antigravity/gemini-4-neon-low',
+          cwd: 'C:\\repo\\desk',
+          messages: [{ role: 'user', text: 'Audit sessions view' }],
+          state: 'idle',
+        },
+      ],
     ]),
   });
-  const owned = (await t.call('GET', '/threads')).data.data.find((thread) => thread.id === 'own');
+  const rows = (await t.call('GET', '/threads')).data.data;
+  const owned = rows.find((thread) => thread.id === 'own');
   assert.equal(owned.localObservedState, 'active');
   assert.deepEqual(owned.teamMembers, ['x']);
   assert.equal(owned.workType, 'team');
+
+  const agy = rows.find((thread) => thread.id === 'agy-1');
+  assert.equal(agy.provider, 'antigravity');
+  assert.equal(agy.name, 'Audit sessions view');
+  assert.equal(agy.messageCount, 1);
+  assert.equal(agy.preview, 'Audit sessions view');
 });
 
 test('state reports the selected chat and survives a failed refresh', async () => {
@@ -110,4 +128,26 @@ test('state hydration preserves the starting event cursor so the client can repl
   const { data } = await t.call('GET', '/state');
   assert.equal(data.eventCursor, 7);
   assert.deepEqual(data.selectedChat.messages, [2]);
+});
+
+test('GET /threads fetches Codex, index, OpenCode and Claude providers in parallel', async () => {
+  let concurrent = 0;
+  let peak = 0;
+  const slow = (fn) => async () => {
+    concurrent += 1;
+    if (concurrent > peak) peak = concurrent;
+    await new Promise((r) => setTimeout(r, 25));
+    concurrent -= 1;
+    return fn();
+  };
+  const t = setup({
+    opencodeServiceRunning: () => true,
+    listCodexThreads: slow(() => ({ data: [{ id: 'cx1', provider: 'codex' }] })),
+    indexedCodexThreads: slow(() => []),
+    listOpenCodeSessions: slow(() => [{ id: 'ses_1', title: 'OC' }]),
+    listClaudeThreads: slow(() => [{ id: 'cl1', provider: 'claude' }]),
+  });
+  const result = await t.call('GET', '/threads');
+  assert.equal(result.status, 200);
+  assert.ok(peak >= 4, `expected >= 4 concurrent provider fetches, got ${peak}`);
 });

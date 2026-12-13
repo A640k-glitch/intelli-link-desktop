@@ -1,22 +1,33 @@
 import { wireRuns } from './agent-runs.js';
 import { chatHistoryFolds as foldsAt } from './chat-history-fold.js';
 import { approvalKeyAction, approvalPlacement, placeApprovalCard } from './approval-card.js';
-import { showCallout } from './hint-callout.js';
+import { hideCallout, showCallout } from './hint-callout.js';
 import { keepFlagsTogether } from './command-flags.js';
 import { isClaudeUsage, lastCallContext } from './context-used.js';
-import { currentLevel, permissionMenuMarkup } from './permission-levels.js';
+import { currentLevel, permissionDisplay, permissionMenuMarkup, permissionLevels } from './permission-levels.js';
 import { isSkillSuggestion, skillSuggestApproval, skillSuggestCopy, skillSuggestDecision } from './skill-suggestion-approval.js';
 import { isToolApproval, toolApprovalDetail, toolApprovalTitle } from './tool-approval-text.js';
 import { DEFAULT_MAIN_BRAIN } from './main-brain.js';
 import { openOpenCodeConnect } from './opencode-connect.js';
+import { updateInbox } from './chat-inbox.js';
 import { activityMarkup, runningSummary, teamMembersMarkup } from './team-activity.js';
 import { agentCommandRows, createTerminalHint } from './terminal-hint.js';
+import { runNotices } from './runs-board.js';
 import { isChatWorking, isLiveRun, paneIsWorking } from './work-state.js';
 import { cleanChatTitle, groupByRecency, historyWindow, readableToolOutput, sessionStateLabel } from './chat-list.js';
+import {
+  filterAndPartitionSessions,
+  formatModelBadge,
+  groupSessionsByProject,
+  hasRealSessionTitle,
+  isInternalRunSession,
+  sessionDisplayTitle,
+  sessionFolderName,
+} from './sessions-view.js';
 import { isInPageLink } from './answer-links.js';
 import { createSharedGets } from './shared-get.js';
 import { syncChatUserMessageDisclosure, syncChatUserMessageDisclosures } from './chat-message-disclosure.js';
-import { effortChoices, modelMenuMarkup, setModelRows } from './model-menu.js';
+import { byAccess, effortChoices, effortSelection, modelBadgeMarkup, modelMenuMarkup, setModelRows } from './model-menu.js';
 import { MIN_MAIN_WIDTH, MIN_PANE_WIDTH } from './pane-layout.js';
 import { fitUiScale } from './ui-scale.js';
 import { marked } from './vendor/marked.esm.js';
@@ -36,10 +47,12 @@ import { createWorkspacePane } from './workspace-pane.js';
 import { homeRecentCards, greeting } from './home-recent.js';
 import { homeSendPlan, modelMenuGroups, folderChipLabel } from './home-composer.js';
 import { guideSteps } from './guide-steps.js';
-import { agentCard, cleanVersion } from './agent-cards.js';
+import { agentCard, cleanVersion, formatCompactQuota } from './agent-cards.js';
 import { recordFeedback, feedbackItems } from './feedback-history.js';
 import { capabilityFile, definitionText, mattSkill, normalizeCapabilities } from './capabilities.js';
-import { chatStartAgents, chatFolder, needsFreshChat, keepsSelection } from './chat-start.js';
+import { chatStartAgents, chatFolder, needsFreshChat, keepsSelection, cleanFolderPath, folderKey } from './chat-start.js';
+import { createProviderAlerts, providerBlocked } from './provider-alerts.js';
+import { layoutConnectionBus, syncConnectionMaps } from './connection-map.js';
 import { settingsSection, SETTINGS_SECTIONS, systemTheme, textSizeChoice } from './settings-sections.js';
 import { streamCompanionEvents } from './companion-events.js';
 import { codexLoginRecheckDelay } from './codex-login.js';
@@ -269,8 +282,7 @@ let pickHomeFolder = async () => {};
 
 function homeFolder() {
   const saved = store.get('il-home-folder', '');
-  if (saved) return saved;
-  return state.chatCwd || recentFolderChoices(1)[0] || '';
+  return saved;
 }
 
 function renderHomeComposer() {
@@ -290,10 +302,11 @@ function renderHomeComposer() {
   const modelButton = $('#home-model');
   if (modelButton) {
     modelButton.hidden = Boolean(target);
-    setText('#home-model-label', model?.displayName || 'Connect account');
+    setText('#home-model-label', model ? agentName(model.provider) + ' · ' + model.displayName : state.selectedModel ? 'Choose model' : 'Connect account');
     modelButton.title = model ? `${model.displayName} · Model for new chats` : 'Connect a provider to choose a model';
   }
   renderPermissionChips();
+  accountsController?.renderChip?.();
   const input = $('#quick-input');
   if (input) input.placeholder = target ? `Message “${target.title}”…` : 'Message your agent…';
 }
@@ -316,6 +329,7 @@ function wireHomeComposer() {
     if (!menu || !anchor) return;
     if (!menu.hidden) { closeMenus(); return; }
     closeMenus(menu);
+    closeOtherUsagePopovers(null);
     build?.();
     menu.hidden = false;
     anchor.setAttribute('aria-expanded', 'true');
@@ -396,12 +410,28 @@ function wireHomeComposer() {
     const models = allModels().filter(model => !model.addon);
     if (!models.length) { navigate('settings/providers'); return; }
     toggleMenu($('#home-model-menu'), event.currentTarget, () => {
-      const groups = modelMenuGroups(models, state.selectedModel, model => modelTag(model).label);
       const byId = new Map(models.map(model => [model.id, model]));
-      $('#home-model-menu').innerHTML = groups.map(group => `
-        <div class="popmenu-caption">${esc(group.label)}</div>
-        ${group.items.map(item => `<button type="button" class="popmenu-item" role="menuitemradio" aria-checked="${item.selected}" data-model="${esc(item.id)}"><span class="home-model-mark">${providerLogoMarkup(byId.get(item.id)?.provider)}</span><span>${esc(item.name)}</span></button>`).join('')}
-      `).join('');
+      const blockCtx = { providers: state.providers || [], usageBlocks: state.usageBlocks || [] };
+      const recent = recentModels().map(id => byId.get(id)).filter(Boolean).slice(0, 4);
+      const groups = modelMenuGroups(models, state.selectedModel, model => modelTag(model).label);
+      const openGroup = groups.find(g => g.items.some(i => i.selected))?.label || groups[0]?.label;
+      const renderItem = (item, showMark = true) => {
+        const model = byId.get(item.id) || item;
+        const badge = modelBadgeMarkup(model);
+        const blocked = providerBlocked(blockCtx, model.provider, model.id);
+        const note = blocked ? `<small class="home-model-blocked">${esc(blocked.split(' · ')[0])}</small>` : '';
+        return `<button type="button" class="popmenu-item" role="menuitemradio" aria-checked="${model.id === state.selectedModel}" data-model="${esc(model.id)}">${showMark ? `<span class="home-model-mark">${providerLogoMarkup(model.provider)}</span>` : ''}<span class="home-model-name">${esc(item.name || model.displayName.replace(/^\[[^\]]+\]\s*/, ''))}</span>${badge}${note}</button>`;
+      };
+      const recentHtml = recent.length
+        ? `<div class="model-recent"><div class="popmenu-caption">Recent</div>${recent.map(m => renderItem({ id: m.id, name: m.displayName.replace(/^\[[^\]]+\]\s*/, '') }, true)).join('')}</div>`
+        : '';
+      const groupsHtml = groups.map(group => {
+        const sortedItems = [...group.items].sort((a, b) => byAccess(byId.get(a.id) || a, byId.get(b.id) || b));
+        const firstModel = byId.get(sortedItems[0]?.id);
+        const open = group.label === openGroup ? ' open' : '';
+        return `<details class="model-group"${open}><summary class="model-group-head">${providerLogoMarkup(firstModel?.provider)}<span class="model-group-title">${esc(group.label)}</span><small class="model-group-count">${sortedItems.length}</small><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="model-group-body">${sortedItems.map(item => renderItem(item, false)).join('')}</div></details>`;
+      }).join('');
+      $('#home-model-menu').innerHTML = recentHtml + groupsHtml;
     });
   });
   $('#home-model-menu')?.addEventListener('click', event => {
@@ -667,6 +697,8 @@ const state = {
   // Sessions (Figma v2): every session on this machine, filtered by provider.
   filter: 'sessions',
   sessionProvider: 'all',
+  sessionGroupBy: 'time',
+  showInternalSessions: false,
   query: '',
   toolFilter: 'all',
   toolQuery: '',
@@ -961,10 +993,34 @@ function errorMessage(error, fallback = 'This action could not be completed. Try
   return readableError(error.message) || fallback;
 }
 
-const sharedGets = createSharedGets(['/threads', '/capabilities'], path => apiRequest(path));
+const SHARED_GET_TTLS = {
+  '/threads': 4000,
+  '/providers': 4000,
+  '/accounts': 4000,
+  '/runs': 2500,
+  '/schedules': 4000,
+  '/voice/status': 4000,
+  '/projects': 8000,
+  '/capabilities': 15000,
+  '/codex/config': 15000,
+  '/opencode/config': 15000,
+  '/antigravity/config': 15000,
+  '/health': 15000,
+  '/agent-instructions': 15000,
+  '/usage/summary': 15000,
+};
+const sharedGets = createSharedGets(Object.keys(SHARED_GET_TTLS), path => apiRequest(path), { ttlByPath: SHARED_GET_TTLS });
 function api(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET' || options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
+  if (method !== 'GET') {
+    sharedGets.invalidate();
+    return apiRequest(path, options);
+  }
+  if (/[?&]refresh=(?:1|true)\b/i.test(path)) {
+    sharedGets.invalidate(path.split('?')[0]);
+    return apiRequest(path, options);
+  }
+  if (options.base !== undefined || options.token !== undefined) return apiRequest(path, options);
   return sharedGets.get(`${state.base}|${state.token || ''}`, path);
 }
 
@@ -1046,7 +1102,7 @@ function setConnection(kind) {
   }
   setText('#tb-status-text', online ? (isolatedPreview ? 'Test preview' : 'Service online') : connecting ? 'Connecting…' : 'Offline');
   if (tb) {
-    tb.title = isolatedPreview ? 'Isolated test preview with sample provider data' : 'Local service status. Provider connections are listed in Agent connections.';
+    tb.title = isolatedPreview ? 'Test preview stores app settings separately. Provider sessions are live.' : 'Local service status. Provider connections are listed in Agent connections.';
   }
   setText('#wm-state', online ? 'Service online' : connecting ? 'Starting local service…' : 'Service offline');
   setText('#stat-conn', label);
@@ -1276,13 +1332,15 @@ function updateSidebarWork() {
   state.activeThreadIds = activeThreadIds;
   syncChatGlyphs();
   const liveRuns = state.connected ? state.liveRuns || 0 : 0;
-  for (const [id, on, label] of [['#nav-runs-work', liveRuns > 0, 'Agent runs'], ['#nav-sessions-work', activeThreadIds.size > 0, 'Sessions']]) {
+  const runLabel = state.connected && (state.runAttention ? 'Needs input' : state.runUnread ? state.runUnread + ' new' : liveRuns ? 'Working' : '');
+  for (const [id, status, label] of [['#nav-runs-work', runLabel, 'Agent runs'], ['#nav-sessions-work', activeThreadIds.size ? 'Working' : '', 'Sessions']]) {
+    const on = Boolean(status);
     const mark = $(id);
     if (!mark) continue;
-    writeActivityLabel(mark, on, on ? 'Working' : '');
+    writeActivityLabel(mark, status === 'Working', status || '');
     mark.hidden = !on;
     mark.closest('a')?.classList.toggle('is-working', on);
-    mark.closest('a')?.setAttribute('aria-label', on ? `${label}, Working` : label);
+    mark.closest('a')?.setAttribute('aria-label', on ? `${label}, ${status}` : label);
   }
   for (const { kind } of paneDock?.openPanes() || []) paneDock.setWorking?.(kind, paneIsWorking(kind, { liveRuns, activeThreadIds }));
   // With the sidebar hidden, its toggle carries the glyph and says how many
@@ -1488,35 +1546,42 @@ function usageDate(value) {
 }
 
 function claudeContextWindowFor(model) {
+  return allModels().find(item => item.provider === 'claude' && item.id === model)?.contextWindow || null;
+}
+
+function antigravityContextWindowFor(model) {
+  const catalog = model ? allModels().find(item => item.id === model)?.contextWindow : null;
+  if (catalog) return catalog;
   const id = String(model || '').toLowerCase();
-  if (/claude-(?:opus|sonnet|haiku)-5-5|claude-fable|claude-mythos/.test(id)) return 1_000_000;
-  if (/claude-opus-(?:5|4-[678])|claude-sonnet-(?:5|4-6)/.test(id)) return 1_000_000;
-  return 200_000;
+  if (id.includes('claude')) return 200_000;
+  return 1_000_000;
 }
 
 function normalizeUsage(raw, provider, model) {
   if (!raw || typeof raw !== 'object') return null;
-  const total = raw.total_token_usage || raw.totalTokenUsage || raw.total_tokens || raw.totalTokens || raw.total || raw.tokens || null;
-  const last = raw.last_token_usage || raw.lastTokenUsage || raw.last || null;
+  const totalObj = raw.total_token_usage || raw.totalTokenUsage || (raw.total && typeof raw.total === 'object' ? raw.total : null);
+  const totalNum = [raw.total_tokens, raw.totalTokens, raw.total, raw.tokens].find(v => typeof v === 'number' && Number.isFinite(v)) ?? null;
+  const last = raw.last_token_usage || raw.lastTokenUsage || (raw.last && typeof raw.last === 'object' ? raw.last : null);
+  const hasDirectTokens = provider === 'antigravity' || raw.input != null || raw.output != null || raw.cached != null || raw.reasoning != null;
 
-  if (!isClaudeUsage(raw) && (total || last || raw.model_context_window != null || raw.context_window != null)) {
-    const t = total || raw;
+  if (!isClaudeUsage(raw) && (totalObj || totalNum != null || last || hasDirectTokens || raw.model_context_window != null || raw.context_window != null || raw.contextWindow != null)) {
+    const t = totalObj || raw;
     const l = last || t;
     const input = usageNumber(t.input_tokens ?? t.inputTokens ?? t.tokens_in ?? t.input);
     const output = usageNumber(t.output_tokens ?? t.outputTokens ?? t.tokens_out ?? t.output);
-    const reasoning = usageNumber(t.reasoning_output_tokens ?? t.reasoningOutputTokens ?? t.reasoning_tokens);
-    const cacheRead = usageNumber(t.cached_input_tokens ?? t.cachedInputTokens ?? t.cache_read_input_tokens);
+    const reasoning = usageNumber(t.reasoning_output_tokens ?? t.reasoningOutputTokens ?? t.reasoning_tokens ?? t.thinking_tokens ?? t.reasoning);
+    const cacheRead = usageNumber(t.cached_input_tokens ?? t.cachedInputTokens ?? t.cache_read_input_tokens ?? t.cache_read_tokens ?? t.cached);
     const cacheWrite = usageNumber(t.cache_write_input_tokens ?? t.cacheWriteInputTokens ?? t.cache_creation_input_tokens);
-    const totalTokens = usageNumber(t.total_tokens ?? t.totalTokens ?? t.tokens ?? total) || input + output;
-    const lastInput = last ? lastCallContext(l) : input;
+    const totalTokens = usageNumber(t.total_tokens ?? t.totalTokens ?? t.tokens ?? totalNum) || input + output;
+    const lastInput = last ? lastCallContext(l) : (input || cacheRead);
     const rawModelId = raw.model || raw.modelId || raw.model_id || '';
     const modelCatalogWindow = model ? allModels().find(m => m.id === model)?.contextWindow : null;
     const rawContextWindow = usageNumber(raw.model_context_window ?? raw.modelContextWindow ?? raw.context_window ?? raw.contextWindow);
     const contextWindow = (rawModelId && model && rawModelId !== model && modelCatalogWindow)
       ? modelCatalogWindow
-      : (rawContextWindow || modelCatalogWindow || (provider === 'claude' ? claudeContextWindowFor(model) : null));
+      : (rawContextWindow || modelCatalogWindow || (provider === 'claude' ? claudeContextWindowFor(model) : provider === 'antigravity' ? antigravityContextWindowFor(model) : null));
     return {
-      kind: provider === 'opencode' ? 'opencode' : 'codex',
+      kind: provider === 'opencode' ? 'opencode' : provider === 'antigravity' ? 'antigravity' : 'codex',
       input,
       output,
       reasoning,
@@ -1661,15 +1726,26 @@ function usageProviderLabel(snapshot) {
   if (snapshot.provider === 'claude') return snapshot.apiKey ? 'Anthropic API' : 'Claude';
   if (snapshot.provider === 'codex') return 'ChatGPT / Codex';
   if (snapshot.provider === 'opencode') return 'OpenCode';
+  if (snapshot.provider === 'antigravity') return 'Antigravity';
   return 'No provider';
 }
 
 function usageModelLabel(snapshot) {
   if (!snapshot.model) return '—';
-  return allModels().find(entry => entry.id === snapshot.model)?.displayName || snapshot.model;
+  const match = allModels().find(entry => entry.id === snapshot.model);
+  if (match?.displayName) return match.displayName;
+  if (snapshot.provider === 'antigravity') return String(snapshot.model).replace(/^antigravity\//i, '');
+  return snapshot.model;
 }
 
 function usageSubscription(snapshot) {
+  if (snapshot.provider === 'antigravity') {
+    return {
+      label: 'Antigravity subscription',
+      monthly: null,
+      note: 'included with your Google Antigravity account',
+    };
+  }
   if (snapshot.provider === 'opencode') {
     return {
       label: 'OpenCode Local / Cloud',
@@ -1699,6 +1775,13 @@ function usageSubscription(snapshot) {
 }
 
 function usageCost(snapshot) {
+  if (snapshot.provider === 'antigravity') {
+    return {
+      label: 'Plan',
+      value: 'Subscription',
+      note: 'Included with your Google Antigravity subscription.',
+    };
+  }
   if (snapshot.provider === 'opencode') {
     return {
       label: 'OpenCode',
@@ -1709,7 +1792,8 @@ function usageCost(snapshot) {
   const usage = snapshot.usage;
   if (usage?.kind === 'claude') {
     return {
-      label: snapshot.apiKey ? 'API cost' : 'API-equivalent',
+      label: snapshot.apiKey ? 'API cost' : 'API equiv.',
+      title: snapshot.apiKey ? 'Actual Anthropic API cost' : 'API-equivalent cost',
       value: formatMoney(usage.costUsd),
       note: snapshot.apiKey
         ? 'Actual Anthropic charges for this session.'
@@ -1734,7 +1818,7 @@ function usageAdvice(pct) {
 function usageLimitRows(snapshot) {
   if (snapshot.provider === 'claude') {
     // Claude's 5-hour and weekly windows, from the signed-in account.
-    const limits = accountsController?.claudeLimits?.();
+    const limits = accountsController?.getClaudeLimits?.() ?? accountsController?.claudeLimits?.();
     if (!limits) return [];
     return [['five_hour', '5-hour usage'], ['seven_day', 'Weekly usage'], ['seven_day_opus', 'Weekly Opus usage'], ['seven_day_sonnet', 'Weekly Sonnet usage']].flatMap(([key, label]) => {
       const item = limits[key];
@@ -1801,7 +1885,10 @@ function fillContextRing(ring, pct) {
 // Fills a context meter and its popover: the status bar's (ids, root is the
 // document) or a docked chat's copy (scoped-markup.js, found by data-ref).
 function fillUsagePanel(root, snapshot) {
-  const ref = name => (root === document ? document.getElementById(name) : root.querySelector(`[data-ref="${name}"]`));
+  const portal = root && root !== document ? root._usagePop : null;
+  const ref = name => (root === document
+    ? document.getElementById(name)
+    : (root.querySelector(`[data-ref="${name}"]`) || portal?.querySelector(`[data-ref="${name}"]`) || (portal?.dataset?.ref === name ? portal : null)));
   const put = (name, text) => {
     const element = ref(name);
     if (element) element.textContent = /error|notice|status|state/i.test(name) && typeof text === 'string' ? readableError(text) : text;
@@ -1811,7 +1898,12 @@ function fillUsagePanel(root, snapshot) {
   const pctText = pct == null ? '—' : `${Math.round(pct * 100)}%`;
   const tone = pct == null ? '' : pct >= 0.75 ? 'danger' : pct >= 0.65 ? 'warn' : '';
 
-  put('sb-context', usage && pct != null ? `Context ${pctText}` : 'Context');
+  put('sb-context', 'Context');
+  const usageButton = ref('usage-btn');
+  if (usageButton) {
+    usageButton.setAttribute('aria-label', 'Context and usage · ' + pctText);
+    usageButton.title = pct == null ? 'Context usage unavailable' : `Context ${Math.round(pct * 100)}% used`;
+  }
   put('sb-tokens', usage ? `${formatTokens(usage.totalTokens)} tokens` : '');
   const meter = ref('usage-meter-fill');
   if (meter) {
@@ -1838,6 +1930,11 @@ function fillUsagePanel(root, snapshot) {
 
   const cost = usageCost(snapshot);
   put('usage-cost-label', cost.label);
+  const costLabelEl = ref('usage-cost-label');
+  if (costLabelEl) {
+    if (cost.title) costLabelEl.title = cost.title;
+    else costLabelEl.removeAttribute('title');
+  }
   put('usage-cost', cost.value);
 
   const advice = ref('usage-advice');
@@ -1855,17 +1952,27 @@ function fillUsagePanel(root, snapshot) {
       ? (snapshot.apiKey ? 'API KEY' : 'SUBSCRIPTION')
       : snapshot.provider === 'opencode'
         ? 'OPENCODE'
-        : 'NO SESSION');
+        : snapshot.provider === 'antigravity'
+          ? 'SUBSCRIPTION'
+          : 'NO SESSION');
 
   const providerEl = ref('usage-provider');
   if (providerEl) providerEl.innerHTML = providerLogoMarkup(snapshot.provider) + ' ' + esc(usageProviderLabel(snapshot));
   // Compact header: provider logo and colour, model as the title.
-  const usagePop = ref('usage-pop');
+  const usagePop = ref('usage-pop') || portal;
   if (usagePop) usagePop.dataset.provider = snapshot.provider || 'none';
   const usageLogo = ref('usage-pop-logo');
   if (usageLogo) usageLogo.innerHTML = snapshot.provider ? providerLogoMarkup(snapshot.provider) : '';
   put('usage-pop-title', snapshot.provider ? usageModelLabel(snapshot) : 'Context & usage');
-  put('usage-pop-sub', [snapshot.provider ? usageProviderLabel(snapshot) : '', snapshot.sourceLabel, `${snapshot.messages.total} message${snapshot.messages.total === 1 ? '' : 's'}`].filter(Boolean).join(' · '));
+  const compact = snapshot.source?.compaction;
+  const stamp = ref('usage-compaction');
+  if (stamp) {
+    const ended = toDate(compact?.endedAt);
+    stamp.hidden = !ended || !!compact.error || !!compact.active;
+    if (!stamp.hidden) stamp.textContent = 'Last compacted · ' + ended.toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  }
+  const total = snapshot.source?.messageCount ?? snapshot.messages.total;
+  put('usage-pop-sub', [snapshot.provider ? usageProviderLabel(snapshot) : '', total + ' entries'].filter(Boolean).join(' · '));
   put('usage-model', usageModelLabel(snapshot));
   put('usage-limit', usage?.contextWindow ? formatExactTokens(usage.contextWindow) : '—');
   put('usage-total', usage ? formatExactTokens(usage.totalTokens) : '—');
@@ -1921,10 +2028,27 @@ function wireUsage() {
   renderUsage();
 }
 
+// Tracks every wired context popover so opening one closes all others across
+// 1, 2, 3, or 4 side-by-side/stacked chat panes.
+const usagePopoverClosers = new Set();
+
+function closeOtherUsagePopovers(except) {
+  for (const closeFn of usagePopoverClosers) {
+    if (closeFn !== except) closeFn();
+  }
+}
+
 // A context meter's popover: opens on hover or keyboard focus, pins on click,
 // closes on Escape or a click elsewhere. Used by the status bar meter and by
 // each docked chat's meter; signal removes the page-wide listeners.
 function wireUsagePopover(widget, button, pop, { signal } = {}) {
+  // Portal the popover to #window so split panes, container-type, and
+  // overflow:hidden can never offset or clip it, with zero forced reflow.
+  widget._usagePop = pop;
+  const win = $('#window');
+  if (win && pop && pop.parentElement !== win) win.append(pop);
+  if (signal && pop) signal.addEventListener('abort', () => pop.remove(), { once: true });
+
   // The usage details start folded on every visit, even after the user
   // opened them last time. The usage popover stops clicks from reaching the
   // document, so the toggle listens on the button itself.
@@ -1934,6 +2058,7 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
     detailsToggle.setAttribute('aria-expanded', String(open));
     detailsToggle.textContent = open ? 'Hide details' : 'Details';
     pop.classList.toggle('show-details', open);
+    if (pop.classList.contains('is-open')) requestAnimationFrame(positionPopup);
   };
   showDetails(false);
   detailsToggle?.addEventListener('click', event => {
@@ -1945,44 +2070,76 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
   let hoverTimer = 0;
   let keyboardOpen = false;
   const hoverTriggers = [button];
+  const syncOpen = () => {
+    const open = widget.classList.contains('hovered') || widget.classList.contains('pinned');
+    pop.classList.toggle('is-open', open);
+  };
+  const closeNow = () => {
+    window.clearTimeout(hoverTimer);
+    keyboardOpen = false;
+    widget.classList.remove('hovered', 'pinned');
+    button.setAttribute('aria-expanded', 'false');
+    syncOpen();
+  };
+  usagePopoverClosers.add(closeNow);
+  if (signal) signal.addEventListener('abort', () => usagePopoverClosers.delete(closeNow), { once: true });
+
+  const dockedNewChat = pop.querySelector('[data-ref="usage-new-chat"]');
+  dockedNewChat?.addEventListener('click', () => {
+    closeNow();
+    newChat();
+  });
+
   const positionPopup = () => {
     const anchor = trigger || button;
-    if (!anchor || !pop) return;
+    if (!anchor || !pop || !anchor.isConnected || !anchor.getClientRects().length) return;
     const rect = getZoomedRect(anchor);
     const viewport = getZoomedViewport();
+    const z = getZoomFactor();
     pop.style.position = 'fixed';
     pop.style.right = 'auto';
     pop.style.bottom = 'auto';
-    // Open on the side with more room and never taller than that room, so
-    // the details scroll inside the popover instead of leaving the window.
     const above = rect.top - 16;
     const below = viewport.height - rect.bottom - 16;
     const openUp = above >= Math.min(pop.scrollHeight, 360) || above >= below;
     const room = Math.max(160, Math.floor(openUp ? above : below));
     if (pop.style.maxHeight !== `${room}px`) pop.style.maxHeight = `${room}px`;
-    const width = pop.offsetWidth || Math.min(340, viewport.width - 24);
-    const height = Math.min(pop.offsetHeight || 360, room);
-    const left = Math.max(12, Math.min(rect.right - width, viewport.width - width - 12));
-    const top = Math.max(8, Math.min(openUp ? rect.top - height - 8 : rect.bottom + 8, viewport.height - height - 8));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
+    const popRect = pop.getBoundingClientRect();
+    const width = (popRect.width > 0 ? popRect.width / z : 0) || pop.offsetWidth || Math.min(286, viewport.width - 24);
+    const measuredH = (popRect.height > 0 ? popRect.height / z : 0) || pop.offsetHeight || 260;
+    const height = Math.min(measuredH, room);
+    const preferredLeft = rect.right - width;
+    const alignedLeft = preferredLeft >= 8 ? preferredLeft : Math.min(rect.left, viewport.width - width - 8);
+    const targetLeft = Math.max(8, Math.min(alignedLeft, viewport.width - width - 8));
+    const targetTop = Math.max(8, Math.min(openUp ? rect.top - height - 8 : rect.bottom + 8, viewport.height - height - 8));
+    pop.style.left = `${Math.round(targetLeft)}px`;
+    pop.style.top = `${Math.round(targetTop)}px`;
   };
   // Opening the details (or new usage data) changes the height: re-place it.
   if ('ResizeObserver' in window) {
-    new ResizeObserver(() => {
-      if (widget.matches('.hovered, .pinned, :hover, :focus-within')) positionPopup();
-    }).observe(pop);
+    const ro = new ResizeObserver(() => {
+      if (pop.classList.contains('is-open')) positionPopup();
+    });
+    ro.observe(pop);
+    if (signal) signal.addEventListener('abort', () => ro.disconnect(), { once: true });
   }
   window.addEventListener('resize', () => {
-    if (widget.matches('.hovered, .pinned, :hover, :focus-within')) positionPopup();
+    if (pop.classList.contains('is-open')) positionPopup();
   }, { signal });
+  const unregisterZoom = registerFloatingReposition(() => {
+    if (pop.classList.contains('is-open')) positionPopup();
+  });
+  if (signal && typeof unregisterZoom === 'function') signal.addEventListener('abort', unregisterZoom, { once: true });
   const showHoverPopup = (anchor, fromKeyboard = false) => {
     window.clearTimeout(hoverTimer);
+    closeOtherUsagePopovers(closeNow);
+    if (pop.id === 'usage-pop') renderUsage();
     if (!widget.matches('.hovered, .pinned')) showDetails(false);
     keyboardOpen = fromKeyboard;
     trigger = anchor;
     positionPopup();
     widget.classList.add('hovered');
+    syncOpen();
   };
   const hideHoverPopupSoon = () => {
     window.clearTimeout(hoverTimer);
@@ -1991,22 +2148,29 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
       if (!stillHovered && !keyboardOpen) {
         widget.classList.remove('hovered');
         setPinned(false);
+        syncOpen();
       }
     }, 160);
   };
   const setPinned = pinned => {
+    if (pinned) closeOtherUsagePopovers(closeNow);
     if (pinned && !widget.matches('.hovered, .pinned')) showDetails(false);
     widget.classList.toggle('pinned', pinned);
     button.setAttribute('aria-expanded', String(pinned));
+    syncOpen();
   };
 
   function toggleUsage(event) {
     event.stopPropagation();
     keyboardOpen = false;
     trigger = event.currentTarget;
-    setPinned(!widget.classList.contains('pinned'));
-    if (widget.classList.contains('pinned')) positionPopup();
-    if (widget.classList.contains('pinned')) pop.focus();
+    const nextPinned = !widget.classList.contains('pinned');
+    if (nextPinned && pop.id === 'usage-pop') renderUsage();
+    setPinned(nextPinned);
+    if (nextPinned) {
+      positionPopup();
+      pop.focus({ preventScroll: true });
+    }
   }
   button.addEventListener('click', toggleUsage);
   hoverTriggers.forEach(anchor => {
@@ -2034,7 +2198,7 @@ function wireUsagePopover(widget, button, pop, { signal } = {}) {
     setPinned(false);
     trigger.focus();
   }, { signal });
-  return { close: () => setPinned(false) };
+  return { close: closeNow };
 }
 
 function updateClockLabels() {
@@ -2099,11 +2263,12 @@ function wireWindowControls() {
 
 /* ---------------- sessions ---------------- */
 
-const PROVIDER_ORDER = ['codex', 'claude', 'opencode'];
+const PROVIDER_ORDER = ['codex', 'claude', 'opencode', 'antigravity'];
 const PROVIDER_LABELS = {
   codex: 'ChatGPT / Codex',
   claude: 'Claude',
   opencode: 'OpenCode',
+  antigravity: 'Antigravity',
 };
 
 // Which provider owns a chat. Codex threads come back from the Codex
@@ -2112,13 +2277,14 @@ function threadProvider(thread) {
   const direct = String(thread?.provider || thread?.raw?.provider || '').toLowerCase();
   if (direct) return direct;
   const model = String(thread?.raw?.model || thread?.raw?.modelId || thread?.model || '').toLowerCase();
+  if (model.startsWith('antigravity/')) return 'antigravity';
   if (model.startsWith('opencode')) return 'opencode';
   if (model.startsWith('claude') || model.startsWith('anthropic/')) return 'claude';
   return 'codex';
 }
 
 // The agent names the Figma Sessions table and filter use.
-const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
+const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 const agentName = provider => AGENT_NAMES[String(provider || '').toLowerCase()] || providerLabel(provider);
 
 function providerLabel(provider) {
@@ -2128,6 +2294,7 @@ function providerLabel(provider) {
 
 function providerIcon(provider) {
   const p = String(provider || '').toLowerCase();
+  if (p === 'antigravity') return 'brand-antigravity';
   if (p === 'opencode') return 'brand-opencode-dark';
   if (p === 'claude') return 'brand-claude';
   return 'brand-codex';
@@ -2135,6 +2302,9 @@ function providerIcon(provider) {
 
 function providerLogoMarkup(provider) {
   const p = String(provider || '').toLowerCase();
+  if (p === 'antigravity') {
+    return `<span class="provider-badge antigravity" aria-hidden="true"><svg class="ic prov-ic" aria-hidden="true"><use href="#i-brand-antigravity"/></svg></span>`;
+  }
   if (p === 'opencode') {
     return `<span class="provider-badge opencode" aria-hidden="true"><svg class="ic prov-ic opencode-dark" aria-hidden="true"><use href="#i-brand-opencode-dark"/></svg><svg class="ic prov-ic opencode-light" aria-hidden="true"><use href="#i-brand-opencode-light"/></svg></span>`;
   }
@@ -2202,7 +2372,10 @@ function stoppedWorkLabel(thread) {
 }
 
 function sessionTitle(thread) {
-  return teamDisplayTitle(thread) || cleanPaletteTitle(thread.title, 'Untitled session');
+  return sessionDisplayTitle(thread, {
+    cleanTitle: value => cleanPaletteTitle(value, ''),
+    teamTitle: teamDisplayTitle,
+  });
 }
 // Long text shows its first lines with a Show more control.
 function clampedText(text, limit = 240) {
@@ -2301,24 +2474,32 @@ function placeSessionFocus() {
   if (anchor.nextElementSibling !== dock) anchor.after(dock);
 }
 
+let lastSessionsListHtml = '';
 function renderSessions() {
   if (state.currentView !== 'sessions' && !paneDock?.isDocked('sessions')) return;
   const list = $('#session-list');
   if (!list) return;
-  parkSessionFocus();
-  const shown = visibleThreads();
   // Subagent runs of a team (relay teams on another provider) show under
   // their team, not as cards of their own.
   const teamMemberThreads = new Set(state.threads.flatMap(thread => (thread.teamMembers || []).map(member => member.agentThreadId).filter(Boolean)));
+  const topLevelAll = state.threads.filter(thread => !thread.parentThreadId && !teamMemberThreads.has(thread.id));
+  const partitioned = filterAndPartitionSessions(topLevelAll, {
+    provider: state.sessionProvider || 'all',
+    query: state.query || '',
+    showInternalRuns: Boolean(state.showInternalSessions),
+    providerOf: threadProvider,
+  });
+  const shown = partitioned.shown
+    .slice()
+    .sort((a, b) => (toDate(b.lastActivity || b.updated || b.created)?.getTime() || 0) - (toDate(a.lastActivity || a.updated || a.created)?.getTime() || 0));
   const focusedId = state.sessionFocusExplicit ? sessionsId() : null;
   const searching = Boolean(state.query.trim());
   const keep = thread => thread.id === focusedId || isActive(thread) || needsAttention(thread);
   const windowOptions = { keep, showOlder: showOlderSessions || searching };
   const { items: recent, hasOlder } = historyWindow(shown, historyDate, windowOptions);
   const recentIds = new Set(recent.map(thread => thread.id));
-  const shownIds = new Set(shown.map(thread => thread.id));
   const childrenByParent = new Map();
-  for (const child of recent) {
+  for (const child of state.threads) {
     if (!child.parentThreadId) continue;
     const siblings = childrenByParent.get(child.parentThreadId) || [];
     siblings.push(child);
@@ -2326,69 +2507,103 @@ function renderSessions() {
   }
   const childrenFor = thread => childrenByParent.get(thread.id) || [];
   const groupActive = thread => isActive(thread) || childrenFor(thread).some(isActive);
-  const parentThreads = shown.filter(thread =>
-    (recentIds.has(thread.id) || childrenByParent.has(thread.id)) &&
-    (!thread.parentThreadId || !shownIds.has(thread.parentThreadId)) && !teamMemberThreads.has(thread.id));
+  const parentThreads = shown.filter(thread => recentIds.has(thread.id) || childrenByParent.has(thread.id));
   renderHistoryToggle('#sessions-show-older', hasOlder && !searching, showOlderSessions);
+
+  const internalBtn = $('#sessions-toggle-internal');
+  if (internalBtn) {
+    const n = partitioned.internalCount;
+    internalBtn.hidden = n === 0;
+    internalBtn.setAttribute('aria-pressed', String(Boolean(state.showInternalSessions)));
+    internalBtn.classList.toggle('active', Boolean(state.showInternalSessions));
+    internalBtn.textContent = state.showInternalSessions ? `Hide agent runs (${n})` : `Show agent runs (${n})`;
+  }
   // Header counts are tasks and teams, as listed below; a team's subagents
   // are part of the team, not tasks of their own.
   const monitored = monitorThreads(false).filter(thread => !thread.parentThreadId && !teamMemberThreads.has(thread.id));
-  const withAgents = thread => [thread, ...state.threads.filter(child => child.parentThreadId === thread.id)];
-  const active = monitored.filter(thread => withAgents(thread).some(isActive)).length;
+  const active = monitored.filter(groupActive).length;
 
   $$('#session-filter .seg-btn').forEach(btn => {
     const on = btn.dataset.sessionProvider === (state.sessionProvider || 'all');
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-pressed', String(on));
   });
-  const sessionCount = state.threads.filter(thread => !thread.parentThreadId && !teamMemberThreads.has(thread.id)).length;
+  $$('#session-group-by .seg-btn').forEach(btn => {
+    const on = btn.dataset.sessionGroup === (state.sessionGroupBy || 'time');
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  const totalInteractive = topLevelAll.filter(thread => !isInternalRunSession(thread)).length;
+  const displayCount = state.showInternalSessions ? topLevelAll.length : totalInteractive;
   setText('#sessions-sub', state.connected
-    ? `${sessionCount} session${sessionCount === 1 ? '' : 's'} from Claude Code, Codex and OpenCode on this machine.`
+    ? `${displayCount} session${displayCount === 1 ? '' : 's'} from Claude Code, Codex, OpenCode and Antigravity on this machine.`
     : 'Connect the local companion to see sessions on this machine.');
 
-  if (!sessionCount) {
+  let nextSessionsHtml = '';
+  if (!topLevelAll.length) {
     const emptyCopy = state.connected
-      ? '<p>Start a task or team to see its progress here. Regular chats stay in Chat.</p>'
+      ? '<p>Start a chat, task or team to see its sessions here.</p>'
       : '<p>Connect the local companion to see work from your providers.</p><button class="btn tiny" data-action="connect">Connect companion</button>';
-    list.innerHTML = `
+    nextSessionsHtml = `
       <div class="empty">
         <span class="icon-tile">${icon('sessions')}</span>
-        <strong>No work to monitor yet</strong>
+        <strong>No sessions yet</strong>
         ${emptyCopy}
       </div>`;
   } else if (!parentThreads.length) {
-    list.innerHTML = `
+    nextSessionsHtml = `
       <div class="empty mini">
         ${icon('search')}
-        <strong>${hasOlder ? 'No sessions in the last 30 days' : 'No work matches this view'}</strong>
-        <p>${hasOlder ? 'Show older sessions to see more.' : 'Try another search or filter.'}</p>
+        <strong>${hasOlder ? 'No sessions in the last 30 days' : 'No sessions match this filter'}</strong>
+        <p>${hasOlder ? 'Show older sessions to see more.' : partitioned.internalCount && !state.showInternalSessions ? `${partitioned.internalCount} internal agent run${partitioned.internalCount === 1 ? '' : 's'} hidden — click Show agent runs to inspect.` : 'Try another search or provider filter.'}</p>
       </div>`;
   } else {
+    const modelsById = new Map(allModels().map(m => [m.id, m]));
+    const groupedByProject = state.sessionGroupBy === 'project';
     const renderRow = (thread, child = false) => {
       const activeThread = isActive(thread);
       const provider = threadProvider(thread);
-      const agent = child || isSubagentThread(thread);
+      const agent = child || isSubagentThread(thread) || isInternalRunSession(thread);
       const genericSubagentTitle = /^you are a subagent spawned by\b/i.test(thread.title || '');
+      const titled = genericSubagentTitle
+        ? Boolean(thread.agentNickname || thread.agentRole)
+        : hasRealSessionTitle(thread, { cleanTitle: value => cleanPaletteTitle(value, ''), teamTitle: teamDisplayTitle });
       const taskTitle = genericSubagentTitle
         ? (thread.agentNickname || thread.agentRole || 'Subagent task')
         : sessionTitle(thread);
       const stateLabel = sessionStateLabel({ working: activeThread, attention: needsAttention(thread), tracked: isTrackedWork(thread) || agent });
       const focusOpen = thread.id === sessionsId() && state.sessionFocusExplicit;
-      // Provider mark and title · folder · messages · updated.
-      const folder = thread.cwd ? thread.cwd.split(/[\\/]/).filter(Boolean).at(-1) : '—';
+      const folder = sessionFolderName(thread.cwd) || '';
+      const rawModel = thread.model || thread.raw?.model || thread.raw?.modelId || '';
+      const catalogModel = rawModel ? modelsById.get(rawModel) : null;
+      const modelLabel = formatModelBadge(rawModel, { displayName: catalogModel?.displayName || '' });
       const messages = Number.isFinite(thread.raw?.messageCount) ? String(thread.raw.messageCount) : '';
       const attention = !activeThread && needsAttention(thread);
-      return `<div class="session-task-entry${child ? ' is-child-agent' : ''}"><button type="button" class="sess-row sess-table-row provider-${esc(provider)}${activeThread ? ' is-working' : ''}${agent ? ' is-subagent' : ''}${child ? ' is-child-agent' : ''}${focusOpen ? ' active' : ''}" data-session="${esc(thread.id)}" data-provider="${esc(provider)}" aria-expanded="${focusOpen}" aria-label="${esc(taskTitle)} · ${esc(agent ? thread.agentRole || 'Subagent' : providerLabel(provider))} · ${esc(folder)} · ${activeThread ? 'Working' : esc(stateLabel)}">
+      const metaParts = [];
+      if (folder && !groupedByProject) {
+        metaParts.push(`<span class="sess-meta-folder" title="${esc(thread.cwd || folder)}"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>${esc(folder)}</span></span>`);
+      }
+      if (modelLabel) {
+        metaParts.push(`<span class="sess-meta-model" title="${esc(rawModel || modelLabel)}">${esc(modelLabel)}</span>`);
+      }
+      if (agent && !child) {
+        metaParts.push('<span class="sess-meta-run">Agent run</span>');
+      }
+      const metaHtml = metaParts.join('<span class="sess-meta-dot" aria-hidden="true">·</span>');
+      const quickActions = child ? '' : `<span class="sess-row-actions">
+        <button type="button" class="sess-quick-btn" data-session-split="${esc(thread.id)}" title="Open in split pane" aria-label="Open ${esc(taskTitle)} in split pane"><svg class="ic" aria-hidden="true"><use href="#i-split"/></svg><span>Split</span></button>
+        <button type="button" class="sess-quick-btn" data-session-fork="${esc(thread.id)}" title="Fork into a new chat" aria-label="Fork ${esc(taskTitle)}"><svg class="ic" aria-hidden="true"><use href="#i-fork"/></svg><span>Fork</span></button>
+      </span>`;
+      return `<div class="session-task-entry${child ? ' is-child-agent' : ''}"><div class="sess-row-shell"><button type="button" class="sess-row sess-table-row provider-${esc(provider)}${activeThread ? ' is-working' : ''}${agent ? ' is-subagent' : ''}${child ? ' is-child-agent' : ''}${focusOpen ? ' active' : ''}" data-session="${esc(thread.id)}" data-provider="${esc(provider)}" aria-expanded="${focusOpen}" aria-label="${esc(taskTitle)} · ${esc(agent ? thread.agentRole || 'Agent run' : providerLabel(provider))} · ${esc(folder || 'No folder')} · ${activeThread ? 'Working' : esc(stateLabel)}">
         <span class="sess-mark">${providerLogoMarkup(provider)}${activeThread || attention ? `<i class="status-dot${activeThread ? ' active' : ' attention'}"></i>` : ''}</span>
-        <span class="sess-title"><strong title="${esc(taskTitle)}">${esc(taskTitle)}</strong></span>
-        <span class="sess-folder" title="${esc(thread.cwd || '')}">${esc(folder)}</span>
+        <span class="sess-title"><strong class="${titled ? '' : 'is-untitled'}" title="${esc(taskTitle)}">${esc(taskTitle)}</strong>${metaHtml ? `<span class="sess-meta-line">${metaHtml}</span>` : ''}</span>
+        <span class="sess-folder" aria-hidden="true"></span>
         <span class="sess-count">${messages}</span>
         <span class="session-age${activeThread ? ' is-working' : attention ? ' is-attention' : ''}" data-session-activity>${activeThread ? `${activityMark}Working` : attention ? 'Needs you' : esc(threadAgeLabel(thread))}</span>
-      </button></div>`;
+      </button>${quickActions}</div></div>`;
     };
     const renderMember = (parent, member, index) => {
       const child = member.agentThreadId ? threadById(member.agentThreadId) : null;
-      const target = child || parent;
       const provider = child ? threadProvider(child) : member.provider || threadProvider(parent);
       const status = String(member.state || (groupActive(parent) ? 'working' : parent.status || 'ready')).toLowerCase();
       const statusLabel = !/not.?started/i.test(status) && /work|start|run|progress/i.test(status) ? 'Working'
@@ -2416,20 +2631,26 @@ function renderSessions() {
       const collapsed = !expandedTeams.has(thread.id);
       return `<div class="session-monitor-group${collapsed ? ' is-collapsed' : ''}">${renderRow(thread)}<button type="button" class="session-agents-toggle" data-toggle-agents="${esc(thread.id)}" aria-expanded="${!collapsed}">${collapsed ? `Show ${count} subagent${count === 1 ? '' : 's'}${runningSummary(roster)}` : 'Hide subagents'}</button><div class="session-monitor-agents" aria-label="Team assignments"${collapsed ? ' hidden' : ''}>${rosterRows}${childRows}</div></div>`;
     };
-    // Figma v2 Sessions: a table grouped by day — Today, Yesterday, Previous 7 days…
     const when = historyDate;
-    const byDate = [...parentThreads].sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
-    const hasCounts = byDate.some(thread => Number.isFinite(thread.raw?.messageCount));
+    const hasCounts = parentThreads.some(thread => Number.isFinite(thread.raw?.messageCount));
     list.classList.toggle('has-counts', hasCounts);
-    const head = `<div class="sess-table-head" aria-hidden="true"><span></span><span>Title</span><span>Folder</span><span>${hasCounts ? 'Messages' : ''}</span><span>Updated</span></div>`;
-    list.innerHTML = head + groupByRecency(byDate, when).map(group =>
-      `<section class="session-monitor-section sess-day" aria-label="${esc(group.label)}"><h3>${esc(group.label)}</h3><div class="session-monitor-grid">${group.items.map(renderGroup).join('')}</div></section>`).join('');
+    const groups = state.sessionGroupBy === 'project'
+      ? groupSessionsByProject(parentThreads, { when })
+      : groupByRecency(parentThreads, when);
+    const head = `<div class="sess-table-head" aria-hidden="true"><span></span><span>Session</span><span></span><span>${hasCounts ? 'Messages' : ''}</span><span>Updated</span></div>`;
+    nextSessionsHtml = head + groups.map(group =>
+      `<section class="session-monitor-section sess-day" aria-label="${esc(group.label)}"><h3><span>${esc(group.label)}</span><small class="sess-group-count">${group.items.length}</small></h3><div class="session-monitor-grid">${group.items.map(renderGroup).join('')}</div></section>`).join('');
+  }
+  if (nextSessionsHtml !== lastSessionsListHtml) {
+    parkSessionFocus();
+    lastSessionsListHtml = nextSessionsHtml;
+    list.innerHTML = nextSessionsHtml;
   }
 
   updateSidebarWork();
   const foot = $('#session-foot');
   if (foot) {
-  const label = `${parentThreads.length} ${parentThreads.length === 1 ? 'task' : 'tasks'}`;
+    const label = `${parentThreads.length} ${parentThreads.length === 1 ? 'session' : 'sessions'}`;
     foot.innerHTML = `<span>${esc(label)}</span><span aria-hidden="true">·</span><span>${state.lastSync ? `synced ${clock(state.lastSync)}` : 'not synced'}</span>`;
   }
 
@@ -2439,6 +2660,7 @@ function renderSessions() {
 }
 
 // Home's "Pick up where you left off" (Figma v2 Home): the three newest chats.
+let lastHomeRecentHtml = '';
 function renderHomeRecent() {
   const section = $('#home-recent');
   const host = $('#home-recent-cards');
@@ -2450,7 +2672,7 @@ function renderHomeRecent() {
     age: threadAgeLabel,
   });
   section.hidden = cards.length === 0;
-  host.innerHTML = cards.map(card => {
+  const nextHtml = cards.map(card => {
     const thread = threadById(card.id);
     return `<button type="button" class="home-recent-card" data-recent-chat="${esc(card.id)}" title="${esc(card.title)}">
       <span class="home-recent-top"><span class="home-recent-mark">${providerLogoMarkup(threadProvider(thread))}</span>
@@ -2458,17 +2680,26 @@ function renderHomeRecent() {
       <strong>${esc(card.title)}</strong>
       <small title="${esc(card.cwd)}">${esc(card.folder)} · ${esc(card.age)}</small></button>`;
   }).join('');
+  if (nextHtml !== lastHomeRecentHtml) {
+    lastHomeRecentHtml = nextHtml;
+    host.innerHTML = nextHtml;
+  }
 }
 
+let lastSidebarSessionsHtml = '';
 function renderSidebarSessions() {
   renderHomeRecent();
   const host = $('#side-sessions');
   if (!host) return;
   const navigableThreads = state.threads.filter(thread => !isSubagentThread(thread));
   if (!navigableThreads.length) {
-    host.innerHTML = state.connected
+    const emptyHtml = state.connected
       ? '<div class="recent-empty">No chats found.</div>'
       : '<div class="recent-empty">No chats found.<br>Connect the companion to load chats.</div>';
+    if (emptyHtml !== lastSidebarSessionsHtml) {
+      lastSidebarSessionsHtml = emptyHtml;
+      host.innerHTML = emptyHtml;
+    }
     return;
   }
   // Recent chats grouped by project folder: the five most recent projects,
@@ -2490,13 +2721,17 @@ function renderSidebarSessions() {
   const collapsedProjects = { has: key => !expandedRecentProjects.has(key) };
   // Real projects first (as in Figma v2); chats without a folder close the list.
   const ordered = [...groups].sort(([a], [b]) => (a === '~') - (b === '~'));
-  host.innerHTML = ordered.map(([key, group]) => {
+  const nextHtml = ordered.map(([key, group]) => {
     const name = group.cwd ? String(group.cwd).split(/[\\/]/).filter(Boolean).at(-1) : 'No folder';
     const collapsed = collapsedProjects.has(key);
     return `<div class="recent-project${collapsed ? ' is-collapsed' : ''}">
       <button type="button" class="recent-project-head" data-recent-project="${esc(key)}" aria-expanded="${!collapsed}" title="${esc(group.cwd || 'Chats without a folder')}">${group.cwd ? '<svg class="ic recent-project-ic" aria-hidden="true"><use href="#i-folder"/></svg>' : chatGlyph('ic recent-project-ic')}<span>${esc(name)}</span><svg class="recent-project-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="recent-project-chats"${collapsed ? ' hidden' : ''}>${group.threads.map(renderRecentChat).join('')}${group.total > group.threads.length && group.cwd ? `<button type="button" class="recent-project-more" data-recent-project-all="${esc(group.cwd)}">See all ${group.total} chats</button>` : ''}</div></div>`;
   }).join('');
+  if (nextHtml !== lastSidebarSessionsHtml) {
+    lastSidebarSessionsHtml = nextHtml;
+    host.innerHTML = nextHtml;
+  }
 }
 
 function renderRecentChat(thread) {
@@ -2999,7 +3234,8 @@ async function submitSessionFeedback() {
     input.value = '';
     autosizeTextarea(input);
     try {
-      await sendFeedback(threadId, activeText);
+      const turn = state.chat?.threadId === threadId ? state.chat : liveThread?.raw;
+      await api('/chat',{method:'POST',body:{threadId,message:activeText,delivery:'steer',executionId:turn?.executionId,turnId:turn?.turnId}});
       recordSentMessage(activeText);
       activeSkills.splice(0, activeSkills.length);
       renderSkillChip();
@@ -3109,14 +3345,15 @@ let openNewChatDialog = () => {};
 function recentWorkingFolders() {
   try {
     const paths = JSON.parse(store.get('il-recent-working-folders', '[]'));
-    return Array.isArray(paths) ? paths.filter(path => typeof path === 'string') : [];
+    return Array.isArray(paths) ? paths.filter(path => typeof path === 'string').map(cleanFolderPath) : [];
   } catch { return []; }
 }
 
 function rememberWorkingFolder(path) {
-  const normalized = String(path || '').trim();
+  const normalized = cleanFolderPath(path);
   if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(normalized) || isCompanionWorkingFolder(normalized)) return;
-  const paths = [normalized, ...recentWorkingFolders().filter(item => item.toLowerCase() !== normalized.toLowerCase())].slice(0, 6);
+  const key = folderKey(normalized);
+  const paths = [normalized, ...recentWorkingFolders().filter(item => folderKey(item) !== key)].slice(0, 6);
   store.set('il-recent-working-folders', JSON.stringify(paths));
 }
 
@@ -3125,19 +3362,22 @@ try { ['il-usage-details', 'il-collapsed-teams', 'il-recent-collapsed', 'il-chat
 
 function recentFolderChoices(limit = 6) {
   const seen = new Set();
-  return [
+  const out = [];
+  for (const path of [
     ...recentWorkingFolders(),
     state.chat?.cwd,
     state.chatCwd,
     ...state.threads.map(thread => thread.cwd || thread.raw?.workingDirectory || thread.raw?.working_directory || thread.raw?.directory),
-  ].filter(path => {
-    const value = typeof path === 'string' ? path.trim() : '';
-    if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(value) || isCompanionWorkingFolder(value)) return false;
-    const key = value.replace(/[\\/]+$/, '').replaceAll('/', '\\').toLowerCase();
-    if (seen.has(key)) return false;
+  ]) {
+    const value = typeof path === 'string' ? cleanFolderPath(path) : '';
+    if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(value) || isCompanionWorkingFolder(value)) continue;
+    const key = folderKey(value);
+    if (seen.has(key)) continue;
     seen.add(key);
-    return true;
-  }).slice(0, limit);
+    out.push(value);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 let startChatInFolder = async () => {};
 // Home composer: start a chat in a folder with this first message; true when
@@ -3147,8 +3387,7 @@ let startChatWithDraft = async () => false;
 function isCompanionWorkingFolder(path) {
   const companion = state.runtime.folder;
   if (!path || !companion) return false;
-  const normalize = value => String(value).replace(/[\\/]+$/, '').replaceAll('/', '\\').toLowerCase();
-  return normalize(path) === normalize(companion);
+  return folderKey(path) === folderKey(companion);
 }
 
 /* Wire the workspace interactions once. This used to live inside
@@ -3518,11 +3757,11 @@ async function sendFeedbackForm() {
   if (!state.connected) { toast('Starting the local service…', 'info'); startRuntime(false); return; }
   if (button) { button.disabled = true; button.textContent = 'Sending…'; }
   try {
-    const result = await sendFeedback(threadId, text);
+    const result = await sendFeedback(threadId, text, { delivery: 'queue', messageId: crypto.randomUUID() });
     setText('#feedback-state', result?.detail || 'Sent.');
     store.set('il-feedback-sent', '1');
     const thread = threadById(threadId);
-    store.set(FEEDBACK_HISTORY_KEY, JSON.stringify(recordFeedback(feedbackHistory(), { text, threadId, title: thread ? sessionTitle(thread) : '', at: Date.now() })));
+    store.set(FEEDBACK_HISTORY_KEY, JSON.stringify(recordFeedback(feedbackHistory(), { text, threadId, messageId: result.messageId, status: result.status === 'queued' ? 'Queued' : result.status || 'Unconfirmed', title: thread ? sessionTitle(thread) : '', at: Date.now() })));
     renderGuideSteps();
     input.value = '';
     renderFeedbackPage();
@@ -3743,6 +3982,7 @@ function claudeState() {
 
 function modelProviderFromId(id) {
   const value = String(id || '').toLowerCase();
+  if (value.startsWith('antigravity/')) return 'antigravity';
   if (value.startsWith('claude') || value.startsWith('anthropic/')) return 'claude';
   if (value.startsWith('opencode')) return 'opencode';
   return 'codex';
@@ -3779,39 +4019,40 @@ function allModels() {
   return [...map.values()];
 }
 
-function reasoningMetadataForModel(model, models) {
-  if (!model) return { options: [], defaultReasoning: '' };
-  if (model.reasoning.length || model.provider !== 'codex') {
-    return { options: model.reasoning, defaultReasoning: model.defaultReasoning };
-  }
-
-  // If Codex is temporarily offline, its model/list response is empty. OpenCode
-  // can expose the same GPT model through the Codex endpoint; reuse its exact
-  // base-model metadata until Codex's own catalog is available again.
-  const matchingModel = models.find(candidate => candidate.provider === 'opencode'
-    && candidate.raw?.modelID === model.id
-    && candidate.reasoning.length);
-  return matchingModel
-    ? { options: matchingModel.reasoning, defaultReasoning: matchingModel.defaultReasoning }
-    : { options: [], defaultReasoning: model.defaultReasoning };
+function reasoningMetadataForModel(model) {
+  return { options: model?.reasoning || [], defaultReasoning: model?.defaultReasoning || '' };
 }
 
 function modelTag(model) {
+  if (model?.provider === 'antigravity' || modelProviderFromId(model?.id) === 'antigravity') return { label: 'Antigravity', cls: 'tag-antigravity' };
   if (model?.isAgent || String(model?.id || '').startsWith('opencode-agent/')) return { label: 'OpenCode Agents', cls: 'tag-opencode-agent' };
   if (model?.provider === 'claude' || modelProviderFromId(model?.id) === 'claude') return { label: 'Claude', cls: 'tag-claude' };
   if (modelProviderFromId(model?.id) === 'opencode') return { label: 'OpenCode Models', cls: 'tag-opencode' };
   return { label: 'ChatGPT / Codex', cls: 'tag-chatgpt' };
 }
 
+function recentModels() {
+  try {
+    const raw = JSON.parse(store.get('il-recent-models', '[]'));
+    return Array.isArray(raw) ? raw.filter(id => typeof id === 'string' && id) : [];
+  } catch { return []; }
+}
+
+function rememberModel(id) {
+  if (!id) return;
+  const list = [id, ...recentModels().filter(item => item !== id)].slice(0, 6);
+  store.set('il-recent-models', JSON.stringify(list));
+}
+
 function ensureSelectedModel() {
   const models = allModels().filter(model => !model.addon);
   if (!models.length) return null;
-  if (!state.selectedModel || !models.some(model => model.id === state.selectedModel)) {
+  if (!state.selectedModel) {
     const first = models.find(model => modelProviderFromId(model.id) === 'codex') || models[0];
     state.selectedModel = first.id;
     store.set('il-selected-model', state.selectedModel);
   }
-  return models.find(model => model.id === state.selectedModel) || models[0];
+  return models.find(model => model.id === state.selectedModel) || null;
 }
 
 // A model the companion says is out of usage right now (Codex: every model;
@@ -3825,6 +4066,7 @@ function selectModel(id) {
   state.selectedModel = id;
   store.set('il-selected-model', id);
   store.set(`il-model-${modelProviderFromId(id)}`, id);
+  rememberModel(id);
   renderHome();
   renderHomeComposer();
   renderChatModelSelect();
@@ -3858,21 +4100,91 @@ function renderHome() {
     const models = allModels();
     $('#model-catalog').hidden = !models.length;
     setText('#model-catalog-title', `Browse all ${models.length} models`);
+    const blockCtx = { providers: state.providers || [], usageBlocks: state.usageBlocks || [] };
     const rows = models.map(model => {
       const provider = providerById(model.provider);
       const connected = state.connected && Boolean(provider?.chatReady || provider?.connected ||
         (model.provider === 'codex' && state.codexAccount?.type));
-      const selectable = connected && !model.addon;
-      const current = selectable && model.id === state.selectedModel;
-      const status = model.addon ? 'Add-on' : current ? 'Selected' : connected ? 'Available' : 'Unavailable';
+      const blocked = connected ? providerBlocked(blockCtx, model.provider, model.id) : '';
+      const selectable = connected && !model.addon && !blocked;
+      const current = connected && !model.addon && model.id === state.selectedModel;
+      const status = model.addon ? 'Add-on' : blocked || (current ? 'Selected' : connected ? 'Available' : 'Unavailable');
       const name = provider?.name || modelTag(model).label;
-      return `<div class="model-row"><strong>${esc(model.displayName)}</strong><span>${esc(name)}</span><span>${status}</span>${selectable ? `<button type="button" class="btn tiny" data-model-id="${esc(model.id)}" ${current ? 'disabled' : ''}>Use model</button>` : ''}</div>`;
+      return `<div class="model-row"><strong>${esc(model.displayName)}${modelBadgeMarkup(model)}</strong><span>${esc(name)}</span><span>${esc(status)}</span>${selectable ? `<button type="button" class="btn tiny" data-model-id="${esc(model.id)}" ${current ? 'disabled' : ''}>Use model</button>` : ''}</div>`;
     }).join('');
     if (modelHost.dataset.rows !== rows) {
       modelHost.innerHTML = rows;
       modelHost.dataset.rows = rows;
     }
   }
+}
+
+const busyProviderActions = new Map();
+
+function providerQuotaWindows(providerId) {
+  const formatReset = ms => {
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const d = new Date(ms);
+    if (!Number.isFinite(d.getTime()) || d.getTime() <= Date.now()) return '';
+    const sameDay = d.toDateString() === new Date().toDateString();
+    const when = sameDay
+      ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const left = limitCountdown(ms);
+    return left ? `Resets ${when} · in ${left}` : `Resets ${when}`;
+  };
+  const out = [];
+  if (providerId === 'codex') {
+    const limits = state.rateLimits?.rateLimits || state.rateLimits;
+    for (const key of ['primary', 'secondary']) {
+      const item = limits?.[key];
+      if (!item || (item.usedPercent ?? item.used_percent) == null) continue;
+      const used = Math.max(0, Math.min(100, Math.round(Number(item.usedPercent ?? item.used_percent ?? 0))));
+      const left = 100 - used;
+      const mins = Number(item.windowDurationMins ?? item.window_minutes ?? 0);
+      const label = mins >= 10_000 ? 'Weekly usage' : mins >= 60 ? `${Math.round(mins / 60)}-hour usage` : key === 'primary' ? '5-hour usage' : 'Weekly usage';
+      const rawReset = Number(item.resetsAt ?? item.resets_at ?? 0);
+      const resetsAt = rawReset > 1e12 ? rawReset : rawReset > 0 ? rawReset * 1000 : 0;
+      const tone = used >= 100 ? 'err' : used >= 80 ? 'warn' : 'ok';
+      out.push({ label, usedPercent: used, leftPercent: left, resetText: formatReset(resetsAt), tone });
+    }
+  } else if (providerId === 'claude') {
+    const limits = accountsController?.getClaudeLimits?.() ?? accountsController?.claudeLimits?.();
+    if (limits) {
+      for (const [key, label] of [
+        ['five_hour', '5-hour usage'],
+        ['seven_day', 'Weekly usage'],
+        ['seven_day_opus', 'Weekly Opus usage'],
+        ['seven_day_sonnet', 'Weekly Sonnet usage'],
+      ]) {
+        const item = limits[key];
+        if (!item) continue;
+        const resetMs = item.resetsAt ? new Date(item.resetsAt).getTime() : 0;
+        if (resetMs > 0 && resetMs <= Date.now()) continue;
+        const limited = item.status === 'rejected';
+        const percent = item.usedPercent == null ? NaN : Number(item.usedPercent);
+        if (!Number.isFinite(percent) && !limited && !(resetMs > Date.now())) continue;
+        const used = Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.round(percent))) : (limited ? 100 : 0);
+        const left = 100 - used;
+        const tone = used >= 100 || limited ? 'err' : used >= 80 ? 'warn' : 'ok';
+        out.push({
+          label,
+          usedPercent: used,
+          leftPercent: left,
+          leftText: Number.isFinite(percent) || limited ? `${left}% left` : 'Within limit',
+          resetText: formatReset(resetMs),
+          tone,
+        });
+      }
+    }
+  }
+  if (!out.length) {
+    const block = (state.usageBlocks || []).find(b => b.provider === providerId && b.resetAt > Date.now() && (!b.model || b.key === providerId));
+    if (block) {
+      out.push({ label: 'Usage window', usedPercent: 100, leftPercent: 0, resetText: formatReset(block.resetAt), tone: 'err' });
+    }
+  }
+  return out;
 }
 
 // Agent connections (Figma 25:1886): one card per coding agent.
@@ -3897,23 +4209,52 @@ function renderAgentCards() {
   }
   const selected = allModels().find(model => model.id === state.selectedModel);
   const accounts = accountsController?.accounts() || [];
-  const order = ['claude', 'codex', 'opencode'];
-  const providers = [...state.providers].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const order = ['codex', 'claude', 'opencode', 'antigravity'];
+  const providers = [...state.providers].sort((a, b) => {
+    const ia = order.indexOf(a.id);
+    const ib = order.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  const exhaustedIds = new Set(
+    providers
+      .filter(p => providerQuotaWindows(p.id).some(q => q.usedPercent >= 100))
+      .map(p => p.id),
+  );
+  syncConnectionMaps(providers, { exhaustedIds });
   const markup = providers.map(provider => {
     const activeAccount = accounts.find(account => account.provider === provider.id && account.active);
+    const limits = providerQuotaWindows(provider.id);
     const card = agentCard(provider, {
       defaultModel: selected?.provider === provider.id ? selected.displayName : '',
-      accountLabel: provider.id === 'claude' ? activeAccount?.label || '' : '',
+      accountLabel: (provider.id === 'claude' || provider.id === 'antigravity') ? activeAccount?.label || '' : '',
       usage: usageSummary?.[provider.id]?.week || null,
+      limits,
     });
-    const rows = card.rows.map(row => `<div><dt>${esc(row.label)}</dt><dd title="${esc(row.value)}">${esc(row.value)}</dd></div>`).join('');
+    const quotas = card.limits?.length
+      ? `<div class="agent-card-quotas">${card.limits.map(raw => {
+        const q = formatCompactQuota(raw);
+        return `<div class="agent-quota" data-tone="${q.tone}"><div class="agent-quota-head"><span class="agent-quota-label">${esc(q.shortLabel)}</span><span class="agent-quota-sep" aria-hidden="true">·</span><b>${esc(q.valueText)}</b>${q.resetText ? `<small class="agent-quota-reset" title="${esc(q.resetText)}">${esc(q.resetText)}</small>` : ''}</div><div class="agent-quota-bar"><i style="width:${q.usedPercent}%"></i></div></div>`;
+      }).join('')}</div>`
+      : '';
+    const rows = card.rows.map(row => {
+      if (row.label === 'Install') {
+        return `<div class="agent-row-install"><dt>${esc(row.label)}</dt><dd><div class="inline-install-cmd"><code title="${esc(row.value)}">${esc(row.value)}</code><button type="button" class="inline-copy-btn" data-copy-inline="${esc(row.value)}" aria-label="Copy install command" title="Copy"><svg class="ic ic-copy" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic ic-check" aria-hidden="true"><use href="#i-check"/></svg></button></div></dd></div>`;
+      }
+      return `<div><dt>${esc(row.label)}</dt><dd title="${esc(row.value)}">${esc(row.value)}</dd></div>`;
+    }).join('');
     // The first action is the card's button (primary when it is the next
     // step); the rest are quiet text buttons, as in the design.
     const actions = card.actions.map((action, index) => {
       const tone = index === 0 ? (action.primary ? ' primary' : '') : ' quiet';
+      const busyLabel = !action.href ? busyProviderActions.get(action.action) : null;
+      const busyAttrs = busyLabel ? ' disabled aria-busy="true"' : '';
+      const busyClass = busyLabel ? ' is-loading' : '';
+      const labelMarkup = busyLabel
+        ? `<span class="btn-spinner" aria-hidden="true"></span><span>${esc(busyLabel)}</span>`
+        : esc(action.label);
       return action.href
         ? `<a class="btn${tone}" href="${esc(action.href)}" target="_blank" rel="noopener noreferrer">${esc(action.label)}</a>`
-        : `<button type="button" class="btn${tone}" data-provider-action="${esc(action.action)}"${action.value ? ` data-value="${esc(action.value)}"` : ''}>${esc(action.label)}</button>`;
+        : `<button type="button" class="btn${tone}${busyClass}" data-provider-action="${esc(action.action)}"${action.value ? ` data-value="${esc(action.value)}"` : ''}${busyAttrs}>${labelMarkup}</button>`;
     }).join('');
     return `<article class="agent-card" data-provider="${esc(card.id)}">
       <header class="agent-card-head">
@@ -3921,7 +4262,8 @@ function renderAgentCards() {
         <div class="agent-card-name"><strong>${esc(card.name)}</strong>${card.version ? `<small>${esc(card.version)}</small>` : ''}</div>
         <span class="agent-card-status" data-tone="${card.status.tone}"><i aria-hidden="true"></i>${esc(card.status.label)}</span>
       </header>
-      <p class="agent-card-desc">${esc(card.description)}</p>
+      <p class="agent-card-desc" title="${esc(card.description)}">${esc(card.description)}</p>
+      ${quotas}
       ${rows ? `<dl class="agent-card-rows">${rows}</dl>` : ''}
       <div class="agent-card-actions">${actions}</div>
     </article>`;
@@ -3929,6 +4271,36 @@ function renderAgentCards() {
   if (host.dataset.cards !== markup) {
     host.innerHTML = markup;
     host.dataset.cards = markup;
+  }
+  if (!host.dataset.linked) {
+    host.dataset.linked = '1';
+    const map = $('#view-agents .ob-linkmap');
+    const setHighlight = id => {
+      if (!map) return;
+      if (id) map.dataset.highlight = id;
+      else delete map.dataset.highlight;
+      for (const el of map.querySelectorAll('[data-rail], [data-agent-node]')) {
+        const key = el.dataset.rail || el.dataset.agentNode;
+        el.classList.toggle('is-highlighted', Boolean(id && key === id));
+      }
+      layoutConnectionBus(map);
+    };
+    host.addEventListener('pointerover', event => {
+      const card = event.target.closest('.agent-card[data-provider]');
+      if (card) setHighlight(card.dataset.provider);
+    });
+    host.addEventListener('pointerleave', () => setHighlight(''));
+    map?.addEventListener('click', event => {
+      const node = event.target.closest('[data-agent-node]');
+      if (!node) return;
+      const target = host.querySelector(`.agent-card[data-provider="${node.dataset.agentNode}"]`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      target.classList.remove('is-spotlight');
+      void target.offsetWidth;
+      target.classList.add('is-spotlight');
+      setTimeout(() => target.classList.remove('is-spotlight'), 1200);
+    });
   }
 }
 
@@ -4242,12 +4614,10 @@ function limitCountdown(resetAt) {
   return `${minutes}m`;
 }
 
-function renderLimitNotice() {
-  const chatBound = state.currentView === 'chat' && Boolean(state.chat?.threadId);
-  const selectedChatModel = composerModelId();
-  const model = selectedChatModel || (!chatBound ? state.selectedModel : '') || 'default';
-  const provider = modelProviderFromId(model) || (chatBound ? state.chat?.provider : null) || 'codex';
-  const modelLabel = model === 'default' ? `${providerLabel(provider)} model` : model;
+function resolveModelNotice(model, providerOverride, { allowDismiss = false } = {}) {
+  const provider = modelProviderFromId(model) || providerOverride || 'codex';
+  const entry = allModels().find(item => item.id === model);
+  const modelLabel = entry?.displayName?.replace(/^\[[^\]]+\]\s*/, '') || (model === 'default' ? `${providerLabel(provider)} model` : model);
   const isCodex = provider === 'codex';
   const accountActive = Boolean(state.codexAccount?.type || providerById('codex')?.connected);
   let record = isCodex && !accountActive ? null : parseLimitRecord(model);
@@ -4278,26 +4648,59 @@ function renderLimitNotice() {
   }
   const expired = Boolean(record?.resetAt && record.resetAt <= Date.now());
   if (expired) store.del(limitKey(model));
-  const dismissKey = limitDismissKey(model);
+  const dismissKey = allowDismiss ? limitDismissKey(model) : '';
   const active = expired || (dismissKey && store.get(dismissKey, '') === 'true') ? null : record;
-  const isCodexRecord = active?.provider === 'codex' || (!active?.provider && isCodex);
-  const windowLabel = isCodexRecord && active?.window === 'weekly' ? 'Weekly limit' : isCodexRecord && active?.window === 'five' ? '5-hour limit' : 'Usage limit';
-  const countdown = isCodexRecord && active?.resetAt ? limitCountdown(active.resetAt) : '';
-  const resetTime = countdown ? new Date(active.resetAt).toLocaleString([], {
-    weekday: 'short', hour: 'numeric', minute: '2-digit',
-  }) : '';
-  const resetMessage = resetTime ? `Resets ${resetTime} (in ${countdown}).` : '';
+  if (active) {
+    const isCodexRecord = active?.provider === 'codex' || (!active?.provider && isCodex);
+    const countdown = isCodexRecord && active?.resetAt ? limitCountdown(active.resetAt) : '';
+    const resetTime = countdown ? new Date(active.resetAt).toLocaleString([], {
+      weekday: 'short', hour: 'numeric', minute: '2-digit',
+    }) : '';
+    const resetMessage = resetTime ? `Resets ${resetTime} (in ${countdown}).` : '';
+    const shortReason = /credits/i.test(active?.message || '') ? 'needs usage credits' : 'usage limit reached';
+    const resetShort = active?.resetAt && active.resetAt > Date.now()
+      ? `resets ${new Date(active.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+    return {
+      title: /credits/i.test(active?.message || '') ? 'Needs credits' : 'Out of usage',
+      message: [`${modelLabel} ${shortReason}`, resetShort].filter(Boolean).join(' · '),
+      tooltip: [active.message, resetMessage].filter(Boolean).join(' '),
+    };
+  }
+  if (state.connected && state.providers?.length && model !== 'default') {
+    const reason = providerBlocked({ providers: state.providers, usageBlocks: state.usageBlocks || [] }, provider, model);
+    if (reason) {
+      const info = providerById(provider);
+      return {
+        title: 'Unavailable',
+        message: `${modelLabel} is ${reason}. Switch models to continue.`,
+        tooltip: info?.detail || '',
+      };
+    }
+  }
+  return null;
+}
+
+function renderLimitNotice() {
+  const chatBound = state.currentView === 'chat' && Boolean(state.chat?.threadId);
+  const selectedChatModel = composerModelId();
+  const chatModel = selectedChatModel || (!chatBound ? state.selectedModel : '') || 'default';
+  const chatState = resolveModelNotice(chatModel, chatBound ? state.chat?.provider : null, { allowDismiss: true });
 
   const notice = $('#chat-limit-notice');
-  if (notice) notice.hidden = !active;
-  // Short and complete: what is out, and when it comes back. The provider's
-  // full wording stays in the tooltip.
-  const shortReason = /credits/i.test(active?.message || '') ? 'needs usage credits' : 'usage limit reached';
-  const resetShort = active?.resetAt && active.resetAt > Date.now()
-    ? `resets ${new Date(active.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
-  setText('#chat-limit-message', active ? [`${modelLabel} ${shortReason}`, resetShort].filter(Boolean).join(' · ') : '');
+  if (notice) notice.hidden = !chatState;
+  setText('#chat-limit-notice-title', chatState?.title || 'Out of usage');
+  setText('#chat-limit-message', chatState?.message || '');
   const limitMessage = $('#chat-limit-message');
-  if (limitMessage) limitMessage.title = active ? [active.message, resetMessage].filter(Boolean).join(' ') : '';
+  if (limitMessage) limitMessage.title = chatState?.tooltip || '';
+
+  const homeModel = state.selectedModel || 'default';
+  const homeState = homeModel !== 'default' ? resolveModelNotice(homeModel, null, { allowDismiss: false }) : null;
+  const homeNotice = $('#home-limit-notice');
+  if (homeNotice) homeNotice.hidden = !homeState;
+  setText('#home-limit-title', homeState?.title || 'Out of usage');
+  setText('#home-limit-message', homeState?.message || '');
+  const homeMessage = $('#home-limit-message');
+  if (homeMessage) homeMessage.title = homeState?.tooltip || '';
 
   /* Banner removed — usage info is already in the composer notice */
   const banner = $('#chat-limit-banner');
@@ -4321,6 +4724,16 @@ function recordUsageLimit(error, model) {
   const resetAt = detected?.resetAt || (keepPrevious ? previous.resetAt : null) || (fallback ? Date.now() + fallback : null);
   store.set(key, JSON.stringify({ message, at: Date.now(), resetAt: isCodex ? resetAt : null, window, provider }));
   renderLimitNotice();
+  const blockReset = (isCodex ? resetAt : null) || (Date.now() + 30 * 60 * 1000);
+  const nextBlock = {
+    key: provider === 'claude' && /credits/i.test(message) ? `claude:${model || 'default'}` : provider,
+    provider,
+    model: provider === 'claude' && /credits/i.test(message) ? model || null : null,
+    resetAt: blockReset,
+    error: message,
+  };
+  state.usageBlocks = [...(state.usageBlocks || []).filter(item => item.key !== nextBlock.key), nextBlock];
+  announceProviderAlerts();
   return true;
 }
 
@@ -4359,16 +4772,17 @@ function mountComposer() {
 function syncChatEffort() {
   const slider = $('#chat-reasoning');
   const option = chatEfforts[slider.valueAsNumber];
-  setText('#chat-reasoning-value', option?.label || '');
-  setText('#chat-model-effort', slider.closest('.chat-reasoning-control')?.hidden ? '' : option?.label || '');
-  slider.setAttribute('aria-valuetext', option?.accessibleLabel || option?.label || '');
+  const label = slider.dataset.recorded || option?.label || '';
+  setText('#chat-reasoning-value', label);
+  setText('#chat-model-effort', slider.closest('.chat-reasoning-control')?.hidden ? '' : label);
+  slider.setAttribute('aria-valuetext', slider.dataset.recorded || option?.accessibleLabel || label);
   const control = slider.closest('.chat-reasoning-control');
   control.dataset.effort = option?.value || '';
   for (const [index, stop] of [...control.querySelectorAll('.reasoning-stops span')].entries()) {
     stop.classList.toggle('active', index <= slider.valueAsNumber);
   }
   for (const chip of control.querySelectorAll('.effort-chip')) {
-    const on = Number(chip.dataset.index) === slider.valueAsNumber;
+    const on = !slider.dataset.recorded && Number(chip.dataset.index) === slider.valueAsNumber;
     chip.classList.toggle('active', on);
     chip.setAttribute('aria-checked', String(on));
   }
@@ -4701,23 +5115,35 @@ function wireDictation(micButton, input, form) {
 
 // Places a popover above its anchor, as the main composer's menus are placed.
 function placePopoverAbove(menu, anchor, { width, align = 'right' } = {}) {
-  if (!menu || !anchor) return;
+  if (!menu || !anchor || !anchor.isConnected || !anchor.getClientRects().length) return;
+  closeOtherUsagePopovers(null);
   const rect = getZoomedRect(anchor);
   const viewport = getZoomedViewport();
+  const z = getZoomFactor();
+  const measuredW = menu.getBoundingClientRect().width / z;
+  const menuW = Math.min(width || (measuredW > 40 ? measuredW : 304), viewport.width - 16);
+  const preferredLeft = align === 'left' ? rect.left : rect.right - menuW;
+  const left = Math.max(8, Math.min(preferredLeft >= 8 ? preferredLeft : rect.left, viewport.width - menuW - 8));
+  const spaceAbove = rect.top - 14;
+  const spaceBelow = viewport.height - rect.bottom - 14;
+  const openUp = spaceAbove >= 260 || spaceAbove >= spaceBelow;
+  const room = Math.min(440, Math.max(120, Math.floor(openUp ? spaceAbove : spaceBelow)));
   Object.assign(menu.style, {
-    position: 'fixed', margin: '0', top: 'auto',
-    bottom: Math.max(12, viewport.height - rect.top + 6) + 'px',
-    left: align === 'left' ? Math.max(12, rect.left) + 'px' : 'auto',
-    right: align === 'right' ? Math.max(12, viewport.width - rect.right) + 'px' : 'auto',
-    maxHeight: Math.min(460, Math.max(120, rect.top - 20)) + 'px',
-    ...(width ? { width: width + 'px' } : {}),
+    position: 'fixed',
+    margin: '0',
+    left: Math.round(left) + 'px',
+    right: 'auto',
+    top: openUp ? 'auto' : Math.max(8, Math.round(rect.bottom + 6)) + 'px',
+    bottom: openUp ? Math.max(8, Math.round(viewport.height - rect.top + 6)) + 'px' : 'auto',
+    maxHeight: room + 'px',
+    ...(width ? { width: Math.min(width, Math.floor(viewport.width - 16)) + 'px' } : {}),
   });
 }
 
 // What a docked chat borrows from the main chat (see chat-pane.js).
 function dockedChatSurface() {
   return {
-    markup: PRISTINE_MARKUP,
+    markup: PRISTINE_MARKUP, renderMessageQueue, handleQueueAction,
     api, store, toast, esc, errorMessage, navigate, icon,
     cwd: () => state.chat?.cwd || state.chatCwd || homeFolder() || state.runtime?.folder || '',
     connected: () => state.connected,
@@ -4726,11 +5152,11 @@ function dockedChatSurface() {
     logo: providerLogoMarkup,
     tag: modelTag,
     groupOf: model => model.isAgent ? 'opencode-agent' : modelProviderFromId(model.id),
-    permission: modelId => {
+    permission: (modelId, chat) => {
       const provider = modelId ? modelProviderFromId(modelId) : '';
       const value = providerPermissionValue(provider);
       const level = currentLevel(provider, value);
-      return level ? { provider, label: level.label, hint: level.hint, markup: permissionMenuMarkup(provider, value, esc) } : null;
+      return level ? { provider, label: level.label, hint: level.hint, markup: permissionMenuMarkup(provider, value, esc, chat) } : null;
     },
     reasoningFor: reasoningMetadataForModel,
     recordedModel: (chat, threadId) => {
@@ -4870,14 +5296,22 @@ function currentWorkspaceTarget() {
   return cwd ? { cwd, title: basename(cwd), state: workspaceFolder ? null : state.chat?.state } : null;
 }
 
-function resolveReadableDocTarget(rawPath) {
+function resolveReadableDocTarget(rawPath, { preferredCwd = '' } = {}) {
   if (typeof rawPath !== 'string') return null;
   const cleaned = rawPath.trim().replace(/(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$/i, '');
   if (!isReadableDocPath(cleaned)) return null;
   const candidates = [];
+  const seen = new Set();
   const pushRoot = (root) => {
-    if (typeof root === 'string' && root.trim() && !candidates.includes(root.trim())) candidates.push(root.trim());
+    if (typeof root !== 'string') return;
+    const trimmed = root.trim();
+    if (!trimmed) return;
+    const key = trimmed.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(trimmed);
   };
+  pushRoot(preferredCwd);
   pushRoot(currentWorkspaceTarget()?.cwd);
   pushRoot(state.chat?.cwd);
   pushRoot(state.chatCwd);
@@ -4892,14 +5326,14 @@ function resolveReadableDocTarget(rawPath) {
       const prefix = `${normRoot.toLowerCase()}/`;
       if (lowerFile.startsWith(prefix)) {
         const rel = normalized.slice(normRoot.length + 1);
-        if (rel && !rel.includes('..')) return { cwd: root, path: rel };
+        if (rel && !rel.includes('..')) return { cwd: root, path: rel, fallbackCwds: [] };
       }
     }
     return null;
   }
   const rel = normalized.replace(/^\.\/+/, '');
   if (!rel || rel.startsWith('/') || rel.includes('..') || !candidates.length) return null;
-  return { cwd: candidates[0], path: rel };
+  return { cwd: candidates[0], path: rel, fallbackCwds: candidates.slice(1) };
 }
 
 window.openDocReader = (path, cwd) => {
@@ -4911,6 +5345,47 @@ window.openDocReader = (path, cwd) => {
 function syncWorkspaceTarget(target = currentWorkspaceTarget()) {
   if (target) persistWorkspaceTarget(target);
   paneDock?.syncWorkspace(target);
+}
+
+let changesRequest = 0;
+let lastChangesKey = '';
+let changesReadAt = 0;
+function showChangeCount(folder, count) {
+  const button = $('#chat-changes');
+  if (!folder || button?.dataset.folder !== folder || !button.querySelector('b')) return;
+  button.querySelector('b').textContent = count > 999 ? '999+' : String(count);
+  const label = 'Review changes · ' + count + (count === 1 ? ' file' : ' files');
+  button.setAttribute('aria-label', label);
+  button.dataset.tooltip = label;
+  changesReadAt = Date.now();
+}
+function updateChangesAction(chat, cwd) {
+  const button = $('#chat-changes');
+  if (!button) return;
+  button.hidden = !cwd || !state.connected;
+  const key = JSON.stringify([chat?.threadId,cwd,chat?.state,state.connected]);
+  if (key === lastChangesKey && Date.now() - changesReadAt < 15000) return;
+  changesReadAt = Date.now();
+  lastChangesKey = key;
+  const request=++changesRequest;
+  if (button.dataset.folder !== cwd || !button.querySelector('b')) {
+    button.dataset.folder = cwd || '';
+    button.innerHTML = icon('code') + '<span>Changes</span><b></b>';
+    button.setAttribute('aria-label','Review changes');
+    button.dataset.tooltip = 'Review changes in ' + cwd;
+  }
+  if (button.hidden) return;
+  button.onclick = () => showWorkspace(null,cwd);
+  if (state.currentView !== 'chat') {lastChangesKey='';return;}
+  setTimeout(async()=>{
+    if (document.hidden || state.currentView!=='chat' || request!==changesRequest) return;
+    try {
+      const result=await api('/workspace/changes?' + new URLSearchParams({cwd,summary:'1'}));
+      if(request === changesRequest && Array.isArray(result.files)) {
+        showChangeCount(cwd, result.files.length);
+      }
+    } catch { /* Other folders can still be browsed in Project. */ }
+  },400);
 }
 
 function showWorkspace(run = null, folder = '') {
@@ -4970,6 +5445,12 @@ function wireSplitView() {
     createWorkspace: (body, _actions, hooks) => {
       const controller = createWorkspacePane(body, {
         api, icon, store, target: currentWorkspaceTarget() || savedWorkspaceTarget(), onChooseFolder: chooseWorkspaceFolder,
+        onChanges: (target, count) => {
+          if (target?.cwd && !target.runId && $('#chat-changes')?.dataset.folder === target.cwd) {
+            changesRequest++;
+            showChangeCount(target.cwd, count);
+          }
+        },
         onReview: result => {
           if (result.action === 'discard' && workspaceRun?.id === result.runId) {
             workspaceRun = { ...workspaceRun, worktreeRemoved: true };
@@ -5207,16 +5688,24 @@ function wireSplitView() {
   }
 
   // Native drag sources keep normal click and keyboard navigation intact.
-  const sourceSelector = '#sidebar .nav-item[data-view], #sidebar [data-recent-chat], #chat-history-list [data-chat-id]';
-  const markDragSources = () => {
-    document.querySelectorAll(sourceSelector).forEach(item => {
+  const sourceSelector = '.nav-item[data-view], [data-recent-chat], [data-chat-id]';
+  const markDragSources = (scope = document) => {
+    scope.querySelectorAll(sourceSelector).forEach(item => {
       if (item.dataset.view && !['home', 'chat', 'runs', 'sessions', 'agents', 'tools', 'voice', 'feedback', 'guide'].includes(item.dataset.view)) return;
-      item.draggable = true;
+      if (!item.draggable) item.draggable = true;
     });
   };
-  markDragSources();
   for (const host of [$('#sidebar'), $('#chat-history-list')]) {
-    if (host) new MutationObserver(markDragSources).observe(host, { childList: true, subtree: true });
+    if (!host) continue;
+    markDragSources(host);
+    let dragRaf = 0;
+    new MutationObserver(() => {
+      if (dragRaf) return;
+      dragRaf = requestAnimationFrame(() => {
+        dragRaf = 0;
+        markDragSources(host);
+      });
+    }).observe(host, { childList: true, subtree: true });
   }
   let dragging = '';
   let dropTarget = null;
@@ -5401,6 +5890,25 @@ const trackedTranscriptScrollers = new WeakSet();
 function ensureTranscriptScrollTracking(scroller) {
   if (!scroller || trackedTranscriptScrollers.has(scroller)) return;
   trackedTranscriptScrollers.add(scroller);
+  let collapseFrame = 0;
+  scroller.addEventListener('scroll', () => {
+    if (collapseFrame) return;
+    collapseFrame = requestAnimationFrame(() => {
+      collapseFrame = 0;
+      const expanded = scroller.querySelectorAll('details.turn-activity[open]');
+      if (!expanded.length || !scroller.clientHeight) return;
+      const viewport = scroller.getBoundingClientRect();
+      const outside = [...expanded].filter(group => {
+        const bounds = group.getBoundingClientRect();
+        return bounds.bottom <= viewport.top || bounds.top >= viewport.bottom;
+      });
+      if (!outside.length) return;
+      const anchor = [...scroller.querySelectorAll('.chat-inner > [data-key]')].find(row => row.getBoundingClientRect().bottom > viewport.top);
+      const before = anchor?.getBoundingClientRect().top;
+      for (const group of outside) group.open = false;
+      if (anchor) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
+    });
+  }, {passive:true});
   scroller.addEventListener('scroll', () => {
     const distanceFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     // Rows added or removed above the viewport move scrollTop (scroll
@@ -5431,7 +5939,7 @@ function ensureTranscriptScrollTracking(scroller) {
     if (scroller.id === 'chat-messages') {
       const btn = $('#chat-scroll-bottom');
       if (btn) {
-        btn.hidden = scroller.dataset.userScrolledUp !== 'true';
+        btn.hidden = scroller.dataset.userScrolledUp !== 'true' && !btn.dataset.latest;
         // Sit just above the composer, whatever its height.
         const form = $('#chat-form');
         const host = btn.offsetParent;
@@ -5496,6 +6004,8 @@ function resolveMessageProvider(message, index, allMessages, chatProvider) {
     || modelProviderFromId(composerModelId());
 }
 
+let inboxJson = store.get('il-chat-inbox', '{}');
+let historyMarkup = '';
 function renderChatHistory() {
   paneDock?.refreshTitles();
   const host = $('#chat-history-list');
@@ -5506,9 +6016,22 @@ function renderChatHistory() {
   const filter = $('#chat-history-filter .seg-btn.active')?.dataset.chatFilter || 'all';
 
   const currentId = state.chat?.threadId;
+  const visible = !document.hidden && state.currentView === 'chat' && $('#chat-messages')?.dataset.userScrolledUp !== 'true';
+  let previous;
+  try { previous = JSON.parse(inboxJson); } catch { previous = {}; }
+  const inbox = updateInbox(previous,state.threads.map(thread => ({
+    id:thread.id, time:historyDate(thread)?.getTime() || 0, active:isActive(thread)
+  })), visible && state.chat?.messages?.length ? currentId : '');
+  const next = JSON.stringify(inbox.state);
+  if (next !== inboxJson) { inboxJson = next; store.set('il-chat-inbox', next); }
+  const unread = new Set(inbox.unread);
+  const approvals = new Set(state.approvals.map(item => item.params?.threadId).filter(Boolean));
+  const needsInput = thread => approvals.has(thread.id) || needsAttention(thread) || thread.raw?.team?.relay?.awaiting === 'confirmation'
+    || (currentId === thread.id && state.chat?.team?.relay?.awaiting === 'confirmation');
   const matches = state.threads.filter(thread => {
     if (isSubagentThread(thread) && thread.id !== currentId) return false;
     if (filter === 'active' && !isActive(thread)) return false;
+    if (filter === 'inbox' && !unread.has(thread.id) && !needsInput(thread)) return false;
     if (q) {
       const text = `${thread.title} ${thread.cwd} ${thread.id}`.toLowerCase();
       if (!text.includes(q)) return false;
@@ -5517,7 +6040,7 @@ function renderChatHistory() {
   });
   const markedId = currentId || (state.chat ? null : state.selected);
   const { items: threads, hasOlder } = historyWindow(matches, historyDate, {
-    keep: thread => thread.id === markedId || isActive(thread) || needsAttention(thread),
+    keep: thread => thread.id === markedId || isActive(thread) || needsInput(thread) || unread.has(thread.id),
     showOlder: showOlderChats || Boolean(q),
   });
   renderHistoryToggle('#chat-show-older', hasOlder && !q, showOlderChats);
@@ -5525,7 +6048,8 @@ function renderChatHistory() {
   if (foot) foot.textContent = `${threads.length} ${threads.length === 1 ? 'chat' : 'chats'}`;
 
   if (!threads.length) {
-    const message = hasOlder ? 'No chats in the last 30 days. Show older to see more.' : q || filter !== 'all'
+    historyMarkup = '';
+    const message = filter === 'inbox' && !q ? 'All caught up.' : hasOlder ? 'No chats in the last 30 days. Show older to see more.' : q || filter !== 'all'
       ? 'No matching chats found.'
       : 'No chats found.';
     host.innerHTML = `<div class="recent-empty" style="padding:16px 8px;font-size:11px;">${esc(message)}</div>`;
@@ -5539,17 +6063,32 @@ function renderChatHistory() {
     const provider = threadProvider(thread);
     const active = isActive(thread);
     const isSelected = thread.id === markedId;
+    const attention = needsInput(thread);
+    const badge = attention ? 'Needs you' : active ? 'Working' : unread.has(thread.id) ? 'Unread' : '';
     const title = cleanPaletteTitle(thread.title, 'Untitled chat');
     return `
-      <button type="button" class="chat-history-item provider-${esc(provider)}${active ? ' is-working' : ''}${isSelected ? ' active' : ''}" data-chat-id="${esc(thread.id)}"${isSelected ? ' aria-current="true"' : ''} aria-label="${esc(title)} · ${esc(providerLabel(provider))}" data-tooltip="${esc(thread.cwd || thread.workingDirectory || thread.directory || 'No working folder')}">
+      <button type="button" class="chat-history-item provider-${esc(provider)}${active ? ' is-working' : ''}${isSelected ? ' active' : ''}" data-chat-id="${esc(thread.id)}"${isSelected ? ' aria-current="true"' : ''} aria-label="${esc(title)} · ${esc(providerLabel(provider))}${badge ? ' · ' + badge : ''}" data-tooltip="${esc(thread.cwd || thread.workingDirectory || thread.directory || 'No working folder')}">
         <span class="chat-item-mark">${providerLogoMarkup(provider)}</span>
         <span class="chat-item-copy"><strong>${esc(title)}</strong></span>
-        <time class="session-age${active ? ' is-working' : ''}" data-session-activity>${active ? activityMark + 'Working' : esc(threadAgeLabel(thread))}</time>
+        <time class="session-age${active && !attention ? ' is-working' : ''}" data-session-activity data-inbox-state="${badge}">${active && !attention ? activityMark : ''}${badge || esc(threadAgeLabel(thread))}</time>
       </button>`;
   };
-  host.innerHTML = groupByRecency(threads, historyDate)
+  const groups = ['Needs input', 'Working', 'Unread'].map(label => ({label,items:[]}));
+  const recent = [];
+  for (const thread of threads) {
+    const bucket = needsInput(thread) ? 0 : isActive(thread) ? 1 : unread.has(thread.id) ? 2 : -1;
+    (bucket < 0 ? recent : groups[bucket].items).push(thread);
+  }
+  const markup = [...groups.filter(group => group.items.length), ...groupByRecency(recent, historyDate)]
     .map(group => `<div class="chat-history-group" role="group" aria-label="${esc(group.label)}"><div class="chat-history-group-label" aria-hidden="true">${esc(group.label)}</div>${group.items.map(renderItem).join('')}</div>`)
     .join('');
+  if (markup === historyMarkup) return;
+  const focusId = host.contains(document.activeElement) && document.activeElement.dataset.chatId;
+  const top = host.scrollTop;
+  historyMarkup = markup;
+  host.innerHTML = markup;
+  if (focusId) host.querySelector('[data-chat-id="' + CSS.escape(focusId) + '"]')?.focus({preventScroll:true});
+  host.scrollTop = top;
   requestAnimationFrame(syncChatHistoryScrollbar);
 }
 
@@ -5653,6 +6192,32 @@ function renderTeamStatus(team) {
   if (!host) return;
   if (!host.dataset.wired) {
     host.dataset.wired = '1';
+    host.addEventListener('click', async event => {
+      const button = event.target.closest('[data-team-action],[data-team-review],[data-team-thread]');
+      if (!button || button.disabled) return;
+      const panel = button.closest('.chat-team-panel');
+      const {threadId,team} = state.chat || {};
+      if (!team || panel.dataset.teamId !== team.id) return;
+      button.disabled = true;
+      try {
+        if (button.dataset.teamThread) return await openChatInMain?.(button.dataset.teamThread);
+        if (button.dataset.teamReview) {
+          const reply = await api('/runs');
+          const run = (reply.runs || reply).find(item => item.id === button.dataset.teamReview);
+          if (!run || run.worktreeRemoved) throw Error('This workspace is no longer available.');
+          if (state.chat?.threadId === threadId) showWorkspace(run);
+          return;
+        }
+        const revision = button.dataset.revision;
+        if (revision !== team.relay?.revision) throw Error('The plan has changed. Review it again.');
+        await api('/teams/control', {method:'POST', body:{teamId:team.id, threadId, revision, action:button.dataset.teamAction}});
+      } catch (error) {
+        toast(errorMessage(error,'Could not update this team.'), 'err');
+      } finally {
+        button.disabled = false;
+        if (state.chat?.threadId === threadId && button.dataset.teamAction) await loadChat(true);
+      }
+    });
     // A subagent row opening is the moment to read what it ran.
     host.addEventListener('toggle', event => {
       const row = event.target;
@@ -5678,11 +6243,14 @@ function renderTeamStatus(team) {
       : team.error ? `Team needs attention · ${team.goal || 'Shared goal'}`
         : `Planning the team · ${team.goal || 'Shared goal'}`;
   updateChatText(panel.querySelector('.chat-team-heading'), headline);
-  const teamState = team.error ? 'Needs attention' : working ? `${working} working`
+  const relay = team.relay;
+  const awaiting = relay?.awaiting;
+  const confirmPlan = awaiting === 'confirmation';
+  const teamState = confirmPlan ? 'Review assignments' : team.error ? 'Needs attention' : working ? `${working} working`
     : team.state === 'starting' && !team.members.length ? 'Getting started'
       : team.state === 'completed' ? 'Complete' : team.state === 'failed' ? 'Needs attention' : team.state || 'Ready';
   updateChatText(panel.querySelector('.chat-team-state'), teamState);
-  const signature = JSON.stringify([team.state, team.error, team.members.map(member => [member.name, member.task, member.color, member.state, member.model, member.effort, member.actualModel, member.actualEffort, member.report])]);
+  const signature = JSON.stringify([team.state, team.error, team.members, awaiting, relay?.revision, relay?.stops]);
   const list = panel.querySelector('.chat-team-members');
   if (list.dataset.signature === signature) return;
   list.dataset.signature = signature;
@@ -5692,6 +6260,32 @@ function renderTeamStatus(team) {
   const open = new Set([...list.querySelectorAll('details.team-agent[open]')].map(row => row.dataset.memberKey));
   list.innerHTML = team.members.length ? teamMembersMarkup(team.members, { esc, open, activityFor: teamActivityFor })
     : `<p class="chat-team-planning">${esc(emptyTeamMessage)}</p>`;
+  if (confirmPlan) {
+    panel.open = true;
+    for (const row of list.querySelectorAll('details.team-agent')) row.open = true;
+  }
+  if (relay?.revision) {
+    const controls = document.createElement('div');
+    controls.className = 'team-actions';
+    const add = (action,label) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn tiny';
+      button.textContent = label;
+      button.dataset.teamAction = action;
+      button.dataset.revision = relay.revision;
+      controls.append(button);
+    };
+    if (confirmPlan) add('confirm','Create worktrees and start');
+    if (awaiting === 'lead') add('lead','Stop lead');
+    if (['lead','planning','confirmation','launching','workers','stopping','stopping-lead'].includes(awaiting)) add('team','Stop team');
+    if (team.error || relay.stops?.length) {
+      const status = document.createElement('span');
+      status.textContent = [team.error, ...(relay.stops || []).map(stop => stop.name + ' · ' + (stop.error || stop.status))].filter(Boolean).join(' / ');
+      controls.append(status);
+    }
+    if (controls.childElementCount) list.prepend(controls);
+  }
   for (const row of list.querySelectorAll('details.team-agent[open][data-agent-thread]')) loadTeamActivity(row.dataset.agentThread);
 }
 
@@ -5782,10 +6376,10 @@ function renderChatCompaction(data) {
     host.classList.remove('is-fading', 'is-active');
     host.classList.add('is-error');
     host.textContent = `Context compaction failed for ${model}: ${compact.error}`;
-    host.title = compact.endedAt ? `Last compacted ${new Date(compact.endedAt).toLocaleString()}` : '';
+    host.title = toDate(compact.endedAt) ? `Last compacted ${usageDate(compact.endedAt)}` : '';
     return;
   }
-  const endedAgo = compact.endedAt ? Date.now() - Number(compact.endedAt) : Infinity;
+  const endedAgo = compact.endedAt ? Date.now() - new Date(compact.endedAt).getTime() : Infinity;
   const justFinished = lastActiveCompactionKey === key.split(':').slice(0, 2).join(':') || (endedAgo >= 0 && endedAgo < 4000);
   if (!justFinished) {
     host.hidden = true;
@@ -5795,7 +6389,7 @@ function renderChatCompaction(data) {
   host.hidden = false;
   host.classList.remove('is-active', 'is-error', 'is-fading');
   host.textContent = `Context compacted by ${model}. Continuing with refreshed context.`;
-  host.title = compact.endedAt ? `Last compacted ${new Date(compact.endedAt).toLocaleString()}` : '';
+  host.title = toDate(compact.endedAt) ? `Last compacted ${usageDate(compact.endedAt)}` : '';
   compactionFadeTimer = setTimeout(() => {
     host.classList.add('is-fading');
     compactionHideTimer = setTimeout(() => {
@@ -5886,6 +6480,14 @@ function renderChatHistoryPager(host, snapshot) {
   const start = Number(snapshot?.messageStart);
   const end = Number(snapshot?.messageEnd);
   const count = Number(snapshot?.messageCount);
+  const jump = $('#chat-scroll-bottom');
+  if (jump) {
+    const behind = count > end;
+    if (behind) jump.dataset.latest = 'Latest';
+    else delete jump.dataset.latest;
+    jump.hidden = !behind && $('#chat-messages')?.dataset.userScrolledUp !== 'true';
+    jump.setAttribute('aria-label', behind ? 'Jump to latest' : 'Scroll to bottom');
+  }
   let pager = host.querySelector('.chat-history-pager');
   const cut = Boolean(state.chat?.historyTruncated);
   if (!Number.isInteger(start) || !Number.isInteger(end) || !Number.isInteger(count) || (count <= end - start && !cut)) {
@@ -5921,7 +6523,7 @@ function renderChatHistoryPager(host, snapshot) {
   if (host.firstChild !== pager) host.prepend(pager);
 }
 
-async function openChatHistoryPage(before) {
+async function openChatHistoryPage(before, latest = false) {
   const threadId = state.selected || state.chat?.threadId;
   if (!threadId || !state.connected) return;
   chatHistoryThreadId = threadId;
@@ -5934,6 +6536,7 @@ async function openChatHistoryPage(before) {
   // A poll already in flight would make loadChat return at once and lose the click.
   for (let waited = 0; chatFetchPending && waited < 3000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
   await loadChat(true);
+  if (latest || state.chat?.threadId !== threadId) return;
   if (scroller) scroller.scrollTop = 0;
   savePageMemory('chat');
 }
@@ -5954,7 +6557,14 @@ function renderChat() {
   ensureTranscriptScrollTracking(scroller);
   if (scroller && !scroller.dataset.userDisclosureObserver && typeof ResizeObserver === 'function') {
     scroller.dataset.userDisclosureObserver = 'true';
-    new ResizeObserver(refreshChatUserMessageDisclosures).observe(scroller);
+    let disclosureRaf = 0;
+    new ResizeObserver(() => {
+      if (disclosureRaf || document.hidden || state.currentView !== 'chat') return;
+      disclosureRaf = requestAnimationFrame(() => {
+        disclosureRaf = 0;
+        if (!document.hidden && state.currentView === 'chat') refreshChatUserMessageDisclosures();
+      });
+    }).observe(scroller);
   }
   const data = state.chat;
   paneDock?.syncTerminalChat?.();
@@ -5963,22 +6573,29 @@ function renderChat() {
   const messages = chatMessages();
   // The composer names the model this chat records; refresh it whenever the
   // chat, its provider or its model changes, not only when providers reload.
-  const modelSignature = [data?.threadId, data?.provider, data?.model, data?.accountId, state.selectedModel].join('|');
+  const modelSignature = [data?.threadId, data?.provider, data?.model, data?.accountId, data?.reasoningEffort, data?.observedPermission, data?.state, state.selectedModel].join('|');
   if (modelSignature !== renderedChatModelSignature) {
     renderedChatModelSignature = modelSignature;
     renderChatModelSelect();
     accountsController?.render();
   }
+  if (!messages.length) {
+    const jump = $('#chat-scroll-bottom');
+    if (jump) { delete jump.dataset.latest; jump.hidden = true; }
+  }
   renderChatCompaction(data);
   renderTeamStatus(data?.team);
+  renderMessageQueue(data);
   renderPersistentProcesses(data);
   const selectedThread = threadById(data?.threadId || state.selected);
   const hasExistingConversation = Boolean(data?.threadId || selectedThread);
   const cwd = data?.cwd || selectedThread?.cwd || selectedThread?.workingDirectory || selectedThread?.directory || (!hasExistingConversation ? chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() }) : '') || '';
   const cwdLabel = cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd || (hasExistingConversation ? 'Folder unavailable' : 'Choose a working folder');
   setText('#chat-active-cwd', cwdLabel);
+  updateChangesAction(data,cwd);
   $('#chat-cwd-badge').title = cwd || cwdLabel;
   $('#chat-cwd-badge').setAttribute('aria-label', cwd ? `Working folder: ${cwd}` : cwdLabel);
+  accountsController?.renderChip?.();
   const working = Boolean(data && ['working', 'responding', 'running'].includes(String(data.state || '').toLowerCase()));
   const chip = $('#chat-chip');
 
@@ -6018,9 +6635,10 @@ function renderChat() {
   const status = $('#chat-working');
   status.hidden = !state.connected || !(working || state.chatBusy);
   const latest = messages.at(-1);
-  const activity = latest?.role === 'tool' && (latest.status === 'Running' || latest.text.endsWith(' started'))
-    ? latest.text.replace(/ started$/, '') : '';
-  const label = working || state.chatBusy ? (activity ? 'Working · ' + activity : 'Working…') : 'Idle';
+  const activity = latest?.role === 'tool' && (latest.status === 'Running' || latest.text?.endsWith(' started'))
+    ? latest.text?.replace(/ started$/, '') : '';
+  const label = working || state.chatBusy ? 'Working…' : 'Idle';
+  status.title = activity || '';
   writeActivityLabel(status, !status.hidden, label);
   if (!host) return;
   if (!messages.length && state.chatBusy && host.querySelector('[data-optimistic]')) return;
@@ -6034,17 +6652,17 @@ function renderChat() {
   }) : [];
   // A new chat never starts on a model that is out of usage: the first agent
   // that can still run is picked instead.
-  if (startAgents.length && state.selectedModel && modelOutOfUsage(modelProviderFromId(state.selectedModel), state.selectedModel)) {
+  if (!data?.forkPending && startAgents.length && state.selectedModel && modelOutOfUsage(modelProviderFromId(state.selectedModel), state.selectedModel)) {
     const usable = startAgents.find(agent => !agent.blocked);
     if (usable && usable.model !== state.selectedModel) { queueMicrotask(() => selectModel(usable.model)); }
   }
-  const emptyKey = 'empty:' + state.connected + ':' + chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() }) + ':' + recentFolderChoices(3).join('|') + ':' + startAgents.map(a => a.model + a.selected + a.blocked).join('|');
+  const emptyKey = 'empty:' + data?.threadId + ':' + data?.historyUnavailable + ':' + state.connected + ':' + chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() }) + ':' + recentFolderChoices(3).join('|') + ':' + startAgents.map(a => a.model + a.selected + a.blocked).join('|');
   if (!messages.length && state.chatKey === emptyKey && host.querySelector('.chat-empty')) return;
   state.chatKey = messages.length ? '' : emptyKey;
 
   if (!messages.length && state.connected && !data?.threadId) {
     // Minimal start: three recent projects and a way to pick another folder.
-    const current = String(chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() })).replace(/[\\/]+$/, '').toLowerCase();
+    const current = folderKey(chatFolder({ chat: data, chatCwd: state.chatCwd, defaultFolder: homeFolder() }));
     const folders = recentFolderChoices(3);
     const check = '<svg class="chat-start-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     host.innerHTML = `
@@ -6053,12 +6671,17 @@ function renderChat() {
         ${startAgents.length > 1 ? `<div class="chat-start-agents" role="radiogroup" aria-label="Agent">${startAgents.map(agent => `<button type="button" class="chat-start-agent${agent.selected ? ' is-selected' : ''}" role="radio" aria-checked="${agent.selected}" data-start-model="${esc(agent.model)}"><span class="chat-start-agent-logo">${providerLogoMarkup(agent.id)}</span><span class="chat-start-agent-copy"><strong>${esc(agent.name)}</strong><small>${esc(agent.label)}${agent.blocked ? ' · out of usage' : ''}</small></span>${agent.selected ? check : ''}</button>`).join('')}</div>` : ''}
         <div class="chat-start-card" role="group" aria-label="Project folder">
           ${folders.map(path => {
-            const selected = path.replace(/[\\/]+$/, '').toLowerCase() === current;
+            const selected = folderKey(path) === current;
             return `<button type="button" class="chat-start-folder${selected ? ' is-selected' : ''}" data-start-folder="${esc(path)}" title="${esc(path)}" aria-pressed="${selected}">${icon('folder')}<span>${esc(basename(path) || path)}</span>${selected ? '<svg class="chat-start-check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
           }).join('')}
           <button type="button" class="chat-start-other" data-start-folder-pick>${folders.length ? 'Choose another folder…' : 'Choose a project folder…'}</button>
         </div>
       </div>`;
+  } else if (!messages.length && data?.threadId) {
+    host.innerHTML = `<div class="chat-empty" role="status"><strong>${data.historyUnavailable ? 'Transcript unavailable' : 'No messages loaded'}</strong>
+      <p>Check the provider connection or retry this conversation.</p>
+      <button type="button" class="btn" data-retry-history>Retry</button></div>`;
+    host.querySelector('[data-retry-history]').onclick = () => loadChat();
   } else if (!messages.length) {
     host.innerHTML = `
       <div class="chat-empty">
@@ -6094,6 +6717,7 @@ function renderChat() {
 // place, so scroll position, open tool rows and text selection survive.
 // busy: a message is being sent from this chat's composer.
 // The first two times an agent starts a command, point at the Terminal pane.
+window.addEventListener('resize', () => hideCallout({instant:true}));
 const terminalHint = createTerminalHint({
   count: () => Number(store.get('il-terminal-hint', '0')) || 0,
   save: shown => store.set('il-terminal-hint', shown),
@@ -6180,16 +6804,13 @@ function renderTurnActivityRow(wrap, group, { threadId, working, busy }) {
   changed = updateChatText(titleEl, activitySummary(group)) || changed;
   changed = updateChatText(metaEl, [elapsedText || countText].filter(Boolean).join(' · ')) || changed;
 
-  if (details.dataset.userOpen === 'true') details.open = true;
-  else if (details.dataset.userOpen === 'false') details.open = false;
-  else details.open = Boolean(group.active);
-
+  // Native details owns disclosure state. Provider snapshots must never reopen it.
   const existing = new Map();
   for (const child of listEl.children) existing.set(child.dataset.actionKey, child);
   const keepKeys = new Set();
 
   group.entries.forEach(({ message, index, action }, entryIdx) => {
-    if (working) terminalHint.note(message);
+    if (working && !state.chat?.providerHistory && window.innerWidth >= 1000) terminalHint.note(message);
     const actionKey = JSON.stringify([threadId, message.id || index]);
     keepKeys.add(actionKey);
     let item = existing.get(actionKey);
@@ -6302,6 +6923,9 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
   const grouped = groupTranscriptItems(messages, { threadId: data?.threadId, working });
   const keys = grouped.map(item => item.key);
   const visibleKeys = new Set(keys);
+  const anchor = !wasFollowing && scroller?.dataset.userScrolledUp === 'true'
+    ? [...inner.children].find(row => visibleKeys.has(row.dataset.key) && row.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top) : null;
+  const anchorY = anchor?.getBoundingClientRect().top;
   const rows = new Map();
   for (const row of inner.children) rows.set(row.dataset.key, row);
   const selection = window.getSelection();
@@ -6340,9 +6964,8 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
             '<div class="turn-activity-list"></div>' +
           '</details>';
         const details = row.querySelector('.turn-activity');
-        details.addEventListener('click', event => {
-          if (!event.target.closest('summary.turn-activity-head')) return;
-          setTimeout(() => { details.dataset.userOpen = String(details.open); }, 0);
+        details.addEventListener('toggle', () => {
+          if (!details.open) for (const step of details.querySelectorAll('details[open]')) step.open = false;
         });
         changed = true;
       }
@@ -6352,6 +6975,21 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
       return;
     }
     const { message, index } = item;
+    if (message.role === 'compaction') {
+      if (!row) {
+        row = document.createElement('div');
+        row.className = 'chat-compact-marker';
+        row.dataset.key = key;
+        changed = true;
+      }
+      const at = toDate(message.at);
+      const label = at && Number.isFinite(at.getTime())
+        ? 'Context compacted · ' + at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : 'Context compacted';
+      if (row.textContent !== label) { row.textContent = label; changed = true; }
+      if (inner.children[domIndex] !== row) inner.insertBefore(row, inner.children[domIndex] || null);
+      return;
+    }
     const user = /user|human/.test(message.role);
     const providerStarted = perfParts ? performance.now() : 0;
     const prov = resolveMessageProvider(message, index, messages, provider);
@@ -6476,7 +7114,11 @@ function renderTranscriptRows(host, scroller, { threadId, provider, messages, wo
   if (perfParts) window.__perfTrace.push({ name: 'transcriptParts', ...perfParts });
   watchRecordedImages(inner);
   host.querySelector('.chat-followups')?.remove();
-  if (changed && wasFollowing) scrollTranscriptToLatest(scroller);
+  if (changed && wasFollowing) followTranscript(scroller);
+  else if (anchor?.isConnected) {
+    const delta = anchor.getBoundingClientRect().top - anchorY;
+    if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
+  }
 }
 
 const chatReopenAttempts = new Set();
@@ -6693,7 +7335,7 @@ async function submitChat() {
     }
     const fresh = needsFreshChat({ chat: state.chat });
     const effort = chatEfforts[$('#chat-reasoning').valueAsNumber]?.value || undefined;
-    const started = await api('/chat', { method: 'POST', body: { message: sentText, attachments: files, cwd: cwdVal, model, effort, threadId: fresh ? null : state.chat?.threadId || null, ...(fresh ? { newChat: true } : {}), ...(skills.length ? { skills, skill: skills[0] } : {}) } });
+    const started = await api('/chat', { method: 'POST', body: { ...(previousChat?.state === 'working' && !fresh ? {delivery:'steer',executionId:previousChat.executionId,turnId:previousChat.turnId} : {}), message: sentText, attachments: files, cwd: cwdVal, model, effort, threadId: fresh ? null : state.chat?.threadId || null, ...(fresh ? { newChat: true } : {}), ...(skills.length ? { skills, skill: skills[0] } : {}) } });
     if (started.threadId) {
       state.selected = started.threadId;
       state.chatDraft = false;
@@ -6770,6 +7412,10 @@ function providerCard(provider) {
     const startAction = 'opencode-start';
     const startLabel = connected ? 'Open app' : 'Connect';
     actions = `<button class="btn tiny ${connected ? '' : 'primary'}" data-provider-action="${startAction}">${startLabel}</button>`;
+  } else if (provider.id === 'antigravity') {
+    actions = connected
+      ? '<button class="btn tiny" data-provider-action="antigravity-refresh">Refresh account</button>'
+      : `<button class="btn tiny primary" data-provider-action="antigravity-login"${installed ? '' : ' disabled'}>Sign in</button>`;
   }
   const version = provider.version ? cleanVersion(provider.version) : '';
   const summary = provider.detail || 'Not configured yet.';
@@ -6887,14 +7533,14 @@ function renderChatModelSelect() {
   const models = allModels().filter(model => !model.addon);
   const modelId = composerModelId();
   const selected = models.find(model => model.id === modelId)
-    || (modelId && modelProviderFromId(modelId) === 'codex'
-      ? { id: modelId, provider: 'codex', reasoning: [], defaultReasoning: '' }
+    || (modelId && boundChat
+      ? { id: modelId, provider: modelProviderFromId(modelId), reasoning: [], defaultReasoning: '' }
       : null);
   trigger.disabled = inSession && !threadById(state.selected);
   trigger.setAttribute('aria-label', boundChat ? 'Model used in this chat' : 'Model for new chats');
-  if (models.length) trigger.setAttribute('popovertarget', 'chat-model-menu');
+  if (models.length || selected) trigger.setAttribute('popovertarget', 'chat-model-menu');
   else trigger.removeAttribute('popovertarget');
-  trigger.classList.toggle('no-models', !models.length);
+  trigger.classList.toggle('no-models', !models.length && !selected);
   const recordedModelLabel = modelId
     ? String(modelId).replace(/^opencode-agent\//, '').replace(/^opencode\//, '').split('/').at(-1)
     : '';
@@ -6902,27 +7548,26 @@ function renderChatModelSelect() {
     ? (boundChat ? 'Model unavailable' : 'Choose model')
     : 'Connect account');
   updateChatText($('#chat-model-name'), label);
-  trigger.title = models.length ? label + (boundChat ? ' · Used by this chat' : ' · Model for new chats') : 'Connect a provider to choose a model';
+  trigger.title = models.length || selected ? label + (boundChat ? ' · Used by this chat' : ' · Model for new chats') : 'Connect a provider to choose a model';
   const reasoning = $('#chat-reasoning');
   // Effort choices describe the selected model; keep them available while its
   // provider reconnects as long as its model metadata is still in the catalog.
   const selectedReasoning = reasoningMetadataForModel(selected, models);
   const options = !trigger.disabled ? selectedReasoning.options : [];
   const effortStorageKey = chatEffortPreferenceKey(selected?.id);
-  const effortKey = JSON.stringify([selected?.id, selectedReasoning.defaultReasoning, options, effortStorageKey]);
+  const observed = inSession && state.chat?.threadId !== state.selected ? currentSessionThread?.raw : state.chat;
+  const recorded = boundChat && (!observed?.model || observed.model === modelId) ? observed?.reasoningEffort : null;
+  const saved = store.get(effortStorageKey, boundChat ? null : store.get('il-effort-' + selected?.id, ''));
+  const effortKey = JSON.stringify([selected?.id, selectedReasoning.defaultReasoning, options, effortStorageKey, recorded, saved]);
   if (reasoning.dataset.options !== effortKey) {
     chatEfforts = effortChoices(options, selectedReasoning.defaultReasoning);
     reasoning.max = String(chatEfforts.length - 1);
-    let saved = store.get(effortStorageKey, null);
-    if (saved === null) {
-      saved = store.get('il-effort-' + selected?.id, '');
-      store.set(effortStorageKey, saved);
-    }
-    reasoning.value = String(Math.max(0, chatEfforts.findIndex(option => option.value === saved)));
+    const selection = effortSelection(chatEfforts, saved, recorded);
+    reasoning.value = String(selection.index);
+    reasoning.dataset.recorded = selection.label === chatEfforts[selection.index].label ? '' : selection.label;
     const control = reasoning.closest('.chat-reasoning-control');
-    // Effort sits at the top of the model menu for every provider; a model
-    // with a fixed level says so instead of hiding the row.
-    control.hidden = !selected;
+    // Hide the Effort header when the current model has no selectable effort levels.
+    control.hidden = !selected || !options.length;
     control.classList.toggle('fixed', !options.length);
     if (!options.length) setText('#chat-model-effort', '');
     control.querySelector('.reasoning-stops').replaceChildren(...chatEfforts.map(() => document.createElement('span')));
@@ -6940,16 +7585,18 @@ function renderChatModelSelect() {
         reasoning.dispatchEvent(new Event('input', { bubbles: true }));
       });
       return chip;
-    }) : [Object.assign(document.createElement('span'), { className: 'effort-fixed', textContent: 'Fixed by this model' })]));
+    }) : []));
     syncChatEffort();
     reasoning.dataset.options = effortKey;
   }
   const rows = modelMenuMarkup(models, {
     selectedId: selected?.id,
+    activeProvider: boundChat ? selected?.provider : undefined,
     ready: providerModelsReady,
     logo: providerLogoMarkup,
     tag: modelTag,
     esc,
+    recentIds: recentModels(),
     groupOf: model => model.isAgent ? 'opencode-agent' : modelProviderFromId(model.id),
   });
   const rowsHost = $('#chat-model-rows') || menu;
@@ -6962,14 +7609,24 @@ function renderChatModelSelect() {
 }
 
 function codexPermissionDescription(mode) {
-  if (mode === 'auto') return 'New Codex chats and runs auto-review routine requests. Codex may still ask about actions it considers unsafe. Team reviewers stay read-only and can request approval.';
-  if (mode === 'full') return 'New Codex chats and runs use full computer access without the Codex sandbox. Team reviewers stay read-only and may still request approval. Claude and OpenCode have separate permission modes.';
-  return 'New Codex chats and runs ask before actions outside the project workspace. Team reviewers stay read-only. Claude and OpenCode have separate permission modes.';
+  if (mode === 'auto') return 'Codex reviews routine requests on the next turn. Risky actions can still need approval.';
+  if (mode === 'full') return 'The next turn runs without the Codex sandbox. Team reviewers stay read-only.';
+  return 'Ask before actions outside the workspace on the next turn. Team reviewers stay read-only.';
+}
+
+// Tell the user once when a provider runs out of usage or becomes unavailable,
+// and again when it is available.
+const providerAlerts = createProviderAlerts();
+function announceProviderAlerts() {
+  for (const alert of providerAlerts.update({ providers: state.providers || [], usageBlocks: state.usageBlocks || [] })) {
+    toast(alert.message, alert.tone);
+  }
 }
 
 let providerSnapshotRevision = 0;
 async function loadProviders(silent = true, force = false) {
   const revision = ++providerSnapshotRevision;
+  const permissionRevision = permissionVersion;
   if (!canUseCompanion()) {
     state.providers = [];
     state.codexAccount = null;
@@ -6978,26 +7635,30 @@ async function loadProviders(silent = true, force = false) {
     return;
   }
   try {
-    const [snapshotResult, codexConfigResult, openCodeConfigResult] = await Promise.allSettled([
+    const [snapshotResult, codexConfigResult, openCodeConfigResult, antigravityConfigResult] = await Promise.allSettled([
       api('/providers' + ((force || !silent) ? '?refresh=true' : '')),
       api('/codex/config'),
       api('/opencode/config'),
+      api('/antigravity/config'),
     ]);
     if (revision !== providerSnapshotRevision) return;
     if (snapshotResult.status === 'fulfilled') {
       const snapshot = snapshotResult.value || {};
       const nextProviders = Array.isArray(snapshot.providers) ? snapshot.providers : [];
       const nextAccount = snapshot.codexAccount || null;
-      const oldIdentity = codexAccountIdentity();
       state.providers = nextProviders;
       state.usageBlocks = Array.isArray(snapshot.usageBlocks) ? snapshot.usageBlocks : [];
       state.codexAccount = nextAccount;
       const nextIdentity = codexAccountIdentity();
       const reportedIdentity = String(snapshot.rateLimits?.accountId || '').trim().toLowerCase();
-      state.rateLimits = reportedIdentity && reportedIdentity === nextIdentity ? snapshot.rateLimits : null;
-      if (oldIdentity !== nextIdentity) state.rateLimits = null;
+      const limitsMatchAccount = Boolean(snapshot.rateLimits) && (
+        (reportedIdentity && reportedIdentity === nextIdentity) ||
+        (!reportedIdentity && !nextIdentity && Boolean(nextAccount?.type))
+      );
+      state.rateLimits = limitsMatchAccount ? snapshot.rateLimits : null;
       state.codexAccountCheckedAt = Date.now();
       state.providerError = '';
+      announceProviderAlerts();
     } else {
       state.providerError = errorMessage(snapshotResult.reason);
       if (force) {
@@ -7006,22 +7667,32 @@ async function loadProviders(silent = true, force = false) {
         state.rateLimits = null;
       }
     }
-    if (codexConfigResult.status === 'fulfilled') {
+    const syncLevels = permissionRevision === permissionVersion && !permissionSaves.size;
+    if (syncLevels && codexConfigResult.status === 'fulfilled') {
       state.codexPermissionMode = ['ask', 'auto', 'full'].includes(codexConfigResult.value?.permissionMode)
         ? codexConfigResult.value.permissionMode : 'ask';
       const permissionSelect = $('#codex-permission-mode');
       if (permissionSelect) permissionSelect.value = state.codexPermissionMode;
       setText('#codex-permission-help', codexPermissionDescription(state.codexPermissionMode));
     }
-    if (openCodeConfigResult.status === 'fulfilled') {
+    if (syncLevels && openCodeConfigResult.status === 'fulfilled') {
       state.openCodePermissionMode = openCodeConfigResult.value?.permissionMode === 'auto' ? 'auto' : 'ask';
       const openCodeSelect = $('#opencode-permission-mode');
       if (openCodeSelect) openCodeSelect.value = state.openCodePermissionMode;
     }
+    if (syncLevels && antigravityConfigResult.status === 'fulfilled') {
+      state.antigravityPermissionMode = ['ask', 'auto', 'full'].includes(antigravityConfigResult.value?.permissionMode)
+        ? antigravityConfigResult.value.permissionMode : 'ask';
+      const agySelect = $('#antigravity-permission-mode');
+      if (agySelect) agySelect.value = state.antigravityPermissionMode;
+    }
+    const previousMode = state.claude?.permissionMode;
     state.claude = providerById('claude') || null;
+    if (!syncLevels && previousMode && state.claude) state.claude.permissionMode = previousMode;
     const claudeSelect = $('#claude-permission');
     if (claudeSelect && state.claude?.permissionMode) claudeSelect.value = state.claude.permissionMode;
     renderPermissionChips();
+    document.dispatchEvent(new CustomEvent('il-permission-changed'));
     ensureSelectedModel();
     renderProviders();
     renderChatModelSelect();
@@ -7239,8 +7910,8 @@ async function openRuntimeFolder() {
 let usageSummary = null;
 let usageSummaryAt = 0;
 
-async function loadUsageSummary() {
-  if (!state.connected || Date.now() - usageSummaryAt < 60_000) return;
+async function loadUsageSummary(force = false) {
+  if (!state.connected || (!force && Date.now() - usageSummaryAt < 60_000)) return;
   usageSummaryAt = Date.now();
   try { usageSummary = await api('/usage/summary'); renderAgentCards(); } catch { usageSummaryAt = 0; }
 }
@@ -7630,8 +8301,10 @@ async function saveClaudePermission() {
     return;
   }
   try {
-    await api('/claude/config', { method: 'POST', body: { permissionMode: mode } });
-    if (state.claude) state.claude.permissionMode = mode;
+    const result = await api('/claude/config', { method: 'POST', body: { permissionMode: mode } });
+    if (result?.permissionMode !== mode) throw Error('Claude permission change was not confirmed.');
+    state.claude ||= {};
+    state.claude.permissionMode = mode;
     toast('Claude permission mode saved');
   } catch (error) {
     if (select) select.value = state.claude?.permissionMode || 'acceptEdits';
@@ -7644,6 +8317,7 @@ async function saveClaudePermission() {
 function providerPermissionValue(provider) {
   if (provider === 'claude') return state.claude?.permissionMode;
   if (provider === 'codex') return state.codexPermissionMode;
+  if (provider === 'antigravity') return state.antigravityPermissionMode || 'ask';
   return state.openCodePermissionMode;
 }
 
@@ -7660,11 +8334,13 @@ function renderPermissionChips() {
     const level = currentLevel(provider, providerPermissionValue(provider));
     button.hidden = !level;
     if (!level) continue;
-    setText(nameSelector, level.label);
-    button.title = `Permissions: ${level.label} · ${level.hint}`;
-    button.setAttribute('aria-label', `Permission level: ${level.label}`);
+    const observed = buttonSelector === '#chat-permission-select' && (mountedDraft === directDraft || state.selected === state.chat?.threadId) ? state.chat : null;
+    const display = permissionDisplay(provider, level, observed);
+    setText(nameSelector, display.label);
+    button.title = display.title;
+    button.setAttribute('aria-label', display.title);
     menu.dataset.provider = provider;
-    const markup = permissionMenuMarkup(provider, providerPermissionValue(provider), esc);
+    const markup = permissionMenuMarkup(provider, providerPermissionValue(provider), esc, observed);
     if (menu.dataset.markup !== markup) {
       menu.dataset.markup = markup;
       menu.innerHTML = markup;
@@ -7677,13 +8353,57 @@ async function pickPermissionLevel(provider, value) {
     claude: ['#claude-permission', saveClaudePermission],
     codex: ['#codex-permission-mode', saveCodexPermissionMode],
     opencode: ['#opencode-permission-mode', saveOpenCodePermissionMode],
+    antigravity: ['#antigravity-permission-mode', saveAntigravityPermissionMode],
   }[provider] || [];
   const select = selector && $(selector);
-  if (!select) return;
+  if (!select || permissionSaves.has(save)) return;
   select.value = value;
-  await save();
-  renderPermissionChips();
-  document.dispatchEvent(new CustomEvent('il-permission-changed'));
+  await saveAndSyncPermission(save);
+}
+
+let permissionVersion = 0;
+const permissionSaves = new Set();
+async function saveAndSyncPermission(save) {
+  if (permissionSaves.has(save)) return;
+  permissionVersion++;
+  permissionSaves.add(save);
+  const selector = save === saveClaudePermission
+    ? '#claude-permission'
+    : save === saveCodexPermissionMode
+      ? '#codex-permission-mode'
+      : save === saveAntigravityPermissionMode
+        ? '#antigravity-permission-mode'
+        : '#opencode-permission-mode';
+  const trigger = $(selector)?.closest('.cselect')?.querySelector('.cselect-btn');
+  if (trigger) trigger.disabled = true;
+  try {
+    await save();
+  } finally {
+    permissionSaves.delete(save);
+    permissionVersion++;
+    if (trigger) trigger.disabled = false;
+    renderPermissionChips();
+    document.dispatchEvent(new CustomEvent('il-permission-changed'));
+  }
+}
+
+async function saveAntigravityPermissionMode() {
+  const select = $('#antigravity-permission-mode');
+  const mode = ['ask', 'auto', 'full'].includes(select?.value) ? select.value : 'ask';
+  if (mode === 'full' && !window.confirm('Turn on full access for Antigravity?\n\nNew Antigravity turns will skip all tool permission prompts.')) {
+    if (select) select.value = state.antigravityPermissionMode || 'ask';
+    renderPermissionChips();
+    return;
+  }
+  try {
+    const result = await api('/antigravity/config', { method: 'POST', body: { permissionMode: mode } });
+    if (result?.permissionMode !== mode) throw Error('Permission change was not confirmed.');
+    state.antigravityPermissionMode = mode;
+    toast(mode === 'full' ? 'Antigravity full access enabled' : mode === 'auto' ? 'Antigravity will accept edits automatically' : 'Antigravity will ask for approval');
+  } catch (error) {
+    if (select) select.value = state.antigravityPermissionMode || 'ask';
+    toast(errorMessage(error), 'err');
+  }
 }
 
 async function saveOpenCodePermissionMode() {
@@ -7696,7 +8416,8 @@ async function saveOpenCodePermissionMode() {
   }
   try {
     const result = await api('/opencode/config', { method: 'POST', body: { permissionMode: mode } });
-    state.openCodePermissionMode = result.permissionMode || mode;
+    if (result?.permissionMode !== mode) throw Error('Permission change was not confirmed.');
+    state.openCodePermissionMode = mode;
     toast(mode === 'auto' ? 'OpenCode will run tools without asking' : 'OpenCode will ask for approval');
   } catch (error) {
     if (select) select.value = state.openCodePermissionMode || 'ask';
@@ -7714,7 +8435,8 @@ async function saveCodexPermissionMode() {
   if (select) select.disabled = true;
   try {
     const result = await api('/codex/config', { method: 'POST', body: { permissionMode: mode } });
-    state.codexPermissionMode = result.permissionMode || mode;
+    if (result?.permissionMode !== mode) throw Error('Permission change was not confirmed.');
+    state.codexPermissionMode = mode;
     setText('#codex-permission-help', codexPermissionDescription(state.codexPermissionMode));
     toast(mode === 'full' ? 'Codex full access enabled' : mode === 'auto' ? 'Codex approval review enabled' : 'Codex will ask for approval');
   } catch (error) {
@@ -7820,7 +8542,6 @@ function handleCompanionEvent(payload) {
         if (data.error && data.error !== previousError) recordUsageLimit(data.error, data.model || state.selectedModel);
         scheduleChatRender();
         renderUsage();
-        renderChatHistory();
       }
       return;
     }
@@ -7830,21 +8551,24 @@ function handleCompanionEvent(payload) {
     state.chatKey = '';
     scheduleChatRender();
     renderUsage();
-    renderChatHistory();
     return;
   }
   if (name === 'chat-delta') {
+    if (data?.threadId && data.threadId !== state.chat?.threadId && data.threadId !== state.chat?.sessionId) return;
+    if (data?.executionId && state.chat?.executionId && data.executionId !== state.chat.executionId) return;
     if (chatHistoryBefore !== null) return; // live output belongs to a later page
     chatRevision++;
     if (!state.chat) state.chat = { state: 'working', messages: [] };
     if (!Array.isArray(state.chat.messages)) state.chat.messages = [];
     let item = state.chat.messages.find(message => message.id === data?.itemId);
+    let created = false;
     if (!item) {
       item = { id: data?.itemId || `delta_${Date.now()}`, role: 'assistant', text: '' };
       state.chat.messages.push(item);
+      created = true;
     }
     item.text = `${item.text || ''}${data?.delta || ''}`;
-    scheduleChatRender();
+    scheduleChatRender(created ? {} : { deltaItemId: item.id });
     return;
   }
   if (name === 'chat-terminal-output') {
@@ -7936,13 +8660,65 @@ function handleCompanionEvent(payload) {
   }
 }
 
-function scheduleChatRender() {
+// Fast-path for live streaming token deltas: updates only the active streaming
+// turn's text node in place without rebuilding chat history or iterating earlier rows.
+function tryRenderStreamingDelta(itemId) {
+  const data = state.chat;
+  const messages = data?.messages;
+  if (!data || !Array.isArray(messages) || !messages.length) return false;
+  const working = ['working', 'responding', 'running'].includes(String(data.state || '').toLowerCase());
+  if (!working) return false;
+  const lastIndex = messages.length - 1;
+  const item = messages[lastIndex];
+  if (!item || item.id !== itemId || /user|human/.test(String(item.role || ''))) return false;
+  const host = $('#chat-transcript');
+  const inner = host?.querySelector('.chat-inner');
+  const scroller = $('#chat-messages');
+  if (!inner || !scroller) return false;
+  const key = JSON.stringify([data.threadId, item.role, item.id || lastIndex]);
+  const row = inner.lastElementChild;
+  if (!row || row.dataset.key !== key || row.richMessage) return false;
+  const bubble = row.querySelector('.chat-bubble');
+  if (!bubble) return false;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.anchorNode && bubble.contains(selection.anchorNode)) return true;
+  const wasFollowing = scroller.dataset.userScrolledUp !== 'true'
+    && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 48;
+  const presentation = messagePresentation(item, false);
+  if (presentation.skills.length) return false;
+  bubble.hidden = !presentation.text;
+  bubble.classList.remove('message-prose');
+  updateChatText(bubble, presentation.text);
+  row.messageText = item.text;
+  row.displayText = presentation.text;
+  row.richMessage = false;
+  if (wasFollowing) scroller.scrollTop = scroller.scrollHeight;
+  return true;
+}
+
+let pendingDeltaItemId = '';
+let needsFullChatRender = false;
+function scheduleChatRender({ deltaItemId = '' } = {}) {
+  if (deltaItemId) {
+    if (!pendingDeltaItemId || pendingDeltaItemId === deltaItemId) pendingDeltaItemId = deltaItemId;
+    else needsFullChatRender = true;
+  } else {
+    needsFullChatRender = true;
+  }
   if (state.chatRenderQueued) return;
   state.chatRenderQueued = true;
   requestAnimationFrame(() => {
     state.chatRenderQueued = false;
-    if (state.currentView === 'chat') renderChat();
-    else updateSessionDots();
+    const full = needsFullChatRender;
+    const deltaId = pendingDeltaItemId;
+    needsFullChatRender = false;
+    pendingDeltaItemId = '';
+    if (state.currentView !== 'chat') {
+      updateSessionDots();
+      return;
+    }
+    if (!full && deltaId && tryRenderStreamingDelta(deltaId)) return;
+    renderChat();
   });
 }
 
@@ -8271,6 +9047,8 @@ async function resolveApproval(decision) {
       },
     });
     closeApproval(approval.id);
+    if (state.currentView === 'runs' || state.dockedViews?.has('runs')) void refreshRuns?.();
+    else void refreshLiveRuns();
   } catch (error) {
     toast(errorMessage(error), 'err');
   } finally {
@@ -8462,6 +9240,89 @@ function resolveProviderSwitch(value) {
 }
 
 const stoppingThreads = new Set();
+const queuedDraftIds = new WeakMap();
+async function queueDraft() {
+  const draft = mountedDraft;
+  const input = $('#chat-input');
+  const message = input.value.trim();
+  const threadId = draft === directDraft ? state.chat?.threadId : state.selected;
+  if (!message || !threadId || draft.queueing) return;
+  if (attachedPaths.length || draftSkills(draft).length) {
+    toast('Queue accepts text only. Send attachments and skills after this turn.', 'info');
+    return;
+  }
+  const previous = queuedDraftIds.get(draft);
+  const messageId = previous?.threadId === threadId && previous.message === message ? previous.id : crypto.randomUUID();
+  queuedDraftIds.set(draft,{threadId,message,id:messageId});
+  draft.queueing = true;
+  try {
+    const result = await sendFeedback(threadId,message,{delivery:'queue',messageId});
+    queuedDraftIds.delete(draft);
+    if (mountedDraft === draft && input.value.trim() === message && threadId === (draft === directDraft ? state.chat?.threadId : state.selected)) {
+      input.value = '';
+      autosizeTextarea(input);
+      updateStopControls();
+    }
+    toast(result.detail || 'Queued');
+    if (state.chat?.threadId === threadId) await loadChat(true);
+  } catch (error) { toast(errorMessage(error,'Queue request unconfirmed.'),'err'); }
+  finally { draft.queueing = false; }
+}
+
+const queueSignatures = new WeakMap();
+function renderMessageQueue(chat, host = $('#message-queue')) {
+  const items = chat?.pendingQueue || [];
+  const history = feedbackHistory();
+  let changed = false;
+  for (const entry of history) {
+    if (!entry.messageId || entry.threadId !== chat?.threadId) continue;
+    const status = chat.deliveryReceipts?.find(item => item.id === entry.messageId)?.status
+      || items.find(item => item.id === entry.messageId)?.status;
+    if (status && status.toLowerCase() !== entry.status?.toLowerCase()) {
+      entry.status = status.charAt(0).toUpperCase() + status.slice(1);
+      changed = true;
+    }
+  }
+  if (changed) store.set(FEEDBACK_HISTORY_KEY, JSON.stringify(history));
+  const signature = JSON.stringify([chat?.threadId,items,chat?.queuePaused,chat?.queueError,chat?.state]);
+  if (queueSignatures.get(host) === signature) return;
+  queueSignatures.set(host, signature);
+  host.hidden = !items.length;
+  host.replaceChildren();
+  if (!items.length) return;
+  host.dataset.thread = chat.threadId;
+  const paused = chat.queuePaused;
+  host.innerHTML = `<div><strong>${items.length} queued${paused ? ' · paused' : ''}</strong>
+    <button type="button" data-queue-action="${paused ? 'retry' : 'pause'}" ${paused && chat.state === 'working' ? 'disabled' : ''}>${paused ? 'Resume' : 'Pause'}</button></div>
+    ${chat.queueError ? '<small>' + esc(chat.queueError) + '</small>' : ''}
+    ${items.map(item => `<div data-queue-id="${esc(item.id)}"><span title="${esc(item.message)}">${esc(item.message)}</span>
+      ${item.status === 'sending' ? '<small>Sending…</small>' : (item.status === 'uncertain' ? '<small>Unconfirmed</small>' : '<button type="button" data-queue-action="edit">Edit</button>') + '<button type="button" data-queue-action="cancel">Remove</button>'}</div>`).join('')}`;
+}
+
+async function handleQueueAction(event, chat = state.chat, refresh) {
+  const button = event.target.closest('[data-queue-action]');
+  if (!button || button.disabled || chat?.threadId !== event.currentTarget.dataset.thread) return;
+  const action = button.dataset.queueAction;
+  const body = {threadId:chat.threadId,messageId:button.closest('[data-queue-id]')?.dataset.queueId};
+  if (action === 'edit') {
+    const item = chat.pendingQueue.find(entry => entry.id === body.messageId);
+    body.message = window.prompt('Edit queued message',item.message)?.trim();
+    if (!body.message) return;
+  }
+  if (action === 'retry' && chat.pendingQueue[0].status === 'uncertain') {
+    if (!window.confirm('Delivery was not confirmed. Have you checked the transcript and want to send it again?')) return;
+    body.confirmMessageId = chat.pendingQueue[0].id;
+  }
+  button.disabled = true;
+  try {
+    await api('/chat/queue/' + action,{method:'POST',body});
+  } catch (error) { toast(errorMessage(error,'Could not update the queue.'),'err'); }
+  finally {
+    button.disabled = false;
+    if (refresh) await refresh().catch(() => toast('Could not refresh the queue.', 'err'));
+    else if (state.chat?.threadId === chat.threadId) await loadChat(true);
+  }
+}
 
 function updateStopControls() {
   const session = state.currentView === 'sessions' ? threadById(state.selected) : null;
@@ -8471,18 +9332,32 @@ function updateStopControls() {
   const canStop = Boolean(threadId && working);
   const send = $('#chat-send');
   const hasDraft = Boolean($('#chat-input')?.value.trim());
-  const stopping = canStop && state.connected && (inSessions || !hasDraft);
+  const turn = threadId && threadId === state.chat?.threadId ? state.chat : session?.raw;
+  const external = Boolean(turn?.providerHistory && !turn.turnId);
+  const canSteer = !external && ['codex','opencode'].includes(turn?.provider) && Boolean(turn?.executionId || turn?.turnId);
+  const drafting = Boolean(canStop && state.connected && hasDraft && !state.chatBusy);
+  $('#queue-next').hidden = !drafting;
+  $('#queue-next').title = external ? 'Save locally. Resume in Chat once the original turn ends.' : 'Wait until the current turn finishes';
+  $('#draft-stop').hidden = !drafting || external;
+  $('#draft-stop').disabled = stoppingThreads.has(threadId);
+  const stopping = canStop && state.connected && !hasDraft;
   const stopPending = stopping && stoppingThreads.has(threadId);
   send.type = stopping ? 'button' : 'submit';
-  send.disabled = !state.connected || stopPending;
+  send.disabled = !state.connected || stopPending || (stopping && external) || (drafting && !canSteer);
+  send.classList.toggle('is-steer', drafting && canSteer);
   send.classList.toggle('danger', stopping);
   send.classList.toggle('primary', !stopping);
   send.classList.toggle('is-loading', stopPending);
   if (stopPending) send.setAttribute('aria-busy', 'true');
   else send.removeAttribute('aria-busy');
   send.querySelector('use').setAttribute('href', stopping ? '#i-stop' : '#i-arrow-up');
-  send.title = stopping ? 'Stop response' : working ? 'Send to the active turn (Enter)' : 'Send (Enter)';
-  send.setAttribute('aria-label', stopping ? 'Stop response' : working ? 'Send message' : 'Send');
+  send.title = stopping ? external ? 'Stop this turn in the original provider' : 'Stop response'
+    : drafting ? canSteer ? 'Steer the active turn (Enter)' : 'Queue this message or wait until the turn ends' : 'Send (Enter)';
+  send.setAttribute('aria-label', stopping && !external ? 'Stop response' : working ? send.title : 'Send');
+}
+
+function sessionTurn(id) {
+  return threadById(id)?.raw;
 }
 
 async function stopChat() {
@@ -8493,17 +9368,17 @@ async function stopChat() {
   stoppingThreads.add(threadId);
   updateStopControls();
   try {
-    const result = await api('/chat/interrupt', { method: 'POST', body: {threadId} });
+    const turn = state.chat?.threadId === threadId ? state.chat : sessionTurn(threadId);
+    const result = await api('/chat/interrupt', { method: 'POST', body: {threadId, executionId: turn?.executionId, turnId: turn?.turnId || turn?.observedTurnId} });
     if (inSessions && state.selected === threadId) await loadActivity(threadId, true);
     else if (!inSessions && state.chat?.threadId === threadId) await loadChat(true);
     toast(result?.alreadyFinished ? 'This response had already finished.' : 'Stop requested for this response');
   } catch (error) {
-    if (inSessions && error.status === 409) {
-      state.sessionStates[threadId] = 'idle';
-      updateSessionDots();
-      if (state.selected === threadId) renderActivity();
-      toast('This turn has already ended or belongs to a different runtime.');
-    } else toast(errorMessage(error, 'Could not stop the response'), 'err');
+    if (error.status === 409) {
+      if (inSessions && state.selected === threadId) await loadActivity(threadId, true);
+      else if (state.chat?.threadId === threadId) await loadChat(true);
+    }
+    toast(errorMessage(error, 'Could not stop the response'), 'err');
   } finally {
     stoppingThreads.delete(threadId);
     updateStopControls();
@@ -8516,8 +9391,8 @@ function paletteCommands() {
   return [
     { id: 'new-chat', section: 'Actions', title: 'New chat', sub: 'Start a conversation', icon: 'plus', keywords: 'compose conversation', run: newChat },
     { id: 'open-folder', section: 'Actions', title: 'Open folder', sub: 'Choose a project folder', icon: 'folder', keywords: 'project directory working folder', run: () => openNewChatDialog({requireFolder:true}) },
-    { id: 'launch-team', section: 'Actions', title: 'Launch team', sub: 'Coordinate named subagents in one chat', icon: 'activity', keywords: 'team subagents', run: () => { navigate('runs'); requestAnimationFrame(() => openTeamLaunch?.()); } },
-    { id: 'launch-agent', section: 'Actions', title: 'Launch agent', sub: 'Start one standalone task', icon: 'spark', keywords: 'run task', run: () => { navigate('runs'); requestAnimationFrame(() => $('#launch-run')?.click()); } },
+    { id: 'launch-team', section: 'Actions', title: 'Start a team', sub: 'Coordinate named subagents in one chat', icon: 'team', keywords: 'team subagents launch', run: () => { navigate('runs'); requestAnimationFrame(() => openTeamLaunch?.()); } },
+    { id: 'launch-agent', section: 'Actions', title: 'New agent task', sub: 'A fresh agent in a folder you choose', icon: 'play', keywords: 'run task launch agent', run: () => { navigate('runs'); requestAnimationFrame(() => $('#launch-run')?.click()); } },
   ];
 }
 
@@ -8759,6 +9634,9 @@ function paletteItems() {
 function renderPalette() {
   const list = $('#cmdk-list');
   if (!list) return;
+  const search = $('#cmdk-input');
+  search.removeAttribute('aria-activedescendant');
+  search.setAttribute('aria-expanded', String($('#cmdk').open));
   const items = paletteItems();
   state.palette.items = items;
   state.palette.index = items.length
@@ -8793,7 +9671,7 @@ function renderPalette() {
     }
     const iconName = item.icon;
     html += `
-      <button class="cmdk-item${index === state.palette.index ? ' active' : ''}" data-command-index="${index}">
+      <button class="cmdk-item${index === state.palette.index ? ' active' : ''}" data-command-index="${index}" id="cmdk-option-${index}" role="option" tabindex="-1" aria-selected="${index === state.palette.index}" aria-posinset="${index + 1}" aria-setsize="${items.length}">
         <span class="cmdk-icon" aria-hidden="true">${icon(iconName)}</span>
         <div class="cmdk-text-wrap">
           <span class="cmdk-item-title">${esc(item.title)}</span>
@@ -8802,7 +9680,9 @@ function renderPalette() {
       </button>`;
   });
   list.innerHTML = html;
-  list.querySelector('.cmdk-item.active')?.scrollIntoView({ block: 'nearest' });
+  const selected = list.querySelector('.cmdk-item.active');
+  if (selected) search.setAttribute('aria-activedescendant',selected.id);
+  selected?.scrollIntoView({ block: 'nearest' });
 }
 function openPalette() {
   const dialog = $('#cmdk');
@@ -8816,6 +9696,8 @@ function openPalette() {
 }
 
 function closePalette() {
+  $('#cmdk-input').removeAttribute('aria-activedescendant');
+  $('#cmdk-input').setAttribute('aria-expanded','false');
   const dialog = $('#cmdk');
   if (dialog?.open) dialog.close();
 }
@@ -9172,6 +10054,12 @@ function renderProfile() {
     label(button, claudeConnected ? 'Connected · Manage' : 'Connect Claude',
       claudeConnected ? 'Connected · select to manage' : 'Subscription, setup token or API key');
   }
+  const agyProvider = providerById('antigravity');
+  const agyConnected = Boolean(agyProvider?.connected && agyProvider?.chatReady);
+  for (const button of $$('[data-action="antigravity-login"]')) {
+    label(button, agyConnected ? 'Connected · Refresh' : 'Sign in to Antigravity',
+      agyConnected ? `${agyProvider.models?.length || 0} live subscription models` : 'Sign in with your Antigravity subscription');
+  }
   setText('#profile-runtime-state', state.runtime.running ? 'Running' : 'Stopped');
 
   const start = $('#profile-start');
@@ -9284,9 +10172,10 @@ function disconnectLocal(showToast = true) {
 function startPolling() {
   clearInterval(state.timers.poll);
   state.timers.poll = setInterval(() => {
+    if (document.hidden) return;
     void pollTick();
     updateClockLabels();
-    if (!document.hidden) renderLimitNotice();
+    renderLimitNotice();
   }, 60_000);
   clearInterval(state.timers.threadInventory);
   state.timers.threadInventory = null;
@@ -9349,6 +10238,36 @@ function probeWorkspaceEdits(runs) {
 
 // How many runs are live, for the sidebar and a docked runs pane, whether or
 // not the runs page is open. Coalesced: a run event during a read reads again.
+let lastInventory = '';
+function updateRunInventory(runs) {
+  const key = 'il-run-notices:' + state.base;
+  let previous = null;
+  try { previous = JSON.parse(store.get(key, 'null')); } catch {}
+  const viewing = !document.hidden && (state.currentView === 'runs' || state.dockedViews?.has('runs'));
+  const {entries, events, unread, attention, running} = runNotices(previous, runs, viewing);
+  const next = JSON.stringify(entries);
+  if (lastInventory !== key + next) {
+    lastInventory = key + next;
+    store.set(key, next);
+    if (events.length) {
+      const label = {attention:'Needs input', failed:'Failed', done:'Done', stopped:'Stopped'};
+      toast('Agent runs · ' + [...new Set(events)].map(group => label[group] + ' (' + events.filter(value=>value===group).length + ')').join(' · '), events.includes('failed') ? 'err' : 'info');
+    }
+  }
+  if (state.liveRuns !== running || state.runAttention !== attention || state.runUnread !== unread) {
+    Object.assign(state, {liveRuns:running, runAttention:attention, runUnread:unread});
+    updateSidebarWork();
+  }
+}
+function receiveRuns(runs) {
+  updateRunInventory(runs);
+  probeWorkspaceEdits(runs);
+  const updated = workspaceRun && runs.find(run => run.id === workspaceRun.id);
+  if (updated) {
+    workspaceRun = updated;
+    syncWorkspaceTarget();
+  }
+}
 let liveRunsReading = false, liveRunsAgain = false;
 async function refreshLiveRuns() {
   if (!canUseCompanion()) return;
@@ -9356,14 +10275,7 @@ async function refreshLiveRuns() {
   liveRunsReading = true;
   try {
     const runs = runsOf(await api('/runs'));
-    const live = runs.filter(isLiveRun).length;
-    probeWorkspaceEdits(runs);
-    const updatedWorkspaceRun = workspaceRun && runs.find(run => run.id === workspaceRun.id);
-    if (updatedWorkspaceRun) {
-      workspaceRun = updatedWorkspaceRun;
-      syncWorkspaceTarget();
-    }
-    if (live !== state.liveRuns) { state.liveRuns = live; updateSidebarWork(); }
+    receiveRuns(runs);
   } catch {}
   finally {
     liveRunsReading = false;
@@ -9373,7 +10285,8 @@ async function refreshLiveRuns() {
 
 async function pollTick() {
   if (!canUseCompanion() || state.polling) return;
-  void refreshLiveRuns();
+  if (state.currentView === 'runs' || state.dockedViews?.has('runs')) void refreshRuns?.();
+  else void refreshLiveRuns();
   state.polling = true;
   try {
     await refreshThreadInventory();
@@ -9381,15 +10294,9 @@ async function pollTick() {
     queueProviderRefresh(true);
     setConnection('online');
     cancelReconnect();
-    renderSessions();
-    renderHome();
-    renderTargets();
-    renderProfile();
-    renderStatusbar();
     if (state.selected && (state.currentView === 'sessions' || !state.activity)) await loadActivity(state.selected, true);
     if (state.currentView === 'chat') await loadChat(true);
     if (state.currentView === 'voice') await refreshVoice(true);
-    if (state.currentView === 'runs' || state.dockedViews?.has('runs')) await refreshRuns?.();
     await syncApprovals();
     // A codex-login event may have been missed while the connection was down.
     if (state.codexLogin) pollCodexLogin();
@@ -9414,12 +10321,22 @@ function startTimers() {
   clearInterval(state.timers.approvals);
   clearInterval(state.timers.providers);
 
+  let lastRead = 0;
+  state.timers.chat = setInterval(() => {
+    if (document.hidden || state.currentView !== 'chat' || !state.connected || !state.chat?.providerHistory) return;
+    if (Date.now() - lastRead < (state.chat.state === 'working' ? 2500 : 14000)) return;
+    lastRead = Date.now();
+    void loadChat(true);
+  }, 3000);
   void syncApprovals();
   if (providerVisibilityRefresh) document.removeEventListener('visibilitychange', providerVisibilityRefresh);
+  document.documentElement.classList.toggle('is-window-hidden', document.hidden);
   providerVisibilityRefresh = () => {
+    document.documentElement.classList.toggle('is-window-hidden', document.hidden);
     if (!document.hidden && state.connected) {
-      loadProviders(true, true);
-      void refreshThreadInventory().catch(() => {});
+      const now = Date.now();
+      if (now - (state.codexAccountCheckedAt || 0) > 20_000) loadProviders(true, false);
+      if (now - (state.lastSync || 0) > 15_000) void refreshThreadInventory().catch(() => {});
     }
   };
   document.addEventListener('visibilitychange', providerVisibilityRefresh);
@@ -9436,13 +10353,18 @@ async function refreshFrom(button) {
   return runWithButtonBusy(button, () => refreshAll());
 }
 
-async function runWithButtonBusy(button, action) {
+async function runWithButtonBusy(button, action, { busyLabel = '' } = {}) {
   const startedAt = performance.now();
-  const keepBusyVisible = () => new Promise(resolve => setTimeout(resolve, Math.max(0, 240 - (performance.now() - startedAt))));
+  const keepBusyVisible = () => new Promise(resolve => setTimeout(resolve, Math.max(0, 260 - (performance.now() - startedAt))));
+  const origHtml = button ? button.innerHTML : '';
+  const shouldSwapLabel = Boolean(button && busyLabel);
   if (button) {
     button.disabled = true;
     button.classList.add('is-loading');
     button.setAttribute('aria-busy', 'true');
+    if (shouldSwapLabel) {
+      button.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${esc(busyLabel)}</span>`;
+    }
   }
   try {
     const result = await action();
@@ -9454,7 +10376,8 @@ async function runWithButtonBusy(button, action) {
     throw error;
   }
   finally {
-    if (button) {
+    if (button && button.isConnected) {
+      if (shouldSwapLabel) button.innerHTML = origHtml;
       button.disabled = false;
       button.classList.remove('is-loading');
       button.removeAttribute('aria-busy');
@@ -9615,6 +10538,18 @@ function wire() {
     renderLimitNotice();
     $('#chat-input').focus();
   });
+  $('#home-limit-switch')?.addEventListener('click', event => {
+    event.stopPropagation();
+    $('#home-model')?.click();
+  });
+  $('#chat-limit-switch')?.addEventListener('click', event => {
+    event.stopPropagation();
+    if (state.chat?.threadId && state.chat?.messages?.length) {
+      $('#chat-fork-btn')?.click();
+      return;
+    }
+    $('#chat-model-select')?.click();
+  });
   $('#attachment-preview').addEventListener('close', () => {
     previewRevision++;
     if (attachmentPreviewUrl) URL.revokeObjectURL(attachmentPreviewUrl);
@@ -9669,7 +10604,7 @@ function wire() {
   });
   if ($('#settings-mobile-return')) $('#settings-mobile-return').onclick = event => { event.preventDefault(); navigate(state.lastWorkspaceView || 'home'); };
   if ($('#settings-return')) $('#settings-return').onclick = event => { event.preventDefault(); navigate(event.currentTarget.hash.slice(1) || 'home'); };
-  const runsController = wireRuns({api,invoke,isTauri,state,navigate,allModels,upgradeSelects,
+  const runsController = wireRuns({onInventory:receiveRuns,api,invoke,isTauri,state,navigate,allModels,upgradeSelects,
     providerMark: provider => providerLogoMarkup(provider),
     openWorkspace: run => showWorkspace(run),
     openThread: threadId => openChatInMain?.(threadId)});
@@ -9709,17 +10644,22 @@ function wire() {
       else if (action === 'open-guide') { closeOnboard(); navigate('guide'); }
       else if (action === 'open-token') { navigate('settings/providers'); }
       else if (action === 'start-companion') {
-        startRuntime(false).then(ok => { if (ok) checkEnvironment(); });
+        startRuntime(false).then(ok => { if (ok) checkEnvironment({ force: true }); });
       }
       else if (action === 'runtime-restart') startRuntime(true);
       else if (action === 'runtime-folder') openRuntimeFolder();
       else if (action === 'codex-login') startCodexLogin();
       else if (action === 'claude-connect') openClaudeDialog();
+      else if (action === 'antigravity-login') {
+        api('/antigravity/login', { method: 'POST', body: {} })
+          .then(() => toast('Finish signing in in the Antigravity window. This page updates automatically.', 'info'))
+          .catch(error => toast(errorMessage(error), 'err'));
+      }
       else if (action === 'close-sources') closeSources();
       else if (action === 'close-editor') closeEditor();
       else if (action === 'close-new-capability') closeDialog('#new-capability-dialog');
       else if (action === 'dismiss-permissions') closeDialog('#permissions-dialog');
-      else if (action === 'check-env') checkEnvironment();
+      else if (action === 'check-env') checkEnvironment({ force: true });
       else if (action === 'copy') { const t = actionEl.dataset.copy; if (t) copyToClipboard(t); }
       else if (action === 'refresh-activity' && state.selected) loadActivity(state.selected);
       else if (action === 'clear-tools') {
@@ -9777,7 +10717,8 @@ function wire() {
 
     const docRef = event.target.closest('.message-prose :not(pre) > code.file-ref[data-doc-ref]');
     if (docRef) {
-      const target = resolveReadableDocTarget(docRef.dataset.docRef);
+      const preferredCwd = docRef.closest('.dock-chat')?.querySelector('[data-ref="chat-cwd-badge"]')?.title || '';
+      const target = resolveReadableDocTarget(docRef.dataset.docRef, { preferredCwd });
       if (target) {
         event.preventDefault();
         void openDocReader({ ...target, api });
@@ -9788,7 +10729,8 @@ function wire() {
     const outputLink = event.target.closest('.message-output,.message-prose a');
     if (outputLink?.dataset.localPath) {
       event.preventDefault();
-      const target = resolveReadableDocTarget(outputLink.dataset.localPath);
+      const preferredCwd = outputLink.closest('.dock-chat')?.querySelector('[data-ref="chat-cwd-badge"]')?.title || '';
+      const target = resolveReadableDocTarget(outputLink.dataset.localPath, { preferredCwd });
       if (target) {
         void openDocReader({ ...target, api });
         return;
@@ -9872,6 +10814,40 @@ function wire() {
     state.filter = 'sessions';
     state.sessionProvider = button.dataset.sessionProvider;
     renderSessions();
+  });
+
+  $('#session-group-by')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-session-group]');
+    if (!button) return;
+    state.sessionGroupBy = button.dataset.sessionGroup === 'project' ? 'project' : 'time';
+    renderSessions();
+  });
+
+  $('#sessions-toggle-internal')?.addEventListener('click', () => {
+    state.showInternalSessions = !state.showInternalSessions;
+    renderSessions();
+  });
+
+  $('#session-list')?.addEventListener('click', async event => {
+    const splitBtn = event.target.closest('[data-session-split]');
+    if (splitBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = splitBtn.dataset.sessionSplit;
+      if (!id) return;
+      if (paneDock?.openChat) paneDock.openChat(id);
+      else selectChatThread(id);
+      return;
+    }
+    const forkBtn = event.target.closest('[data-session-fork]');
+    if (forkBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = forkBtn.dataset.sessionFork;
+      if (!id) return;
+      await selectChatThread(id);
+      $('#chat-fork-btn')?.click();
+    }
   });
 
   $('#tool-filter')?.addEventListener('click', event => {
@@ -10015,15 +10991,32 @@ function wire() {
   composerFiles = { pick: pickAttachments, screen: captureScreen, stage: (files, draft) => stageFiles(files, draft) };
   $('#chat-screen').onclick = () => captureScreen();
   $('#chat-attach').onclick = () => pickAttachments();
+  $('#queue-next').addEventListener('click', queueDraft);
+  $('#draft-stop').addEventListener('click', stopChat);
+  $('#message-queue').addEventListener('click', handleQueueAction);
   $('#chat-form')?.addEventListener('submit', event => {
     event.preventDefault();
     if ($('#chat-send').type !== 'submit') return;
     if (mountedDraft === directDraft) submitChat();
     else submitSessionFeedback();
   });
-  $('#codex-permission-mode')?.addEventListener('change', saveCodexPermissionMode);
-  $('#opencode-permission-mode')?.addEventListener('change', saveOpenCodePermissionMode);
+  $('#codex-permission-mode')?.addEventListener('change', () => saveAndSyncPermission(saveCodexPermissionMode));
+  $('#opencode-permission-mode')?.addEventListener('change', () => saveAndSyncPermission(saveOpenCodePermissionMode));
+  $('#antigravity-permission-mode')?.addEventListener('change', () => saveAndSyncPermission(saveAntigravityPermissionMode));
   document.addEventListener('click', event => {
+    const settings = event.target.closest?.('.permission-settings');
+    if (settings) {
+      const menu = settings.closest('.permission-menu');
+      menu.hidePopover?.();
+      navigate('settings/permissions');
+      const id = {codex:'codex-permission-mode',claude:'claude-permission',opencode:'opencode-permission-mode',antigravity:'antigravity-permission-mode'}[menu.dataset.provider];
+      requestAnimationFrame(() => {
+        const trigger = document.getElementById(id)?.closest('.cselect')?.querySelector('.cselect-btn');
+        trigger?.scrollIntoView({block:'nearest'});
+        trigger?.focus({preventScroll:true});
+      });
+      return;
+    }
     const option = event.target.closest?.('.permission-option');
     const menu = option?.closest('.permission-menu');
     if (!menu) return;
@@ -10226,6 +11219,7 @@ function wire() {
     if (!btn) return;
     $('#chat-history-filter .seg-btn.active')?.classList.remove('active');
     btn.classList.add('active');
+    for (const item of btn.parentElement.querySelectorAll('[data-chat-filter]')) item.setAttribute('aria-pressed',String(item === btn));
     renderChatHistory();
   });
   $('#chat-history-list')?.addEventListener('click', event => {
@@ -10591,38 +11585,139 @@ function wire() {
   $('#wm-connect')?.addEventListener('click', () => { wsMenu && (wsMenu.hidden = true); openConnect(); });
   $('#wm-disconnect')?.addEventListener('click', () => { wsMenu && (wsMenu.hidden = true); disconnectLocal(true); });
 
-  // Provider cards (Settings) and agent cards (Agent connections)
+  // Provider cards (Settings) and agent cards (Agent connections, docked or main)
+  const runProviderBusy = async (actionKey, button, busyLabel, task) => {
+    if (busyProviderActions.has(actionKey)) return undefined;
+    busyProviderActions.set(actionKey, busyLabel);
+    try {
+      return await runWithButtonBusy(button, task, { busyLabel });
+    } finally {
+      busyProviderActions.delete(actionKey);
+      renderAgentCards();
+    }
+  };
   const onProviderAction = async event => {
     const button = event.target.closest('[data-provider-action]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     const action = button.dataset.providerAction;
     if (action === 'configure') navigate('settings/providers');
     else if (action === 'copy-install') {
       const ok = await copyToClipboard(button.dataset.value || '');
+      if (ok) {
+        button.classList.add('is-copied');
+        const original = button.dataset.origLabel || button.textContent;
+        button.dataset.origLabel = original;
+        button.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Copied!</span>';
+        setTimeout(() => {
+          button.classList.remove('is-copied');
+          button.textContent = original;
+        }, 1800);
+      }
       toast(ok ? 'Install command copied. Run it in a terminal, then check again.' : 'Could not copy the command', ok ? 'ok' : 'err');
-    } else if (action === 'codex-login') startCodexLogin();
-    else if (action === 'codex-refresh') {
-      try { await runWithButtonBusy(button, async () => { await api('/codex-account?refresh=true'); await loadProviders(false); }); toast('ChatGPT account refreshed'); }
-      catch (error) { toast(errorMessage(error), 'err'); }
+    } else if (action === 'codex-login') {
+      await runProviderBusy(action, button, 'Starting…', () => startCodexLogin());
+    } else if (action === 'codex-refresh') {
+      if (!canUseCompanion()) { toast('Start the local service first', 'err'); return; }
+      try {
+        const acct = await runProviderBusy(action, button, 'Checking…', async () => {
+          const fresh = await api('/codex-account?refresh=true');
+          await loadProviders(false, true);
+          if (!state.rateLimits && (fresh?.type || providerById('codex')?.connected)) {
+            const rl = await api('/rate-limits').catch(() => null);
+            if (rl) {
+              const id = codexAccountIdentity();
+              state.rateLimits = id ? { ...rl, accountId: id } : rl;
+            }
+          }
+          await accountsController?.refresh();
+          await loadUsageSummary(true);
+          renderUsage();
+          return fresh;
+        });
+        const codexProv = providerById('codex');
+        const plan = acct?.plan || codexProv?.plan || '';
+        const signedIn = Boolean(acct?.type || codexProv?.connected);
+        toast(signedIn ? `ChatGPT account checked${plan ? ` · ${plan}` : ''}` : 'ChatGPT is not signed in', signedIn ? 'ok' : 'info');
+      } catch (error) { toast(errorMessage(error), 'err'); }
     } else if (action === 'codex-logout') {
       if (!window.confirm('Sign ChatGPT out of Intelli-Link on this PC?')) return;
-      try { await api('/codex-logout', { method: 'POST' }); toast('ChatGPT signed out'); await loadProviders(false); }
-      catch (error) { toast(errorMessage(error), 'err'); }
+      try {
+        await runProviderBusy(action, button, 'Signing out…', async () => {
+          await api('/codex-logout', { method: 'POST' });
+          await loadProviders(false, true);
+          await accountsController?.refresh();
+        });
+        toast('ChatGPT signed out');
+      } catch (error) { toast(errorMessage(error), 'err'); }
     } else if (action === 'claude-manage') openClaudeDialog();
     else if (action === 'opencode-start') {
-      const endpoint = '/opencode/start';
+      if (!canUseCompanion()) { toast('Start the local service first', 'err'); return; }
       try {
-        const data = await api(endpoint, { method: 'POST' });
+        const data = await runProviderBusy(action, button, 'Starting…', async () => {
+          const res = await api('/opencode/start', { method: 'POST' });
+          await loadProviders(false, true);
+          await accountsController?.refresh();
+          return res;
+        });
         toast(data?.detail || 'OpenCode service started');
-        await loadProviders(false);
+      } catch (error) { toast(errorMessage(error), 'err'); }
+    } else if (action === 'antigravity-login') {
+      if (!canUseCompanion()) { toast('Start the local service first', 'err'); return; }
+      try {
+        await runProviderBusy(action, button, 'Opening…', async () => {
+          await api('/antigravity/login', { method: 'POST', body: {} });
+        });
+        toast('Finish signing in in the Antigravity window. This page updates automatically.', 'info');
+      } catch (error) { toast(errorMessage(error), 'err'); }
+    } else if (action === 'antigravity-refresh') {
+      if (!canUseCompanion()) { toast('Start the local service first', 'err'); return; }
+      try {
+        const status = await runProviderBusy(action, button, 'Checking…', async () => {
+          const fresh = await api('/antigravity/status?refresh=true');
+          await loadProviders(false, true);
+          await accountsController?.refresh();
+          await loadUsageSummary(true);
+          renderUsage();
+          return fresh;
+        });
+        const agyProv = providerById('antigravity');
+        const signedIn = Boolean(status?.signedIn ?? agyProv?.connected);
+        const count = (status?.models || agyProv?.models || []).length;
+        toast(signedIn ? `Antigravity checked${count ? ` · ${count} model${count === 1 ? '' : 's'}` : ''}` : 'Antigravity is not signed in', signedIn ? 'ok' : 'info');
       } catch (error) { toast(errorMessage(error), 'err'); }
     } else if (action === 'providers-refresh') {
-      try { await runWithButtonBusy(button, () => loadProviders(false)); }
-      catch (error) { toast(errorMessage(error), 'err'); }
+      if (!canUseCompanion()) { toast('Start the local service first', 'err'); return; }
+      try {
+        await runProviderBusy(action, button, 'Checking…', async () => {
+          await loadProviders(false, true);
+          await accountsController?.refresh();
+          await loadUsageSummary(true);
+          renderUsage();
+        });
+        toast('Agent connections checked');
+      } catch (error) { toast(errorMessage(error), 'err'); }
     }
   };
-  $('#provider-runtime-list')?.addEventListener('click', onProviderAction);
-  $('#view-agents')?.addEventListener('click', onProviderAction);
+  $('#window')?.addEventListener('click', async event => {
+    const inlineBtn = event.target.closest('[data-copy-inline]');
+    if (inlineBtn) {
+      event.stopPropagation();
+      const ok = await copyToClipboard(inlineBtn.dataset.copyInline || '');
+      if (ok) {
+        inlineBtn.classList.remove('is-copied');
+        void inlineBtn.offsetWidth;
+        inlineBtn.classList.add('is-copied');
+        setTimeout(() => inlineBtn.classList.remove('is-copied'), 1800);
+        toast('Install command copied');
+      } else {
+        toast('Could not copy the command', 'err');
+      }
+      return;
+    }
+    if (event.target.closest('[data-provider-action]')) {
+      return onProviderAction(event);
+    }
+  });
   $('#agents-start')?.addEventListener('click', event => {
     void runWithButtonBusy(event.currentTarget, () => startRuntime(false)).catch(error => toast(errorMessage(error), 'err'));
   });
@@ -10691,6 +11786,7 @@ function wire() {
     if (!event.currentTarget.hasAttribute('popovertarget')) navigate('settings/providers');
   });
   $('#chat-reasoning').addEventListener('input', event => {
+    delete event.currentTarget.dataset.recorded;
     syncChatEffort();
     const option = chatEfforts[event.currentTarget.valueAsNumber];
     const model = composerModelId();
@@ -10704,18 +11800,8 @@ function wire() {
   });
   function positionModelMenu() {
     const btn = $('#chat-model-select');
-    if (!btn || !modelMenu) return;
-    const btnRect = getZoomedRect(btn);
-    const viewport = getZoomedViewport();
-    const rightOffset = Math.max(12, viewport.width - btnRect.right);
-    const bottomOffset = Math.max(12, viewport.height - btnRect.top + 6);
-    modelMenu.style.position = 'fixed';
-    modelMenu.style.right = rightOffset + 'px';
-    modelMenu.style.bottom = bottomOffset + 'px';
-    modelMenu.style.left = 'auto';
-    modelMenu.style.top = 'auto';
-    modelMenu.style.margin = '0';
-    modelMenu.style.maxHeight = Math.min(460, Math.max(120, btnRect.top - 20)) + 'px';
+    if (!btn || !modelMenu || !btn.isConnected || !btn.getClientRects().length) return;
+    placePopoverAbove(modelMenu, btn, { align: 'right' });
     modelMenu.style.width = '';
   }
   $('#chat-model-select')?.addEventListener('pointerdown', positionModelMenu);
@@ -10724,7 +11810,10 @@ function wire() {
     if (modelMenu.matches(':popover-open')) positionModelMenu();
   });
   modelMenu.addEventListener('beforetoggle', event => {
-    if (event.newState === 'open') positionModelMenu();
+    if (event.newState === 'open') {
+      closeOtherUsagePopovers(null);
+      positionModelMenu();
+    }
   });
   modelMenu.addEventListener('toggle', () => positionModelMenu());
   modelMenu.addEventListener('click', event => {
@@ -10800,7 +11889,7 @@ function wire() {
   $('#claude-setup-btn')?.addEventListener('click', claudeSetupToken);
   $('#claude-token-save')?.addEventListener('click', saveClaudeTokenFromDialog);
   $('#claude-key-save')?.addEventListener('click', saveClaudeKeyFromDialog);
-  $('#claude-permission')?.addEventListener('change', saveClaudePermission);
+  $('#claude-permission')?.addEventListener('change', () => saveAndSyncPermission(saveClaudePermission));
   $('#claude-logout')?.addEventListener('click', claudeLogout);
   $('#claude-refresh')?.addEventListener('click', async event => {
     try { await runWithButtonBusy(event.currentTarget, async () => { await api('/claude/status?refresh=true'); await loadProviders(false); renderClaudeDialog(); }); }
@@ -10919,7 +12008,19 @@ function wire() {
     }
   });
 
-  // Show onboarding on first visit
+  $('#about-notices')?.addEventListener('toggle', async event => {
+    const panel = event.currentTarget;
+    if (!panel.open || panel.dataset.loaded) return;
+    const output = panel.querySelector('pre');
+    try {
+      const response = await fetch('./vendor/third-party-notices.txt');
+      if (!response.ok) throw Error('Missing notices');
+      output.textContent = await response.text();
+      panel.dataset.loaded = 'true';
+    } catch {
+      output.textContent = 'Could not load the bundled notices. Close and reopen to retry.';
+    }
+  });
 
 
   upgradeSelects();
@@ -10946,6 +12047,7 @@ const ONBOARD_STEPS = ONBOARD_LABELS.length;
 function openOnboard() {
   onboardCurrentStep = 1;
   renderOnboardStep();
+  updateScaleLimits();
   const d = $('#onboard-dialog');
   if (d && !d.open) d.showModal();
 }
@@ -10956,6 +12058,11 @@ function closeOnboard() {
 function renderOnboardStep() {
   const steps = $$('[data-step]', document.querySelector('#onboard-dialog'));
   steps.forEach(s => s.hidden = Number(s.dataset.step) !== onboardCurrentStep);
+  if (onboardCurrentStep === 2) {
+    requestAnimationFrame(() => {
+      for (const map of $$('#onboard-dialog .ob-linkmap.is-3d')) layoutConnectionBus(map);
+    });
+  }
   const back = $('#onboard-back');
   const next = $('#onboard-next');
   setText('#ob-step-num', `${ONBOARD_LABELS[onboardCurrentStep - 1]} · ${onboardCurrentStep} of ${ONBOARD_STEPS}`);
@@ -10966,7 +12073,7 @@ function renderOnboardStep() {
     dot.classList.toggle('done', step < onboardCurrentStep);
   }
   if (next) next.textContent = ['Check connection', 'Choose account', 'See how it works', 'Open workspace'][onboardCurrentStep - 1];
-  if (onboardCurrentStep === 2 || onboardCurrentStep === 3) checkEnvironment();
+  if (onboardCurrentStep === 2 || onboardCurrentStep === 3) checkEnvironment({ force: onboardCurrentStep === 2 });
 }
 async function onboardStep(dir) {
   if (dir > 0 && onboardCurrentStep >= ONBOARD_STEPS) {
@@ -10979,23 +12086,28 @@ async function onboardStep(dir) {
   onboardCurrentStep = Math.max(1, Math.min(ONBOARD_STEPS, onboardCurrentStep + dir));
   renderOnboardStep();
 }
-async function checkEnvironment() {
-  if (isTauri) {
-    try {
-      state.env = { ...(state.env || {}), ...(await invoke('probe_environment')) };
-    } catch { }
-    await loadRuntimeStatus();
-    if (canUseCompanion()) await loadProviders(true).catch(() => { });
-  } else if (canUseCompanion()) {
-    try { state.env = { ...(state.env || {}), health: await api('/health') }; } catch { }
-    await loadProviders(true).catch(() => { });
+let lastEnvironmentCheckedAt = 0;
+async function checkEnvironment({ force = false } = {}) {
+  const fresh = !force && state.providers.length > 0 && Date.now() - lastEnvironmentCheckedAt < 15_000;
+  if (!fresh) {
+    lastEnvironmentCheckedAt = Date.now();
+    if (isTauri) {
+      try {
+        state.env = { ...(state.env || {}), ...(await invoke('probe_environment')) };
+      } catch { }
+      await loadRuntimeStatus();
+      if (canUseCompanion()) await loadProviders(true).catch(() => { });
+    } else if (canUseCompanion()) {
+      try { state.env = { ...(state.env || {}), health: await api('/health') }; } catch { }
+      await loadProviders(true).catch(() => { });
+    }
   }
 
   renderSettings();
   renderProviders();
   renderHome();
   renderProfile();
-  loadAgentInstructions();
+  if (!fresh) loadAgentInstructions();
 }
 
 function renderEnvironmentChecks() {
@@ -11015,6 +12127,8 @@ function renderEnvironmentChecks() {
   const claudeReady = Boolean(claude?.signedIn || claude?.connected);
   const opencode = providerById('opencode');
   const opencodeReady = Boolean(opencode?.connected || opencode?.chatReady);
+  const antigravity = providerById('antigravity');
+  const antigravityReady = Boolean(antigravity?.connected && antigravity?.chatReady);
 
   const checks = {
     runtime: {
@@ -11041,15 +12155,25 @@ function renderEnvironmentChecks() {
       ok: opencodeReady,
       text: opencodeReady ? 'Server running' : !opencode ? 'Checking provider connection…' : opencode.installed ? 'Installed · not connected' : 'Optional · not installed',
     },
+    antigravity: {
+      ok: antigravityReady,
+      text: antigravityReady
+        ? `${antigravity.models?.length || 0} subscription models`
+        : !antigravity ? 'Checking provider connection…' : antigravity.installed ? 'Installed · sign in to connect' : 'Optional · install agy CLI',
+    },
   };
 
   for (const [key, result] of Object.entries(checks)) {
-    if (!isTauri && !state.connected && ['codex','claude','opencode'].includes(key)) result.text = 'Connect the local service to check';
+    if (!isTauri && !state.connected && ['codex','claude','opencode','antigravity'].includes(key)) result.text = 'Connect the local service to check';
     for (const host of $$(`[data-check="${key}"]`)) {
       const dot = host.querySelector('.status-dot');
       const detail = host.querySelector('.check-detail');
       if (dot) dot.className = `status-dot sm${result.ok ? ' active' : ''}`;
       if (detail) detail.textContent = result.text;
+      host.classList.toggle('is-ready', Boolean(result.ok));
+    }
+    for (const rail of $$(`[data-rail="${key}"]`)) {
+      rail.classList.toggle('is-active', Boolean(result.ok));
     }
     const legacy = document.getElementById(`check-${key}`);
     if (legacy) {
@@ -11059,6 +12183,7 @@ function renderEnvironmentChecks() {
       if (detail) detail.textContent = result.text;
     }
   }
+  for (const map of $$('.ob-linkmap.is-3d')) layoutConnectionBus(map);
 }
 
 /* ---------------- sources dialog ---------------- */
@@ -11169,6 +12294,15 @@ async function saveCapabilityEdit() {
 function upgradeSelects() {
   $$('select.select, #feedback-target, #profile-start, #set-refresh, #set-voice').forEach(sel => {
     if (sel.closest('.cselect')) return;
+    const permissionProvider = sel.dataset.permissionProvider;
+    if (permissionProvider) {
+      for (const {value, label, hint} of permissionLevels(permissionProvider)) {
+        const option = new Option(label,value);
+        option.dataset.desc = hint;
+        sel.add(option);
+      }
+      sel.value = currentLevel(permissionProvider, providerPermissionValue(permissionProvider)).value;
+    }
     const wrapper = document.createElement('div');
     wrapper.className = 'cselect';
     sel.parentNode.insertBefore(wrapper, sel);
@@ -11178,8 +12312,10 @@ function upgradeSelects() {
     btn.type = 'button';
     btn.className = 'cselect-btn';
     btn.setAttribute('aria-haspopup', 'listbox');
+    if (permissionProvider) btn.setAttribute('aria-labelledby', sel.id + '-label ' + sel.id + '-value');
     const val = document.createElement('span');
     val.className = 'cselect-value';
+    if (permissionProvider) val.id = sel.id + '-value';
     const chev = document.createElement('span');
     chev.innerHTML = `<svg class="ic cselect-chev"><use href="#i-chev"/></svg>`;
     btn.append(val, chev);
@@ -11413,14 +12549,24 @@ function initCustomTooltips() {
 
   let activeEl = null;
 
-  document.addEventListener('mouseover', e => {
+  const runControls = '#runs-filter [data-runs-filter], #runs-new';
+  function showTooltip(e) {
     // Suppress custom tooltip on session rows, recent items, and target popout (handled by rich flyout)
     if (e.target.closest('.sess-row, .recent-item, .row-item, #session-flyout, .tp-item, #chat-history-expand, #chat-history-collapse, #session-list-expand, #session-list-collapse')) {
       tooltip.classList.remove('visible');
       return;
     }
-    const el = e.target.closest('[title], [data-tooltip]');
+    const run = e.target.closest(runControls);
+    const el = run || e.target.closest('[title], [data-tooltip]');
     if (!el) return;
+    if (run) {
+      run.removeAttribute('title');
+      if (run.querySelector('span')?.getClientRects().length || run.getAttribute('aria-expanded') === 'true') {
+        hideTooltip();
+        return;
+      }
+      run.dataset.tooltip = run.getAttribute('aria-label');
+    }
     const inSidebar = Boolean(el.closest('#sidebar'));
     const isCollapsed = Boolean($('#window')?.classList.contains('side-collapsed'));
     if (el.id === 'workspace-btn' || el.closest('.popmenu') || (inSidebar && isCollapsed && el.matches('.side-scroll .nav-item')) || (inSidebar && !isCollapsed && el.matches('.nav-item, .profile-chip')) || (el.textContent.trim() && !el.hasAttribute('data-tooltip') && !(inSidebar && isCollapsed))) {
@@ -11450,35 +12596,52 @@ function initCustomTooltips() {
 
     const r = getZoomedRect(el);
     const vp = getZoomedViewport();
-    const tipW = tooltip.offsetWidth || 120;
-    const tipH = tooltip.offsetHeight || 26;
+    if (directoryTip) {
+      const availableWidth = Math.max(80, vp.width - r.right - 18);
+      tooltip.style.width = `${Math.min(260, availableWidth)}px`;
+      tooltip.style.maxWidth = `${availableWidth}px`;
+    } else {
+      tooltip.style.width = '';
+      tooltip.style.maxWidth = `${Math.max(120, vp.width - 16)}px`;
+    }
+    tooltip.style.left = '0px';
+    tooltip.style.top = '0px';
+    const origin = getZoomedRect(tooltip);
+    const tipW = origin.width || tooltip.offsetWidth || 120;
+    const tipH = origin.height || tooltip.offsetHeight || 26;
 
     let top = dockRight ? r.top + (r.height - tipH) / 2 : r.bottom + 6;
     let left = dockRight ? r.right + 10 : r.left + (r.width / 2) - (tipW / 2);
 
     if (dockRight) {
+      if (left + tipW > vp.width - 8 && r.left - tipW - 10 >= 8) left = r.left - tipW - 10;
       top = Math.max(8, Math.min(vp.height - tipH - 8, top));
-    } else if (top + tipH > vp.height - 8) {
-      top = r.top - tipH - 6;
-    }
-    if (directoryTip) {
-      const availableWidth = Math.max(80, vp.width - left - 8);
-      tooltip.style.width = `${Math.min(260, availableWidth)}px`;
-      tooltip.style.maxWidth = `${availableWidth}px`;
     } else {
-      tooltip.style.width = '';
-      tooltip.style.maxWidth = '';
+      if (top + tipH > vp.height - 8 && r.top - tipH - 6 >= 8) top = r.top - tipH - 6;
+      top = Math.max(8, Math.min(vp.height - tipH - 8, top));
     }
     left = Math.max(8, Math.min(left, vp.width - tipW - 8));
 
-    tooltip.style.top = top + 'px';
-    tooltip.style.left = left + 'px';
-  }, true);
-
-  document.addEventListener('click', () => {
+    tooltip.style.top = `${Math.round(top - origin.top)}px`;
+    tooltip.style.left = `${Math.round(left - origin.left)}px`;
+  }
+  function hideTooltip() {
     tooltip.classList.remove('visible');
     activeEl = null;
-  }, true);
+  }
+  document.addEventListener('mouseover', showTooltip, true);
+  document.addEventListener('scroll', hideTooltip, true);
+  registerFloatingReposition(hideTooltip);
+  document.addEventListener('focusin', event => {
+    if (event.target.matches(runControls + ', .dock-pane-head [data-dock-close]') &&
+        event.target.matches(':focus-visible')) showTooltip(event);
+  });
+  document.addEventListener('focusout', event => {
+    if (event.target === activeEl) hideTooltip();
+  });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') hideTooltip(); });
+  window.addEventListener('resize', hideTooltip);
+  document.addEventListener('click', hideTooltip, true);
 
   document.addEventListener('mouseout', e => {
     if (activeEl && !activeEl.contains(e.relatedTarget)) {
@@ -11819,7 +12982,7 @@ function initAppearanceSettings() {
     });
   });
 
-  const ZOOM_STEPS = $$('.zoom-presets [data-zoom]').map(button => Number(button.dataset.zoom));
+  const ZOOM_STEPS = [...new Set($$('.zoom-presets [data-zoom]').map(button => Number(button.dataset.zoom)))];
 
   function updateZoom(z) {
     const target = ZOOM_STEPS.reduce((prev, curr) => Math.abs(curr - z) < Math.abs(prev - z) ? curr : prev);
@@ -11942,8 +13105,8 @@ function currentContrast() {
 let appliedZoomFactor = 1;
 
 function scalePresets() {
-  const zooms = $$('.zoom-presets [data-zoom]').map(button => Number(button.dataset.zoom));
-  const fonts = $$('.font-scale-group [data-font-scale]').map(button => Number(button.dataset.fontScale));
+  const zooms = [...new Set($$('.zoom-presets [data-zoom]').map(button => Number(button.dataset.zoom)))];
+  const fonts = [...new Set($$('.font-scale-group [data-font-scale]').map(button => Number(button.dataset.fontScale)))];
   return { zooms: zooms.length ? zooms : [90, 100, 105, 115, 125], fonts: fonts.length ? fonts : [75, 80, 90, 100, 110, 120, 130, 140] };
 }
 
@@ -12011,6 +13174,7 @@ function applyZoom(zoom, { announce = false } = {}) {
   // Keep any menu that is already open tethered to its trigger at the new
   // scale instead of leaving it at the old viewport coordinates.
   repositionFloatingLayers();
+  requestAnimationFrame(() => { for (const map of $$('.ob-linkmap.is-3d')) layoutConnectionBus(map); });
   refreshChatUserMessageDisclosures();
   const zoomText = $('#zoom-val-text');
   if (zoomText) zoomText.textContent = `${z}%`;
@@ -12033,6 +13197,7 @@ function applyFontScale(scale, { announce = false } = {}) {
   const zoom = storedZoom();
   const s = fittedScale(zoom, preset).font;
   setFontScale(s);
+  requestAnimationFrame(() => { for (const map of $$('.ob-linkmap.is-3d')) layoutConnectionBus(map); });
   updateScaleLimits();
   if (announce) toast(s < preset ? `Text size is limited to ${s}% at ${zoom}% zoom` : `Text size set to ${s}%`);
   return s;
@@ -12064,7 +13229,12 @@ window.addEventListener('resize', () => {
   applyFontScale(fontScale);
   ensureTranscriptScrollTracking($('#chat-messages'));
   ensureTranscriptScrollTracking($('#activity'));
-  $('#chat-scroll-bottom')?.addEventListener('click', () => {
+  $('#chat-scroll-bottom')?.addEventListener('click', async () => {
+    const threadId = state.chat?.threadId;
+    if (chatHistoryBefore !== null) {
+      await openChatHistoryPage(Infinity, true);
+      if (state.chat?.threadId !== threadId || chatHistoryBefore !== null) return;
+    }
     scrollTranscriptToLatest($('#chat-messages'));
   });
 })();
@@ -12157,6 +13327,7 @@ window.addEventListener('resize', () => {
     if (!current.threadId || !current.messages?.length) { toast('Send a message in this chat first; there is nothing to carry over yet.', 'info'); return; }
     if (current.state === 'working') { toast('Wait for this chat to finish, or stop it, before forking it.', 'info'); return; }
     const from = current.provider || modelProviderFromId(current.model);
+    const blockCtx = { providers: state.providers || [], usageBlocks: state.usageBlocks || [] };
     const models = allModels().filter(model => !model.isAgent && model.id !== current.model);
     const groups = new Map();
     for (const model of models) {
@@ -12164,19 +13335,53 @@ window.addEventListener('resize', () => {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(model);
     }
-    const order = [...groups.keys()].sort((a, b) => Number(a === from) - Number(b === from));
+    const providerReason = new Map();
+    for (const [provider, entries] of groups) {
+      entries.sort(byAccess);
+      const whole = providerBlocked(blockCtx, provider, '');
+      const allBlocked = whole || (entries.length && entries.every(model => providerBlocked(blockCtx, provider, model.id)));
+      providerReason.set(provider, whole || (allBlocked ? providerBlocked(blockCtx, provider, entries[0].id) : ''));
+    }
+    const order = [...groups.keys()].sort((a, b) =>
+      Number(Boolean(providerReason.get(a))) - Number(Boolean(providerReason.get(b)))
+      || Number(a === from) - Number(b === from));
+    const byId = new Map(models.map(model => [model.id, model]));
+    const recentFork = recentModels()
+      .map(id => byId.get(id))
+      .filter(model => model && !providerBlocked(blockCtx, model.provider || modelProviderFromId(model.id), model.id))
+      .slice(0, 4);
+    const renderForkModel = (model, wholeReason = '') => {
+      const p = model.provider || modelProviderFromId(model.id);
+      const reason = providerBlocked(blockCtx, p, model.id);
+      const name = model.displayName.replace(/^\[[^\]]+\]\s*/, '');
+      const badge = modelBadgeMarkup(model);
+      const itemNote = reason && !wholeReason ? `<small class="fork-model-reason">${esc(reason)}</small>` : '';
+      return `<button type="button" class="fork-model" role="radio" aria-checked="false" data-fork-model="${esc(model.id)}"${reason ? ` disabled title="${esc(reason)}"` : ''}><span class="fork-model-name">${esc(name)}</span>${badge}${itemNote}</button>`;
+    };
+    const openProvider = order.find(p => !providerReason.get(p)) || order[0];
     forkChoice = '';
     $('#fork-confirm').disabled = true;
     setText('#fork-error', '');
-    setText('#fork-sub', `A new chat opens in ${current.cwd ? basename(current.cwd) : 'the same folder'}. Your next message carries this ${providerLabel(from)} conversation so the new agent can pick up where it left off.`);
+    setText('#fork-sub', `${current.cwd ? basename(current.cwd) : 'Same folder'} · carries this ${providerLabel(from)} chat`);
+    const recentHtml = recentFork.length
+      ? `<section class="model-recent"><h3><span>Recent</span></h3>${recentFork.map(m => renderForkModel(m)).join('')}</section>`
+      : '';
     $('#fork-models').innerHTML = order.length
-      ? order.map(provider => `<section><h3>${esc(providerLabel(provider))}${provider === from ? ' <small>same provider</small>' : ''}</h3>${groups.get(provider).map(model => `<button type="button" class="fork-model" role="radio" aria-checked="false" data-fork-model="${esc(model.id)}">${esc(model.displayName.replace(/^\[[^\]]+\]\s*/, ''))}</button>`).join('')}</section>`).join('')
+      ? recentHtml + order.map(provider => {
+          const whole = providerReason.get(provider);
+          const entries = groups.get(provider);
+          const note = whole
+            ? `<small class="fork-status">${esc(whole)}</small>`
+            : provider === from ? '<small>same provider</small>' : `<small class="model-group-count">${entries.length}</small>`;
+          const open = provider === openProvider ? ' open' : '';
+          return `<details class="model-group"${open}><summary class="model-group-head">${providerLogoMarkup(provider)}<span class="model-group-title">${esc(providerLabel(provider))}</span>${note}<svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="model-group-body">${entries.map(model => renderForkModel(model, whole)).join('')}</div></details>`;
+        }).join('')
       : '<p class="hint">Connect another provider in Agents to continue there.</p>';
     forkDialog?.showModal();
   });
   $('#fork-models')?.addEventListener('click', event => {
     const button = event.target.closest('[data-fork-model]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     forkChoice = button.dataset.forkModel;
     $$('#fork-models [data-fork-model]').forEach(item => item.setAttribute('aria-checked', String(item === button)));
     $('#fork-confirm').disabled = false;
@@ -12191,6 +13396,7 @@ window.addEventListener('resize', () => {
       chatRevision++;
       state.selectedModel = forkChoice;
       store.set('il-selected-model', forkChoice);
+      rememberModel(forkChoice);
       state.chat = { messages: [], threadId: null, cwd: fork.cwd, model: forkChoice, provider: fork.provider, state: 'idle', forkPending: true, forkedFrom: fork.forkedFrom };
       state.chatCwd = fork.cwd;
       state.selected = '';
@@ -12520,7 +13726,14 @@ window.addEventListener('resize', () => {
     if (frameWrap && 'ResizeObserver' in window) new ResizeObserver(placeNativeBrowser).observe(frameWrap);
     window.addEventListener('resize', placeNativeBrowser);
     drawer?.addEventListener('transitionend', placeNativeBrowser);
-    new MutationObserver(syncNativeBrowser).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+    let nativeSyncRaf = 0;
+    new MutationObserver(() => {
+      if (!nativeBrowser || !drawer || drawer.hidden || nativeSyncRaf) return;
+      nativeSyncRaf = requestAnimationFrame(() => {
+        nativeSyncRaf = 0;
+        syncNativeBrowser();
+      });
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
   }
 
   // Left-edge drag resize for floating right browser sidebar (updates --browser-w on :root so .app-body grid tracks it)

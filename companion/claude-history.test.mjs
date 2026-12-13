@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { listClaudeThreads, readClaudeImage, readClaudeTranscript } from './claude-history.mjs';
+import { claudeUsageEntries, listClaudeThreads, readClaudeImage, readClaudeTranscript } from './claude-history.mjs';
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), 'intelli-link-claude-'));
@@ -250,6 +250,36 @@ test('a reopened transcript reports the context of its newest call and survives 
     );
     assert.equal(usage.totals.turns, 2);
     assert.equal(usage.totals.output_tokens, 79);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('session metadata and usage caches invalidate on size/mtime changes and coalesce concurrent scans', async () => {
+  const { home, sessionId } = await fixture();
+  try {
+    const [a, b] = await Promise.all([listClaudeThreads({ home }), listClaudeThreads({ home })]);
+    assert.equal(a.length, 1);
+    assert.deepEqual(a, b);
+    const file = join(home, '.claude', 'projects', 'C--work-project', `${sessionId}.jsonl`);
+    const extra = JSON.stringify({
+      type: 'assistant',
+      uuid: 'a-usage',
+      timestamp: new Date().toISOString(),
+      sessionId,
+      message: {
+        id: 'msg-usage-1',
+        role: 'assistant',
+        model: 'claude-sonnet-5-5',
+        content: [{ type: 'text', text: 'Done' }],
+        usage: { input_tokens: 50, output_tokens: 10 },
+      },
+    });
+    await writeFile(file, `${await (await import('node:fs/promises')).readFile(file, 'utf8')}\n${extra}\n`, 'utf8');
+    const [u1, u2] = await Promise.all([claudeUsageEntries({ home }), claudeUsageEntries({ home })]);
+    assert.equal(u1.length, 1);
+    assert.equal(u1[0].raw.input_tokens, 50);
+    assert.deepEqual(u1, u2);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

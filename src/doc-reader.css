@@ -65,24 +65,66 @@ html[data-theme="white"] dialog.doc-reader::backdrop {
   position: sticky;
   top: 0;
   flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--v2-hairline, rgba(255, 255, 255, 0.14));
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(24, 24, 30, 0.78);
-  color: #f5f5f7;
+  background: var(--v2-raised, #1b1d22);
+  color: var(--v2-text, #f5f5f7);
   cursor: pointer;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
   transition: transform 0.14s ease, background-color 0.14s ease;
   z-index: 2;
 }
 
 .doc-reader-close:hover {
-  background: rgba(40, 40, 48, 0.9);
-  transform: scale(1.06);
+  background: var(--v2-hover, #282b33);
+  transform: scale(1.05);
+}
+
+html[data-theme="white"] .doc-reader-close {
+  background: #ffffff;
+  color: #1c1b19;
+  border-color: rgba(28, 27, 25, 0.14);
+  box-shadow: 0 6px 18px rgba(28, 27, 25, 0.14);
+}
+
+html[data-theme="white"] .doc-reader-close:hover {
+  background: #f2f1ed;
+}
+
+html[data-theme="pitch-black"] .doc-reader-close {
+  background: #14141a;
+  color: #f5f5f7;
+}
+
+html[data-theme="kryptonite"] .doc-reader-close {
+  background: #0b2618;
+  color: #e8fff0;
+  border-color: rgba(110, 231, 183, 0.22);
+}
+
+/* Loading and error states center cleanly and never float a detached X over the header. */
+dialog.doc-reader[data-state="loading"] .doc-reader-viewport,
+dialog.doc-reader[data-state="error"] .doc-reader-viewport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+dialog.doc-reader[data-state="loading"] .doc-reader-frame,
+dialog.doc-reader[data-state="error"] .doc-reader-frame {
+  width: auto;
+  max-width: min(440px, calc(100vw - 32px));
+}
+
+dialog.doc-reader[data-state="loading"] .doc-reader-close,
+dialog.doc-reader[data-state="error"] .doc-reader-close {
+  display: none;
 }
 
 .doc-reader-close:active {
@@ -279,13 +321,150 @@ html:not(#_):not(#__):not(#___):not(#____) dialog.doc-reader .doc-reader-sheet t
 }
 
 .doc-reader-status {
-  padding: 14px 20px;
-  border-radius: 999px;
-  background: rgba(18, 18, 22, 0.76);
-  color: #f4f4f6;
-  font-size: 13.5px;
+  padding: 11px 18px;
+  border-radius: 12px;
+  background: var(--v2-raised, #1b1d22);
+  color: var(--v2-text, #f4f4f6);
+  border: 1px solid var(--v2-hairline, rgba(255, 255, 255, 0.12));
+  font-size: 13px;
   line-height: 1.4;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--v2-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.36));
+}
+
+.doc-reader-error-card {
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100vw - 40px));
+  padding: 18px 20px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: var(--v2-raised, #1b1d22);
+  color: var(--v2-text, #f4f4f6);
+  border: 1px solid color-mix(in srgb, var(--v2-danger, #f87171) 40%, var(--v2-hairline, rgba(255, 255, 255, 0.14)));
+  box-shadow: var(--v2-shadow-pop, 0 16px 44px rgba(0, 0, 0, 0.44));
+}
+
+.doc-reader-error-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.doc-reader-error-head strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--v2-text, #f4f4f6);
+}
+
+.doc-reader-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--v2-danger, #f87171) 16%, transparent);
+  color: var(--v2-danger, #f87171);
+  flex: none;
+}
+
+.doc-reader-error-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.doc-reader-error-msg {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--v2-text-2, #b8bcc6);
+  overflow-wrap: anywhere;
+}
+
+.doc-reader-error-path {
+  display: block;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--v2-inset, rgba(0, 0, 0, 0.22));
+  color: var(--v2-text-2, #b8bcc6);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-reader-error-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.doc-reader-error-close {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--v2-hairline, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  background: var(--v2-control, rgba(255, 255, 255, 0.08));
+  color: var(--v2-text, #f4f4f6);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.doc-reader-error-close:hover {
+  background: var(--v2-hover, rgba(255, 255, 255, 0.14));
+}
+
+.doc-reader-error-close:focus-visible {
+  outline: 2px solid var(--v2-primary, #60a5fa);
+  outline-offset: 2px;
+}
+
+html[data-theme="white"] :is(.doc-reader-status, .doc-reader-error-card) {
+  background: #ffffff;
+  color: #1c1b19;
+  box-shadow: 0 14px 36px rgba(28, 27, 25, 0.16);
+}
+
+html[data-theme="white"] .doc-reader-error-head strong {
+  color: #1c1b19;
+}
+
+html[data-theme="white"] .doc-reader-error-msg {
+  color: #524f49;
+}
+
+html[data-theme="white"] .doc-reader-error-path {
+  background: #f4f3ef;
+  color: #44423d;
+}
+
+html[data-theme="white"] .doc-reader-error-close {
+  background: #f4f3ef;
+  color: #1c1b19;
+  border-color: rgba(28, 27, 25, 0.14);
+}
+
+html[data-theme="white"] .doc-reader-error-close:hover {
+  background: #e9e7e1;
+}
+
+html[data-theme="pitch-black"] :is(.doc-reader-status, .doc-reader-error-card) {
+  background: #121218;
+  color: #f5f5f7;
+}
+
+html[data-theme="kryptonite"] :is(.doc-reader-status, .doc-reader-error-card) {
+  background: #092215;
+  color: #e8fff0;
 }
 
 @media (max-width: 720px) {

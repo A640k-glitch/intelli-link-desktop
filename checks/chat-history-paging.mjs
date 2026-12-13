@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const base = process.env.INTELLI_LINK_BASE || 'http://127.0.0.1:8899/';
-const companion = 'http://127.0.0.1:4174';
+const companion = process.env.INTELLI_LINK_COMPANION || 'http://127.0.0.1:4174';
 const threadId = '11111111-1111-4111-8111-111111111111';
 const otherThreadId = '22222222-2222-4222-8222-222222222222';
 const recent = new Date().toISOString();
@@ -85,6 +85,11 @@ try {
   assert.equal(await page.locator('#chat-transcript .chat-msg').count(), 160);
   await page.locator('#chat-history-newer').click();
   await firstMessageShows('History message 1841');
+  await page.locator('#chat-history-older').click();
+  await firstMessageShows('History message 1681');
+  await page.getByRole('button', { name: 'Jump to latest' }).click({ timeout: 3000 });
+  await firstMessageShows('History message 1841');
+  await page.waitForFunction(() => document.querySelector('#chat-scroll-bottom').hidden);
   await page.evaluate(() => {
     const view = document.querySelector('#view-chat');
     view.style.width = '700px';

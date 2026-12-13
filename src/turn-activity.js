@@ -290,6 +290,12 @@ export function activitySummary(group) {
   if (!entries.length) return 'Activity';
   if (group.active) {
     const current = [...entries].reverse().find((entry) => entry.action.active) || entries.at(-1);
+    if (
+      current.action.kind === 'command' &&
+      /^(?:\{|await\b|let\b|const\b|\/\/|text\(|for\b|store\()/i.test(current.action.target || '')
+    ) {
+      return entries.length === 1 ? 'Running a command' : 'Running commands · ' + entries.length + ' steps';
+    }
     const label = [current.action.verb, current.action.target].filter(Boolean).join(' ');
     return label.length > 68 ? `${label.slice(0, 65)}…` : label;
   }
@@ -358,7 +364,7 @@ export function groupTranscriptItems(messages, { threadId = '', working = false 
   flush();
   // If a group only had plan/step updates with no other actions, still keep it!
   // If the chat is actively working and the last item in the transcript is an
-  // activity group, mark it active so it stays expanded while streaming.
+  // activity group, keep the summary live without changing its disclosure state.
   const last = out.at(-1);
   if (working && last?.type === 'activity') last.active = true;
   return out;

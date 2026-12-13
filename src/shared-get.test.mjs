@@ -76,3 +76,43 @@ test('different keys (another server or token) never share', async () => {
   await Promise.all([first, second]);
   assert.equal(calls, 2);
 });
+
+test('ttlByPath serves fresh cached clones until expiry and clears on invalidate', async () => {
+  let calls = 0;
+  let clock = 1000;
+  const shared = createSharedGets(
+    ['/providers', '/threads'],
+    async (path) => {
+      calls += 1;
+      return { path, calls, items: [calls] };
+    },
+    { ttlByPath: { '/providers': 4000, '/threads': 3000 }, now: () => clock },
+  );
+
+  const a = await shared.get('k', '/providers');
+  clock += 1500;
+  const b = await shared.get('k', '/providers');
+  assert.equal(calls, 1);
+  assert.deepEqual(b, { path: '/providers', calls: 1, items: [1] });
+  assert.notEqual(a, b);
+  a.items.push(99);
+  assert.deepEqual(b.items, [1]);
+
+  // Explicit invalidation forces a fresh fetch immediately.
+  shared.invalidate('/providers');
+  const c = await shared.get('k', '/providers');
+  assert.equal(calls, 2);
+  assert.equal(c.calls, 2);
+
+  // Expiry after TTL triggers a fresh fetch.
+  clock += 4500;
+  const d = await shared.get('k', '/providers');
+  assert.equal(calls, 3);
+  assert.equal(d.calls, 3);
+
+  // Wildcard invalidate() clears all cached paths.
+  shared.invalidate();
+  const e = await shared.get('k', '/providers');
+  assert.equal(calls, 4);
+  assert.equal(e.calls, 4);
+});

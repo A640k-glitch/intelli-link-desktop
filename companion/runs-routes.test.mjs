@@ -106,3 +106,18 @@ test('clear, remove-worktree and interrupt', async () => {
   const provider = setup({ interruptProviderRun: async () => ({ provider: true }) });
   assert.deepEqual((await provider.call('POST', '/runs/interrupt', { id: 'p' })).data, { provider: true });
 });
+
+test('pending requests follow the live thread and turn without persisting prompt details', async () => {
+  const run = { id: 'a', state: 'working', threadId: 't', turnId: 'current' };
+  const pending = [{ params: { threadId: 't', turnId: 'current', command: 'private' } }];
+  const { call } = setup({ listRuns: () => [run], providerRuns: new Map(), pendingRequests: () => pending });
+  const read = async () => (await call('GET', '/runs')).data.runs[0];
+  assert.deepEqual(await read(), { ...run, pendingApproval: true });
+  assert.equal(run.pendingApproval, undefined);
+  pending[0].params.turnId = 'old';
+  assert.deepEqual(await read(), run);
+  pending[0].params = { threadId: 'other' };
+  assert.deepEqual(await read(), run);
+  pending.length = 0;
+  assert.deepEqual(await read(), run);
+});

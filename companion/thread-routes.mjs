@@ -53,80 +53,87 @@ export function createThreadRoutes(deps) {
     if (method === 'GET' && pathname === '/threads') {
       // Live provider lists are the freshest view, but they can be partial: a
       // provider may only return recent threads, a service may be down, or the
-      // app-server may not be running. Merge them over the durable SQLite cache
-      // so a partial refresh never makes a chat vanish from the sidebar.
+      // app-server may not be running. Fetch all four sources in parallel and
+      // merge over the durable SQLite cache so no provider blocks another.
+      const [codexFetch, indexedRows, openCodeFetch, claudeFetch] = await Promise.all([
+        d.child && d.codexInitialized
+          ? listCodexThreads()
+              .then((result) => ({ ok: true, result }))
+              .catch((error) => {
+                appendLog(`[threads] Codex history refresh failed: ${error.message}`);
+                return { ok: false, result: { data: [] } };
+              })
+          : Promise.resolve({ ok: false, result: { data: [] } }),
+        indexedCodexThreads().catch(() => []),
+        opencodeServiceRunning()
+          ? Promise.all([
+              listOpenCodeSessions().catch(() => null),
+              listOpenCodeActiveSessionIds().catch(() => null),
+            ]).catch(() => [null, null])
+          : Promise.resolve([null, null]),
+        listClaudeThreads()
+          .then((threads) => ({ ok: true, threads }))
+          .catch((error) => {
+            appendLog(`[threads] Claude history refresh failed: ${error.message}`);
+            return { ok: false, threads: [] };
+          }),
+      ]);
+
       const live = [];
-      let codexResult = { data: [] };
-      let codexRefreshSucceeded = false;
-      if (d.child && d.codexInitialized) {
-        try {
-          codexResult = await listCodexThreads();
-          codexRefreshSucceeded = true;
-          live.push(...(Array.isArray(codexResult?.data) ? codexResult.data : []));
-        } catch (error) {
-          appendLog(`[threads] Codex history refresh failed: ${error.message}`);
-        }
+      const codexResult = codexFetch.result || { data: [] };
+      const codexRefreshSucceeded = codexFetch.ok;
+      if (codexRefreshSucceeded && Array.isArray(codexResult?.data)) {
+        live.push(...codexResult.data);
       }
-      live.push(...(await indexedCodexThreads().catch(() => [])));
+      live.push(...indexedRows);
+
       let openCodePresentIds = null;
-      try {
-        if (opencodeServiceRunning()) {
-          const [ocSessions, activeIds] = await Promise.all([
-            listOpenCodeSessions().catch(() => null),
-            listOpenCodeActiveSessionIds().catch(() => null),
-          ]);
-          if (Array.isArray(ocSessions)) {
-            openCodePresentIds = new Set(ocSessions.filter((s) => s?.id).map((s) => String(s.id)));
-            for (const s of ocSessions) {
-              if (!s?.id) continue;
-              live.push({
-                id: s.id,
-                sessionId: s.id,
-                provider: 'opencode',
-                model: s.model?.id ? `opencode/${s.model.id}` : s.agent ? `opencode-agent/${s.agent}` : 'opencode',
-                cwd:
-                  s.directory || s.location?.directory || s.cwd || s.project?.directory || s.workspace?.directory || '',
-                name: s.title || (s.agent ? `OpenCode ${s.agent}` : 'OpenCode Session'),
-                updatedAt: s.time?.updated ? new Date(s.time.updated).toISOString() : new Date().toISOString(),
-                lastActivityAt:
-                  s.time?.idle || s.time?.updated ? new Date(s.time.idle || s.time.updated).toISOString() : null,
-                createdAt: s.time?.created ? new Date(s.time.created).toISOString() : new Date().toISOString(),
-                localObservedState: activeIds
-                  ? activeIds.has(String(s.id))
-                    ? 'active'
-                    : 'idle'
-                  : s.time?.busy && (!s.time.idle || s.time.busy > s.time.idle)
-                    ? 'active'
-                    : 'idle',
-              });
-            }
-          }
+      const [ocSessions, activeIds] = openCodeFetch;
+      if (Array.isArray(ocSessions)) {
+        openCodePresentIds = new Set(ocSessions.filter((s) => s?.id).map((s) => String(s.id)));
+        for (const s of ocSessions) {
+          if (!s?.id) continue;
+          live.push({
+            id: s.id,
+            sessionId: s.id,
+            provider: 'opencode',
+            model: s.model?.id ? `opencode/${s.model.id}` : s.agent ? `opencode-agent/${s.agent}` : 'opencode',
+            cwd: s.directory || s.location?.directory || s.cwd || s.project?.directory || s.workspace?.directory || '',
+            name: s.title || (s.agent ? `OpenCode ${s.agent}` : 'OpenCode Session'),
+            updatedAt: s.time?.updated ? new Date(s.time.updated).toISOString() : new Date().toISOString(),
+            lastActivityAt:
+              s.time?.idle || s.time?.updated ? new Date(s.time.idle || s.time.updated).toISOString() : null,
+            createdAt: s.time?.created ? new Date(s.time.created).toISOString() : new Date().toISOString(),
+            localObservedState: activeIds
+              ? activeIds.has(String(s.id))
+                ? 'active'
+                : 'idle'
+              : s.time?.busy && (!s.time.idle || s.time.busy > s.time.idle)
+                ? 'active'
+                : 'idle',
+          });
         }
-      } catch {}
-      let claudePresentIds = null;
-      try {
-        const claudeThreads = await listClaudeThreads();
-        claudePresentIds = new Set(claudeThreads.map((thread) => String(thread.id)));
-        live.push(...claudeThreads);
-      } catch (error) {
-        appendLog(`[threads] Claude history refresh failed: ${error.message}`);
       }
+
+      const claudePresentIds = claudeFetch.ok ? new Set(claudeFetch.threads.map((thread) => String(thread.id))) : null;
+      if (claudeFetch.ok) live.push(...claudeFetch.threads);
       // Owned chats are the ones this app created or resumed. Include Codex too:
       // they must stay visible even when the Codex app-server is not running.
       for (const session of ownedChats.values()) {
+        const firstUser = (session.messages || [])
+          .find((item) => item.role === 'user' && item.text)
+          ?.text.replace(/\s+/g, ' ')
+          .trim();
         live.push({
           id: session.threadId,
           sessionId: session.sessionId,
           provider: session.provider,
           model: session.model,
           cwd: session.cwd,
-          name:
-            session.title ||
-            session.messages
-              .find((item) => item.role === 'user')
-              ?.text.replace(/\s+/g, ' ')
-              .slice(0, 90) ||
-            session.provider,
+          name: session.title || firstUser?.slice(0, 90) || session.provider,
+          preview: firstUser?.slice(0, 140) || undefined,
+          messageCount:
+            Array.isArray(session.messages) && session.messages.length ? session.messages.length : undefined,
           updatedAt: session.updatedAt,
           createdAt: session.createdAt,
           workType: session.workType || (session.team ? 'team' : undefined),

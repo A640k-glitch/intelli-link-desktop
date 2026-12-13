@@ -57,3 +57,23 @@ test('a confirmed full-access run starts without the sandbox', async () => {
   assert.equal(calls.find(call => call.method === 'thread/start').params.sandbox, 'danger-full-access');
   onRunEvent('turn/completed', { threadId: run.threadId, turn: { status: 'completed' } });
 });
+
+test('early Stop retries only the original turn until the provider can interrupt', async () => {
+  const { interruptRun } = await import('./agent-runs.mjs');
+  const run = await launchRun({task:'Early stop',cwd:process.cwd()},async method =>
+    method==='thread/start' ? {thread:{id:'early'}} : {turn:{id:'one'}},'');
+  const calls=[];
+  await interruptRun(run.id,async (method,params)=>{
+    calls.push([method,params.turnId]);
+    if(calls.length===1) throw Error('no active turn to interrupt');
+  });
+  assert.deepEqual(calls,[['turn/interrupt','one'],['turn/interrupt','one']]);
+  let attempts=0;
+  await assert.rejects(interruptRun(run.id,async ()=>{
+    attempts++;
+    onRunEvent('turn/started',{threadId:'early',turn:{id:'two'}});
+    throw Error('no active turn to interrupt');
+  }), /no active turn/i);
+  assert.equal(attempts,1);
+  onRunEvent('turn/completed',{threadId:'early',turn:{id:'two',status:'interrupted'}});
+});

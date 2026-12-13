@@ -2,15 +2,46 @@
 // chip in the chat composer. Switching an account in a chat keeps the chat's
 // thread or session; the next turn simply runs as the chosen account.
 
-const PROVIDER_NAMES = { claude: 'Claude', codex: 'ChatGPT / Codex', opencode: 'OpenCode' };
+const PROVIDER_NAMES = {
+  claude: 'Claude',
+  codex: 'ChatGPT / Codex',
+  opencode: 'OpenCode',
+  antigravity: 'Antigravity',
+};
 const KIND_NAMES = {
   subscription: 'Subscription token',
   api_key: 'API key',
   chatgpt: 'ChatGPT sign-in',
   cli: 'Claude Code sign-in',
+  google: 'Antigravity subscription',
   oauth: 'Sign-in',
   external: 'External credentials',
 };
+const HIDDEN_OPENCODE_INTEGRATIONS = new Set(['openai', 'openai-codex', 'chatgpt', 'codex', 'anthropic']);
+
+export function isHiddenOpenCodeIntegration(integrationID) {
+  return HIDDEN_OPENCODE_INTEGRATIONS.has(
+    String(integrationID || '')
+      .trim()
+      .toLowerCase(),
+  );
+}
+
+export function chatProviderFor(chat, selectedModel = '') {
+  const model = String(chat?.model || selectedModel || '')
+    .trim()
+    .toLowerCase();
+  const provider =
+    chat?.provider ||
+    (model === 'antigravity' || model.startsWith('antigravity/')
+      ? 'antigravity'
+      : model === 'opencode' || model.startsWith('opencode/') || model.startsWith('opencode-agent/')
+        ? 'opencode'
+        : model.startsWith('claude') || model.startsWith('anthropic/')
+          ? 'claude'
+          : 'codex');
+  return PROVIDER_NAMES[provider] ? provider : null;
+}
 
 function element(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -81,6 +112,55 @@ export function limitResetLabel(date, now = new Date()) {
   const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   if (date.toDateString() === now.toDateString()) return `Resets ${time}`;
   return `Resets ${date.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`;
+}
+
+const ACCOUNT_TOOLTIP_RE = /\s*·\s*Account:\s*[^·]+$/u;
+
+// Tints the composer folder icon outline with the active account's colour tag
+// and includes the active account name in its tooltip, keeping the footer clean
+// without a separate floating account dot.
+export function applyFolderAccountTint(folderEl, account) {
+  if (!folderEl) return;
+  const color = account?.color ? String(account.color).trim() : '';
+  const label = account?.label ? String(account.label).trim() : '';
+  const stripSuffix = (text) =>
+    String(text || '')
+      .replace(ACCOUNT_TOOLTIP_RE, '')
+      .trim();
+  const baseTitle = stripSuffix(folderEl.title || folderEl.dataset?.baseTitle || '');
+  if (folderEl.dataset) folderEl.dataset.baseTitle = baseTitle;
+  const svg = folderEl.querySelector?.('svg');
+  const innerBtn = folderEl.querySelector?.('button');
+  const btnBase = innerBtn ? stripSuffix(innerBtn.title || '') : '';
+  if (color) {
+    folderEl.style?.setProperty?.('--account-folder-color', color);
+    if (folderEl.dataset) {
+      folderEl.dataset.accountColor = color;
+      if (label) folderEl.dataset.accountLabel = label;
+      else delete folderEl.dataset.accountLabel;
+    }
+    if (svg?.style) {
+      svg.style.color = color;
+      svg.style.stroke = color;
+    }
+    const suffix = label ? `Account: ${label}` : '';
+    if (suffix) {
+      folderEl.title = baseTitle ? `${baseTitle} · ${suffix}` : suffix;
+      if (innerBtn) innerBtn.title = btnBase ? `${btnBase} · ${suffix}` : suffix;
+    }
+  } else {
+    folderEl.style?.removeProperty?.('--account-folder-color');
+    if (folderEl.dataset) {
+      delete folderEl.dataset.accountColor;
+      delete folderEl.dataset.accountLabel;
+    }
+    if (svg?.style) {
+      svg.style.color = '';
+      svg.style.stroke = '';
+    }
+    folderEl.title = baseTitle;
+    if (innerBtn) innerBtn.title = btnBase;
+  }
 }
 
 function limitBars(rows) {
@@ -270,8 +350,14 @@ export function wireAccounts({
         limitBars(accountLimits(account, limitsSource())),
       ),
       swatches,
-      // OpenCode itself has nothing to remove or switch to; it only has a name and a colour.
-      element('div', { className: 'account-actions' }, ...(account.kind === 'local' ? [] : [use, remove])),
+      // OpenCode local and Antigravity CLI sessions have nothing to remove or switch to; they only have a name and a colour.
+      element(
+        'div',
+        { className: 'account-actions' },
+        ...(account.kind === 'local' || (account.provider === 'antigravity' && account.kind === 'google')
+          ? []
+          : [use, remove]),
+      ),
     );
     row.style.setProperty('--account', account.color);
     return row;
@@ -290,8 +376,8 @@ export function wireAccounts({
 
   function openCodeGroup(list) {
     const own = list.filter((account) => account.own);
-    // A sign-in for OpenAI or Anthropic is already the ChatGPT / Codex or Claude account above, so it is not repeated here.
-    const others = list.filter((account) => !account.own && !['openai', 'anthropic'].includes(account.integrationID));
+    // A sign-in for OpenAI/Codex or Anthropic is already the ChatGPT / Codex or Claude account above, so it is not repeated here.
+    const others = list.filter((account) => !account.own && !isHiddenOpenCodeIntegration(account.integrationID));
     if (!own.length && !others.length && !openCodeAvailable) return null;
     return element(
       'div',
@@ -321,7 +407,7 @@ export function wireAccounts({
       host.replaceChildren(element('p', { className: 'hint', textContent: 'No accounts yet. Add one below.' }));
       return;
     }
-    const groups = ['codex', 'claude']
+    const groups = ['codex', 'claude', 'antigravity']
       .map((provider) => [provider, accounts.filter((account) => account.provider === provider)])
       .filter(([, list]) => list.length);
     host.replaceChildren(
@@ -340,10 +426,17 @@ export function wireAccounts({
   // The composer chip names the account a chat runs as: the main chat's, or a
   // docked chat's when renderChipFor is given its own chip, menu and chat.
   function chatProvider(chat) {
-    const model = String(state.selectedModel || '');
-    const provider =
-      chat?.provider || (model.startsWith('claude') ? 'claude' : model.startsWith('opencode/') ? 'opencode' : 'codex');
-    return PROVIDER_NAMES[provider] ? provider : null;
+    return chatProviderFor(chat, state.selectedModel);
+  }
+
+  function activeAccountFor(chat) {
+    if (!state.connected) return null;
+    const provider = chatProvider(chat);
+    if (!provider) return null;
+    const list = accounts.filter(
+      (account) => account.provider === provider && (provider !== 'opencode' || account.own),
+    );
+    return list.find((account) => account.id === chat?.accountId) || list.find((account) => account.active) || null;
   }
 
   function renderChip() {
@@ -355,24 +448,24 @@ export function wireAccounts({
       },
       state.chat,
     );
+    applyFolderAccountTint(document.getElementById('chat-cwd-badge'), activeAccountFor(state.chat));
+    applyFolderAccountTint(document.getElementById('home-folder'), activeAccountFor(null));
   }
 
   function renderChipFor({ chip, menu, name }, chat) {
-    if (!chip || !menu || !name) return;
+    const chatAccount = activeAccountFor(chat);
+    const scope = chip?.closest?.('.dock-pane, form.chat-compose, #view-chat');
+    const folderEl = scope?.querySelector?.('[data-ref="chat-cwd-badge"], #chat-cwd-badge');
+    if (folderEl) applyFolderAccountTint(folderEl, chatAccount);
+    // Account switching & limits live in Settings and the Context popover; keep
+    // the legacy composer-bottom account chip hidden so no dot overlaps the folder.
+    if (chip) chip.hidden = true;
+    if (!menu || !name || !chatAccount) return;
     const provider = chatProvider(chat);
-    // OpenCode runs models through other providers' credentials, but those are
-    // that provider's sign-in, not an OpenCode account to switch to here.
     const list = accounts.filter(
       (account) => account.provider === provider && (provider !== 'opencode' || account.own),
     );
-    const chatAccount =
-      list.find((account) => account.id === chat?.accountId) || list.find((account) => account.active);
-    chip.hidden = !state.connected || !chatAccount;
-    if (!chatAccount) return;
-    chip.style.setProperty('--account', chatAccount.color);
-    name.textContent = chatAccount.label;
     const limits = accountLimits(chatAccount, limitsSource());
-    chip.title = [chatAccount.label, ...limits.map((row) => `${row.label}: ${row.used ?? '–'}% used`)].join('\n');
     // limitBars gives null when there are no limits to show.
     menu.replaceChildren(
       ...[
@@ -419,5 +512,14 @@ export function wireAccounts({
     renderChip();
   }
 
-  return { refresh, render, renderChipFor, accounts: () => accounts, claudeLimits: () => claudeLimits };
+  return {
+    refresh,
+    render,
+    renderChip,
+    renderChipFor,
+    activeAccountFor,
+    accounts: () => accounts,
+    claudeLimits: () => claudeLimits,
+    getClaudeLimits: () => claudeLimits,
+  };
 }

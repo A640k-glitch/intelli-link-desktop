@@ -11,8 +11,27 @@ import { forkedMessageText } from './chat-fork.mjs';
 import { createClaudeContext } from './claude-context.mjs';
 
 const MODEL_SEARCH_CHARS = 3_000_000;
+const HEAD_READ_BYTES = 65_536;
+const SMALL_USAGE_FILE_BYTES = 512 * 1024;
 const transcriptCache = new Map();
 const metaCache = new Map();
+const listPending = new Map();
+const usagePending = new Map();
+
+async function mapConcurrent(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const count = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (cursor < items.length) {
+        const index = cursor++;
+        results[index] = await worker(items[index], index);
+      }
+    }),
+  );
+  return results;
+}
 
 function projectsDir(home) {
   const config = home ? join(home, '.claude') : process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
@@ -51,46 +70,89 @@ function messageText(entry) {
   return entry?.type === 'user' || entry?.message?.role === 'user' ? withoutHarnessText(text) : text.trim();
 }
 
-async function readSessionMeta(path, fallbackId, modifiedMs = 0) {
-  const cached = metaCache.get(path);
-  if (cached && cached.modifiedMs === modifiedMs) return cached.meta;
-  const stream = createReadStream(path, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
-  let sessionId = null;
-  let cwd = null;
-  let title = '';
-  let createdAt = null;
-  let model = null;
-  let read = 0;
+function applyMetaLine(line, state) {
+  if (!line) return false;
+  state.read += line.length;
+  // The model is a label. Once the title is known, do not read megabytes more just to find it.
+  if (state.title && state.read > MODEL_SEARCH_CHARS) return true;
+  // Big attachment and tool lines (100 KB and more) are not user or assistant turns: skip parsing them.
+  if (line.length > 50_000 && !/"type":"(?:user|assistant)"/.test(line.slice(0, 2000))) return false;
+  let entry;
   try {
-    for await (const line of lines) {
-      read += line.length;
-      // The model is a label. Once the title is known, do not read megabytes more just to find it.
-      if (title && read > MODEL_SEARCH_CHARS) break;
-      // Big attachment and tool lines (100 KB and more) are not user or assistant turns: skip parsing them.
-      if (line.length > 50_000 && !/"type":"(?:user|assistant)"/.test(line.slice(0, 2000))) continue;
-      let entry;
-      try {
-        entry = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      sessionId ||= typeof entry.sessionId === 'string' ? entry.sessionId : null;
-      if (entry.type === 'assistant' && typeof entry.message?.model === 'string') model ||= entry.message.model;
-      if (entry.type !== 'user' || entry.isSidechain || title) continue;
-      const text = messageText(entry);
-      if (!text) continue;
-      title = text.replace(/\s+/g, ' ').slice(0, 90);
-      cwd = typeof entry.cwd === 'string' ? entry.cwd : null;
-      createdAt = entry.timestamp || null;
-      if (sessionId && cwd && model) break;
-    }
-  } finally {
-    lines.close();
-    stream.destroy();
+    entry = JSON.parse(line);
+  } catch {
+    return false;
   }
-  const meta = { sessionId: sessionId || fallbackId, cwd, title, createdAt, model };
-  metaCache.set(path, { modifiedMs, meta });
+  state.sessionId ||= typeof entry.sessionId === 'string' ? entry.sessionId : null;
+  if (entry.type === 'assistant' && typeof entry.message?.model === 'string') state.model ||= entry.message.model;
+  if (entry.type !== 'user' || entry.isSidechain || state.title)
+    return Boolean(state.sessionId && state.cwd && state.title && state.model);
+  const text = messageText(entry);
+  if (!text) return false;
+  state.title = text.replace(/\s+/g, ' ').slice(0, 90);
+  state.cwd = typeof entry.cwd === 'string' ? entry.cwd : null;
+  state.createdAt = entry.timestamp || null;
+  return Boolean(state.sessionId && state.cwd && state.model);
+}
+
+async function readSessionMeta(path, fallbackId, modifiedMs = 0, size = -1) {
+  const cached = metaCache.get(path);
+  if (cached && cached.modifiedMs === modifiedMs && (size < 0 || cached.size === size)) return cached.meta;
+
+  const state = { sessionId: null, cwd: null, title: '', createdAt: null, model: null, read: 0 };
+  let done = false;
+  let headBytes = 0;
+
+  // Fast bounded head read avoids ReadStream + readline overhead for the vast majority of sessions.
+  const handle = await open(path, 'r');
+  try {
+    const chunkSize = size > 0 ? Math.min(size, HEAD_READ_BYTES) : HEAD_READ_BYTES;
+    const buf = Buffer.allocUnsafe(chunkSize);
+    const res = await handle.read(buf, 0, chunkSize, 0);
+    headBytes = res.bytesRead;
+    const isEof = size >= 0 ? headBytes >= size : headBytes < chunkSize;
+    const slice = buf.subarray(0, headBytes);
+    const lastNewline = isEof ? headBytes : slice.lastIndexOf(10);
+    const text = slice.subarray(0, lastNewline >= 0 ? lastNewline : headBytes).toString('utf8');
+    for (const line of text.split(/\r?\n/)) {
+      if (applyMetaLine(line, state)) {
+        done = true;
+        break;
+      }
+    }
+    if (isEof) done = true;
+  } finally {
+    await handle.close();
+  }
+
+  if (!done) {
+    // Fallback to streaming from byte 0 only when the first 64 KB didn't contain both title and model.
+    state.sessionId = null;
+    state.cwd = null;
+    state.title = '';
+    state.createdAt = null;
+    state.model = null;
+    state.read = 0;
+    const stream = createReadStream(path, { encoding: 'utf8' });
+    const lines = createInterface({ input: stream, crlfDelay: Infinity });
+    try {
+      for await (const line of lines) {
+        if (applyMetaLine(line, state)) break;
+      }
+    } finally {
+      lines.close();
+      stream.destroy();
+    }
+  }
+
+  const meta = {
+    sessionId: state.sessionId || fallbackId,
+    cwd: state.cwd,
+    title: state.title,
+    createdAt: state.createdAt,
+    model: state.model,
+  };
+  metaCache.set(path, { modifiedMs, size, meta });
   return meta;
 }
 
@@ -102,52 +164,69 @@ async function sessionFiles(home) {
   } catch {
     return [];
   }
-  const files = [];
-  for (const directory of directories) {
-    if (!directory.isDirectory()) continue;
-    const folder = join(root, directory.name);
-    let entries;
-    try {
-      entries = await readdir(folder, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
-      const path = join(folder, entry.name);
-      const info = await stat(path).catch(() => null);
-      if (!info) continue;
-      files.push({
-        path,
-        sessionId: entry.name.slice(0, -'.jsonl'.length),
-        modifiedAt: info.mtime.toISOString(),
-        modifiedMs: info.mtimeMs,
-      });
-    }
-  }
-  return files.sort((a, b) => b.modifiedMs - a.modifiedMs);
+  const dirEntries = await Promise.all(
+    directories
+      .filter((directory) => directory.isDirectory())
+      .map(async (directory) => {
+        const folder = join(root, directory.name);
+        const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+        return entries
+          .filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl'))
+          .map((entry) => ({
+            path: join(folder, entry.name),
+            sessionId: entry.name.slice(0, -'.jsonl'.length),
+          }));
+      }),
+  );
+  const candidates = dirEntries.flat();
+  const statted = await mapConcurrent(candidates, 32, async (item) => {
+    const info = await stat(item.path).catch(() => null);
+    if (!info) return null;
+    return {
+      path: item.path,
+      sessionId: item.sessionId,
+      modifiedAt: info.mtime.toISOString(),
+      modifiedMs: info.mtimeMs,
+      size: info.size,
+    };
+  });
+  return statted.filter(Boolean).sort((a, b) => b.modifiedMs - a.modifiedMs);
 }
 
 export async function listClaudeThreads({ home, limit = Infinity } = {}) {
-  const files = (await sessionFiles(home)).slice(0, Math.max(1, limit));
-  const threads = [];
-  for (const file of files) {
-    const meta = await readSessionMeta(file.path, file.sessionId, file.modifiedMs).catch(() => null);
-    if (!meta?.cwd) continue;
-    transcriptCache.set(join(projectsDir(home), meta.sessionId), { path: file.path, at: Date.now() });
-    threads.push({
-      id: meta.sessionId,
-      sessionId: meta.sessionId,
-      provider: 'claude',
-      name: meta.title || 'Claude Code chat',
-      cwd: meta.cwd,
-      model: meta.model,
-      createdAt: meta.createdAt || file.modifiedAt,
-      updatedAt: file.modifiedAt,
-      localObservedState: 'idle',
-    });
-  }
-  return threads;
+  const key = `${projectsDir(home)}\0${limit}`;
+  const pending = listPending.get(key);
+  if (pending) return pending;
+  const task = (async () => {
+    const files = (await sessionFiles(home)).slice(0, Math.max(1, limit));
+    const rootKey = projectsDir(home);
+    const metas = await mapConcurrent(files, 16, (file) =>
+      readSessionMeta(file.path, file.sessionId, file.modifiedMs, file.size).catch(() => null),
+    );
+    const threads = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      const meta = metas[i];
+      if (!meta?.cwd) continue;
+      transcriptCache.set(join(rootKey, meta.sessionId), { path: file.path, at: Date.now() });
+      threads.push({
+        id: meta.sessionId,
+        sessionId: meta.sessionId,
+        provider: 'claude',
+        name: meta.title || 'Claude Code chat',
+        cwd: meta.cwd,
+        model: meta.model,
+        createdAt: meta.createdAt || file.modifiedAt,
+        updatedAt: file.modifiedAt,
+        localObservedState: 'idle',
+      });
+    }
+    return threads;
+  })().finally(() => {
+    if (listPending.get(key) === task) listPending.delete(key);
+  });
+  listPending.set(key, task);
+  return task;
 }
 
 export async function findClaudeTranscript({ home, sessionId } = {}) {
@@ -388,38 +467,68 @@ export async function readClaudeImage({ home, sessionId, messageId, index } = {}
 }
 
 // Assistant token use from transcripts changed in the last `days` days, for
-// the usage summary. Each file is read once per change.
+// the usage summary. Each file is read once per (mtimeMs, size) change.
 const usageCache = new Map();
-export async function claudeUsageEntries({ home, days = 31 } = {}) {
-  const since = Date.now() - days * 86_400_000;
-  const entries = [];
-  for (const file of await sessionFiles(home)) {
-    if (file.modifiedMs < since) break;
-    let cached = usageCache.get(file.path);
-    if (!cached || cached.modifiedMs !== file.modifiedMs) {
-      const found = [];
-      const lines = createInterface({ input: createReadStream(file.path, { encoding: 'utf8' }), crlfDelay: Infinity });
-      const seen = new Set();
-      for await (const line of lines) {
-        if (!line.includes('"usage"')) continue;
-        let entry;
-        try {
-          entry = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        const usage = entry?.message?.usage;
-        if (entry?.type !== 'assistant' || !usage) continue;
-        // Streaming writes one line per content block with the same message id.
-        const id = entry.message.id || entry.uuid;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        found.push({ at: Date.parse(entry.timestamp), model: entry.message.model || null, raw: usage });
-      }
-      cached = { modifiedMs: file.modifiedMs, found };
-      usageCache.set(file.path, cached);
-    }
-    entries.push(...cached.found);
+
+function collectUsageLine(line, seen, found) {
+  if (!line.includes('"usage"')) return;
+  let entry;
+  try {
+    entry = JSON.parse(line);
+  } catch {
+    return;
   }
-  return entries;
+  const usage = entry?.message?.usage;
+  if (entry?.type !== 'assistant' || !usage) return;
+  // Streaming writes one line per content block with the same message id.
+  const id = entry.message.id || entry.uuid;
+  if (seen.has(id)) return;
+  seen.add(id);
+  found.push({ at: Date.parse(entry.timestamp), model: entry.message.model || null, raw: usage });
+}
+
+async function readUsageFile(file) {
+  const cached = usageCache.get(file.path);
+  if (cached && cached.modifiedMs === file.modifiedMs && cached.size === file.size) return cached.found;
+  const found = [];
+  const seen = new Set();
+  try {
+    if (file.size <= SMALL_USAGE_FILE_BYTES) {
+      const raw = await readFile(file.path, 'utf8');
+      for (const line of raw.split(/\r?\n/)) collectUsageLine(line, seen, found);
+    } else {
+      const stream = createReadStream(file.path, { encoding: 'utf8' });
+      const lines = createInterface({ input: stream, crlfDelay: Infinity });
+      try {
+        for await (const line of lines) collectUsageLine(line, seen, found);
+      } finally {
+        lines.close();
+        stream.destroy();
+      }
+    }
+  } catch {
+    return cached?.found || [];
+  }
+  usageCache.set(file.path, { modifiedMs: file.modifiedMs, size: file.size, found });
+  return found;
+}
+
+export async function claudeUsageEntries({ home, days = 31 } = {}) {
+  const key = `${projectsDir(home)}\0${days}`;
+  const pending = usagePending.get(key);
+  if (pending) return pending;
+  const task = (async () => {
+    const since = Date.now() - days * 86_400_000;
+    const recent = [];
+    for (const file of await sessionFiles(home)) {
+      if (file.modifiedMs < since) break;
+      recent.push(file);
+    }
+    const batches = await mapConcurrent(recent, 16, readUsageFile);
+    return batches.flat();
+  })().finally(() => {
+    if (usagePending.get(key) === task) usagePending.delete(key);
+  });
+  usagePending.set(key, task);
+  return task;
 }

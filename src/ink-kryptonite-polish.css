@@ -124,7 +124,7 @@ html:is([data-theme="pitch-black"], [data-theme="kryptonite"]):not(#_):not(#__):
     border-radius: inherit;
     box-shadow: inset 0 0 0 1px var(--polish-sheet-edge, var(--polish-edge));
     pointer-events: none;
-    z-index: 5;
+    z-index: 1;
   }
 
   & #window .chat-msg.me .chat-bubble {
@@ -161,7 +161,7 @@ html:is([data-theme="pitch-black"], [data-theme="kryptonite"]):not(#_):not(#__):
     box-shadow: none !important;
   }
 
-  & :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout, dialog.dialog, .dialog-card, .fork-card) {
+  & :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .usage-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout, dialog.dialog, .dialog-card, .fork-card) {
     box-shadow: var(--polish-pop-shadow) !important;
   }
 }

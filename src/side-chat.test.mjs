@@ -85,3 +85,16 @@ test('a side chat can start a new chat with another model and then follows that 
   assert.equal(side.threadId, 't-new');
   assert.deepEqual(moved, ['t-new']);
 });
+
+test('a side pane keeps steering bound to its own turn and queues separately', async () => {
+ const working={threadId:'side',state:'working',provider:'codex',turnId:'turn',executionId:'exec'};
+ const {api,calls}=companion([working,{},working,{accepted:true},working]);
+ const pane=createSideChat({api,threadId:'side',onChange:()=>{}});
+ await pane.open();
+ await pane.send('correction');
+ assert.equal(calls[1][2].delivery,'steer');
+ assert.equal(calls[1][2].turnId,'turn');
+ assert.equal(calls[1][2].executionId,'exec');
+ await pane.queue('later','key');
+ assert.deepEqual(calls[3][2],{threadId:'side',message:'later',messageId:'key',delivery:'queue'});
+});

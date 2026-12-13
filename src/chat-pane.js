@@ -21,10 +21,11 @@
 //   autosize(textarea), placePopover(menu, anchor, options), askNewChat(model, title)
 //   syncDisclosure(row, bubble), writeActivityLabel(element, active, label)
 
-import { effortChoices, modelMenuMarkup, needsNewChat, setModelRows } from './model-menu.js';
+import { effortChoices, effortSelection, modelMenuMarkup, needsNewChat, setModelRows } from './model-menu.js';
+import { permissionDisplay } from './permission-levels.js';
 import { scopeIds } from './scoped-markup.js';
 import { shareIdStyles } from './scoped-styles.js';
-import { createSideChat, isWorking } from './side-chat.js';
+import { canSteer, createSideChat, isWorking } from './side-chat.js';
 
 let paneCount = 0;
 let stylesShared = false;
@@ -109,23 +110,22 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
       <div class="dock-chat-transcript" data-ref="chat-transcript"><p class="side-chat-note">Loading chat…</p></div>
     </div>
     <div class="dock-chat-working" data-ref="chat-working" role="status" hidden>Working…</div>
+    <section class="dock-message-queue" aria-label="Queued messages" hidden></section>
     <div class="dock-composer-slot"></div>`;
   const form = fragment(scopeIds(surface.markup.composer, prefix));
   form.classList.add('dock-compose');
   view.querySelector('.dock-composer-slot').append(form);
-  // The context meter: the main header's ring, opening the status bar's popover.
+  // The context meter: the main header's sleek meter bar, opening this pane's popover.
   const usage = fragment(scopeIds(surface.markup.usage, `${prefix}u`));
   usage.classList.add('dock-usage');
-  usage.querySelector('.sb-usage-btn')?.remove();
-  const ring = document.createElement('button');
-  ring.type = 'button';
-  ring.className = 'context-indicator';
-  ring.dataset.ref = 'chat-context-indicator';
-  ring.setAttribute('aria-label', 'Context and usage of this chat');
-  ring.setAttribute('aria-haspopup', 'dialog');
-  ring.innerHTML =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle class="context-arc" cx="12" cy="12" r="9" pathLength="100"></circle></svg><span>Context —</span>';
-  usage.prepend(ring);
+  const usageBtn = usage.querySelector('[data-ref="usage-btn"]') || usage.querySelector('.sb-usage-btn');
+  if (usageBtn) {
+    usageBtn.querySelector('.sb-sep')?.remove();
+    usageBtn.querySelector('[data-ref="sb-tokens"]')?.remove();
+    usageBtn.querySelector('.usage-chev')?.remove();
+    usageBtn.setAttribute('aria-label', 'Context and usage of this chat');
+    usageBtn.setAttribute('aria-haspopup', 'dialog');
+  }
   view.querySelector('.chat-head-right').prepend(usage);
   el.append(view);
 
@@ -239,12 +239,13 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
   }
   function renderPermission(modelId) {
     if (!permissionChip || !permissionMenu) return;
-    const info = surface.permission?.(modelId);
+    const info = surface.permission?.(modelId, side.chat);
     permissionChip.hidden = !info;
     if (!info) return;
-    ref('chat-permission-name').textContent = info.label;
-    permissionChip.title = `Permissions: ${info.label} · ${info.hint}`;
-    permissionChip.setAttribute('aria-label', `Permission level: ${info.label}`);
+    const display = permissionDisplay(info.provider, info, side.chat);
+    ref('chat-permission-name').textContent = display.label;
+    permissionChip.title = display.title;
+    permissionChip.setAttribute('aria-label', display.title);
     permissionMenu.dataset.provider = info.provider;
     if (permissionMenu.dataset.markup !== info.markup) {
       permissionMenu.dataset.markup = info.markup;
@@ -257,9 +258,9 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     const models = surface.models();
     const selected = selectedModel(models);
     const fresh = needsNewChat(chatModel(), selected?.id);
-    if (models.length) trigger.setAttribute('popovertarget', modelMenu.id);
+    if (models.length || selected) trigger.setAttribute('popovertarget', modelMenu.id);
     else trigger.removeAttribute('popovertarget');
-    trigger.classList.toggle('no-models', !models.length);
+    trigger.classList.toggle('no-models', !models.length && !selected);
     const label = selected?.displayName || (models.length ? 'Choose model' : 'Connect account');
     ref('chat-model-name').textContent = label;
     renderPermission(selected?.id);
@@ -271,18 +272,16 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     trigger.setAttribute('aria-label', 'Model used in this chat');
 
     const { options, defaultReasoning } = surface.reasoningFor(selected, models);
-    const key = JSON.stringify([selected?.id, defaultReasoning, options, threadId]);
+    const recorded = fresh ? null : side.chat?.reasoningEffort;
+    const saved = surface.store.get(effortKey(threadId), null);
+    const key = JSON.stringify([selected?.id, defaultReasoning, options, threadId, recorded, saved]);
     if (reasoning.dataset.options !== key) {
       reasoning.dataset.options = key;
       efforts = effortChoices(options, defaultReasoning);
       reasoning.max = String(efforts.length - 1);
-      const saved = surface.store.get(effortKey(threadId), '');
-      reasoning.value = String(
-        Math.max(
-          0,
-          efforts.findIndex((option) => option.value === saved),
-        ),
-      );
+      const selection = effortSelection(efforts, saved, recorded);
+      reasoning.value = String(selection.index);
+      reasoning.dataset.recorded = selection.label === efforts[selection.index].label ? '' : selection.label;
       const control = reasoning.closest('.chat-reasoning-control');
       control.hidden = !selected;
       control.classList.toggle('fixed', !options.length);
@@ -311,6 +310,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
 
     const rows = modelMenuMarkup(models, {
       selectedId: selected?.id,
+      activeProvider: fresh ? undefined : selected?.provider,
       ready: surface.providerReady,
       logo: surface.logo,
       tag: surface.tag,
@@ -324,14 +324,14 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     const index = reasoning.valueAsNumber || 0;
     const option = efforts[index];
     const control = reasoning.closest('.chat-reasoning-control');
-    ref('chat-reasoning-value').textContent = option?.label || '';
-    ref('chat-model-effort').textContent =
-      control.hidden || control.classList.contains('fixed') ? '' : option?.label || '';
+    const label = reasoning.dataset.recorded || option?.label || '';
+    ref('chat-reasoning-value').textContent = label;
+    ref('chat-model-effort').textContent = control.hidden ? '' : label;
     control.dataset.effort = option?.value || '';
     for (const [i, stop] of [...control.querySelectorAll('.reasoning-stops span')].entries())
       stop.classList.toggle('active', i <= index);
     for (const chip of control.querySelectorAll('.effort-chip')) {
-      const on = Number(chip.dataset.index) === index;
+      const on = !reasoning.dataset.recorded && Number(chip.dataset.index) === index;
       chip.classList.toggle('active', on);
       chip.setAttribute('aria-checked', String(on));
     }
@@ -347,6 +347,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     if (chip) {
       event.stopPropagation();
       reasoning.value = chip.dataset.index;
+      delete reasoning.dataset.recorded;
       surface.store.set(effortKey(threadId), efforts[Number(chip.dataset.index)]?.value || '');
       syncEffort();
       renderHeader(side.chat);
@@ -414,6 +415,36 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
   surface.wireDictation(ref('chat-mic'), input, form);
 
   // ---------- sending ----------
+  const queue = view.querySelector('.dock-message-queue');
+  const queueNext = ref('queue-next');
+  const draftStop = ref('draft-stop');
+  let pending;
+  let queueing = false;
+  queue.addEventListener('click', (event) => surface.handleQueueAction(event, side.chat, () => side.updated()));
+  draftStop.addEventListener('click', stop);
+  queueNext.addEventListener('click', async () => {
+    const message = input.value.trim();
+    if (!message || queueing || !threadId) return;
+    if (draft.files.length) return surface.toast('Queue accepts text only. Send attachments after this turn.', 'info');
+    if (pending?.message !== message || pending.threadId !== threadId)
+      pending = { threadId, message, id: crypto.randomUUID() };
+    queueing = true;
+    renderSend();
+    try {
+      const result = await side.queue(message, pending.id);
+      if (input.value.trim() === message && pending.threadId === threadId) {
+        input.value = '';
+        surface.autosize(input);
+      }
+      pending = null;
+      surface.toast(result.detail || 'Queued');
+    } catch (error) {
+      surface.toast(error.message, 'err');
+    } finally {
+      queueing = false;
+      renderSend();
+    }
+  });
   function renderSend() {
     const state = sendButtonState({
       connected: surface.connected(),
@@ -423,7 +454,16 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
       stopPending,
     });
     send.type = state.type;
-    send.disabled = state.disabled;
+    const external = side.chat?.providerHistory && !side.chat.turnId;
+    const drafting = isWorking(side.chat) && !!input.value.trim() && !busy;
+    queueNext.hidden = !drafting;
+    queueNext.disabled = queueing || !surface.connected();
+    draftStop.hidden = !drafting || external;
+    draftStop.disabled = stopPending || !surface.connected();
+    const blocked = drafting && !canSteer(side.chat);
+    send.disabled = state.disabled || queueing || (state.stopping && external) || blocked;
+    if (blocked) state.title = state.label = 'Use Queue for the next turn';
+    else if (state.stopping && external) state.title = state.label = 'Stop in the original provider';
     send.classList.toggle('danger', state.stopping);
     send.classList.toggle('primary', !state.stopping);
     send.classList.toggle('is-loading', state.stopping && stopPending);
@@ -494,7 +534,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (send.type !== 'submit') return;
+    if (send.type !== 'submit' || send.disabled) return;
     submit();
   });
   send.addEventListener('click', (event) => {
@@ -521,7 +561,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
   });
 
   // ---------- context meter ----------
-  surface.wireUsagePopover(usage, ring, ref('usage-pop', usage), { signal });
+  if (usageBtn) surface.wireUsagePopover(usage, usageBtn, ref('usage-pop', usage), { signal });
 
   // Long messages fold behind "Show more"; refold when the pane's width changes.
   function refold() {
@@ -558,6 +598,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
 
   function render() {
     const chat = side.chat;
+    surface.renderMessageQueue(chat, queue);
     renderPicker();
     renderHeader(chat);
     const active = isWorking(chat) || busy;
@@ -589,7 +630,6 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
     errorLine.classList.toggle('error', Boolean(problem));
     const snapshot = surface.usageSnapshot(chat || { threadId });
     surface.fillUsagePanel(usage, snapshot);
-    surface.fillContextRing(ring, snapshot.contextPct);
     surface.accounts?.renderChipFor(
       { chip: ref('chat-account-select'), menu: ref('chat-account-menu'), name: ref('chat-account-name') },
       chat || { threadId },
@@ -599,6 +639,15 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
 
   render();
   side.open().catch(showError);
+  // Preview can miss IPC invalidations. Idle external chats need only a slow check.
+  let lastPoll = 0;
+  const refreshTimer = setInterval(() => {
+    if (document.hidden || !view.isConnected || !view.getClientRects().length || busy) return;
+    if (!isWorking(side.chat) && !side.chat?.providerHistory) return;
+    if (Date.now() - lastPoll < (isWorking(side.chat) ? 1000 : 14000)) return;
+    lastPoll = Date.now();
+    side.refresh().catch(showError);
+  }, 1250);
 
   return {
     side,
@@ -623,6 +672,7 @@ export function createChatPane(el, { threadId, surface, onThread = () => {}, des
       return titleEl.textContent;
     },
     dispose() {
+      clearInterval(refreshTimer);
       listeners.abort();
       side.dispose();
     },

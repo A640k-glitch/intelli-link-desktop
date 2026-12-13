@@ -196,8 +196,15 @@ html:not(#_):not(#__):not(#___):not(#____) .ob-linkmap .ob-hub-ring .status-dot 
   animation-delay: -1.8s !important;
 }
 
-.ob-linkmap [data-wire="agents"] .ob-packet {
+.ob-linkmap .ob-wire[data-wire="agents"] .ob-packet {
   animation-delay: -0.9s;
+}
+
+/* Pause infinite map animations whenever hidden, closed, or window-backgrounded. */
+html.is-window-hidden .ob-linkmap *,
+[hidden] .ob-linkmap *,
+dialog:not([open]) .ob-linkmap * {
+  animation-play-state: paused !important;
 }
 
 @keyframes ob-packet {

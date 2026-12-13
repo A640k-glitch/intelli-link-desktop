@@ -5,7 +5,15 @@
 
 const TAIL = 80;
 
-export { isChatWorking as isWorking } from './work-state.js';
+import { isChatWorking as isWorking } from './work-state.js';
+
+export { isWorking };
+
+export function canSteer(chat) {
+  return (
+    !chat?.providerHistory && ['codex', 'opencode'].includes(chat?.provider) && !!(chat.executionId || chat.turnId)
+  );
+}
 
 // A turn's own settings: only the ones that are set go to the companion.
 function turnOptions({ model, effort, attachments } = {}) {
@@ -75,7 +83,10 @@ export function createSideChat({
     // options: { model, effort, attachments } for this turn only.
     async send(message, options) {
       if (!threadId) return this.startNew(message, options);
-      await api('/chat', { method: 'POST', body: { threadId, message, ...turnOptions(options) } });
+      const active = isWorking(chat);
+      if (active && !canSteer(chat)) throw Error('Queue this message for after the current turn.');
+      const target = active ? { delivery: 'steer', executionId: chat.executionId, turnId: chat.turnId } : {};
+      await api('/chat', { method: 'POST', body: { threadId, message, ...target, ...turnOptions(options) } });
       await refresh();
     },
 
@@ -94,8 +105,22 @@ export function createSideChat({
       await refresh();
     },
 
+    async queue(message, messageId) {
+      const result = await api('/chat', { method: 'POST', body: { threadId, message, messageId, delivery: 'queue' } });
+      if (!result?.accepted) throw Error('Queue request unconfirmed.');
+      await refresh().catch(onError);
+      return result;
+    },
+
     async interrupt() {
-      await api('/chat/interrupt', { method: 'POST', body: { threadId } });
+      await api('/chat/interrupt', {
+        method: 'POST',
+        body: {
+          threadId,
+          ...(chat?.executionId && { executionId: chat.executionId }),
+          ...(chat?.turnId && { turnId: chat.turnId }),
+        },
+      });
       await refresh();
     },
 

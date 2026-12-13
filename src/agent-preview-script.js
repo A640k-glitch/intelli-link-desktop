@@ -31,6 +31,19 @@ export const AGENT_CHATS = [
       { from: 'agent', text: 'Reconnects. I kept polling as a fallback until the client handles them.' },
     ],
   },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    logo: '#i-brand-antigravity',
+    messages: [
+      { from: 'me', text: 'Audit the checkout flow and catch any layout regressions.' },
+      { from: 'agent', text: 'Checked mobile and desktop: the coupon row wraps over the total below 420px.' },
+      { from: 'me', text: 'Fix the wrap and verify it live in the browser.' },
+      { from: 'agent', text: 'Updated the grid template and verified at 390px and 1280px. Zero overlap.' },
+      { from: 'me', text: 'Ready to ship?' },
+      { from: 'agent', text: 'All 42 unit tests and browser checks are green. Diff is ready for review.' },
+    ],
+  },
 ];
 
 // One beat reveals the next message; after an agent's last answer the next

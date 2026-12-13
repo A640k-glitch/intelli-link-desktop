@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { readableError } from './error-text.mjs';
 import { runAdmission } from './run-admission.mjs';
+import { interruptCodexTurn } from './turn-control.mjs';
 import { worktreeBase } from './workspace-targets.mjs';
 
 const git = promisify(execFile);
@@ -284,7 +285,7 @@ export function clearFinishedRuns() {
 export async function interruptRun(id, rpc) {
   const run = runs.get(id);
   if (!run || !active(run) || !run.turnId) throw Error('No active turn to interrupt.');
-  await rpc('turn/interrupt', { threadId: run.threadId, turnId: run.turnId });
+  await interruptCodexTurn(run, rpc, () => runs.get(id) === run);
   return { ok: true };
 }
 
@@ -294,11 +295,13 @@ export async function sendRunReview(id, message, rpc, ensureLoaded) {
   const messages = run.messages;
   const previousState = run.state;
   const previousAnswer = run.answer;
+  const previousTurn = run.turnId;
   const slot = runAdmission.reserve(1).take();
   let submitted = false;
   try {
     slot.activate(id);
     run.state = 'starting';
+    run.turnId = null;
     run.answer = '';
     notifyRunChange(run);
     await ensureLoaded(run.threadId);
@@ -321,6 +324,7 @@ export async function sendRunReview(id, message, rpc, ensureLoaded) {
     if (!submitted) {
       run.state = previousState;
       run.answer = previousAnswer;
+      run.turnId = previousTurn;
       runAdmission.finish(id);
       slot.release();
     }
@@ -364,6 +368,7 @@ export function onRunEvent(method, params) {
   if (method === 'turn/completed') {
     if (run.answer) run.messages.push({ role: 'assistant', text: run.answer });
     run.state = params.turn.status;
+    run.completedAt = run.state === 'completed' ? new Date().toISOString() : null;
     run.lastActivityAt = new Date().toISOString();
     run.error = params.turn.error?.message ? readableError(params.turn.error.message) : null;
     runAdmission.finish(run.id);

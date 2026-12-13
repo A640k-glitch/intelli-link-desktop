@@ -93,3 +93,34 @@ test('a member with no model or effort recorded shows one neutral line, not the 
   });
   assert.match(set, /gpt-5 · high/);
 });
+
+test('team activity distinguishes unresolved outcomes, planned paths and actual provider settings', () => {
+  assert.equal(memberStatus({ state: 'working', pendingApproval: true }).group, 'attention');
+  assert.equal(memberStatus({ state: 'interrupted' }).label, 'Stopped');
+  assert.equal(memberStatus({ state: 'unknown' }).label, 'Status unknown');
+  const html = teamMembersMarkup(
+    [
+      {
+        name: 'Worker',
+        requestedModel: 'pinned',
+        requestedEffort: 'high',
+        actualModel: 'actual',
+        actualEffort: 'low',
+        runId: 'run-7',
+        cwd: 'C:/team/<repo>',
+        branch: 'intelli-link/run-7',
+        access: 'write',
+        state: 'failed',
+        error: 'check <failed>',
+        verification: 'unverified',
+      },
+    ],
+    { esc },
+  );
+  assert.match(html, /Requested · pinned · high/);
+  assert.match(html, /Actual · actual · low/);
+  assert.match(html, /C:\/team\/&lt;repo&gt;/);
+  assert.match(html, /check &lt;failed&gt;/);
+  assert.match(html, /No checks recorded/);
+  assert.match(html, /data-team-review="run-7"/);
+});

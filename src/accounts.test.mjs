@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accountLimits, limitResetLabel } from './accounts.js';
+import {
+  accountLimits,
+  applyFolderAccountTint,
+  chatProviderFor,
+  isHiddenOpenCodeIntegration,
+  limitResetLabel,
+  wireAccounts,
+} from './accounts.js';
 
 const now = new Date(2026, 11, 6, 14, 0);
 
@@ -54,4 +61,96 @@ test('OpenCode usage windows show on the active account for that provider only',
   );
   assert.deepEqual(accountLimits({ ...account, active: false }, { openCodeLimits, now }), []);
   assert.deepEqual(accountLimits({ ...account, integrationID: 'openai' }, { openCodeLimits, now }), []);
+});
+
+test('chatProviderFor resolves Antigravity, OpenCode, Claude and Codex models cleanly without provider mismatch', () => {
+  assert.equal(chatProviderFor({ provider: 'antigravity' }, 'gpt-5'), 'antigravity');
+  assert.equal(chatProviderFor(null, 'antigravity/gemini-4-neon-low'), 'antigravity');
+  assert.equal(chatProviderFor({ model: 'antigravity/claude-opus-5-5-high' }, 'gpt-5'), 'antigravity');
+  assert.equal(chatProviderFor(null, 'opencode/openai/gpt-5.3'), 'opencode');
+  assert.equal(chatProviderFor(null, 'opencode-agent/build'), 'opencode');
+  assert.equal(chatProviderFor(null, 'opencode'), 'opencode');
+  assert.equal(chatProviderFor(null, 'claude-sonnet-4-6'), 'claude');
+  assert.equal(chatProviderFor(null, 'anthropic/claude-opus-5-5'), 'claude');
+  assert.equal(chatProviderFor(null, 'gpt-5.4'), 'codex');
+});
+
+test('OpenCode external OpenAI/Codex/ChatGPT/Anthropic credentials stay hidden from the OpenCode group', () => {
+  for (const id of ['openai', 'OpenAI', 'openai-codex', 'chatgpt', 'codex', 'anthropic']) {
+    assert.equal(isHiddenOpenCodeIntegration(id), true, `expected ${id} to be hidden`);
+  }
+  assert.equal(isHiddenOpenCodeIntegration('groq'), false);
+  assert.equal(isHiddenOpenCodeIntegration('opencode'), false);
+});
+
+test('wireAccounts exposes both claudeLimits() and getClaudeLimits() after refresh', async () => {
+  const savedDoc = globalThis.document;
+  globalThis.document = { getElementById: () => null };
+  try {
+    const limits = { five_hour: { usedPercent: 25, status: 'allowed' } };
+    const ctrl = wireAccounts({
+      api: async () => ({
+        accounts: [
+          {
+            id: 'agy-1',
+            provider: 'antigravity',
+            kind: 'google',
+            label: 'Antigravity subscription',
+            color: '#c6f47c',
+            active: true,
+          },
+        ],
+        palette: ['#c6f47c'],
+        claudeLimits: limits,
+      }),
+      state: { connected: true, rateLimits: null, chat: null, selectedModel: 'antigravity/gemini-4-neon-low' },
+      toast: () => {},
+      errorMessage: (e) => String(e),
+    });
+    await ctrl.refresh();
+    assert.deepEqual(ctrl.claudeLimits(), limits);
+    assert.deepEqual(ctrl.getClaudeLimits(), limits);
+    assert.equal(ctrl.accounts().length, 1);
+    assert.equal(ctrl.accounts()[0].provider, 'antigravity');
+  } finally {
+    globalThis.document = savedDoc;
+  }
+});
+
+test('applyFolderAccountTint colors the folder SVG outline and appends active account to tooltip, clearing when unset', () => {
+  const svg = { style: {} };
+  const btn = { title: 'Change working folder' };
+  const props = new Map();
+  const folder = {
+    title: 'C:\\repo\\app',
+    dataset: {},
+    style: {
+      setProperty: (k, v) => props.set(k, v),
+      removeProperty: (k) => props.delete(k),
+    },
+    querySelector: (sel) => (sel.includes('svg') ? svg : sel.includes('button') ? btn : null),
+  };
+
+  applyFolderAccountTint(folder, { label: 'Antigravity Personal', color: '#38bdf8' });
+  assert.equal(props.get('--account-folder-color'), '#38bdf8');
+  assert.equal(folder.dataset.accountColor, '#38bdf8');
+  assert.equal(folder.dataset.accountLabel, 'Antigravity Personal');
+  assert.equal(svg.style.color, '#38bdf8');
+  assert.equal(svg.style.stroke, '#38bdf8');
+  assert.equal(folder.title, 'C:\\repo\\app · Account: Antigravity Personal');
+  assert.equal(btn.title, 'Change working folder · Account: Antigravity Personal');
+
+  // Re-applying with a renamed account updates cleanly without duplicating the suffix.
+  applyFolderAccountTint(folder, { label: 'Work Team', color: '#f97316' });
+  assert.equal(folder.title, 'C:\\repo\\app · Account: Work Team');
+  assert.equal(svg.style.stroke, '#f97316');
+
+  // Clearing falls back cleanly to default outline and base tooltip.
+  applyFolderAccountTint(folder, null);
+  assert.equal(props.has('--account-folder-color'), false);
+  assert.equal(folder.dataset.accountColor, undefined);
+  assert.equal(svg.style.color, '');
+  assert.equal(svg.style.stroke, '');
+  assert.equal(folder.title, 'C:\\repo\\app');
+  assert.equal(btn.title, 'Change working folder');
 });
