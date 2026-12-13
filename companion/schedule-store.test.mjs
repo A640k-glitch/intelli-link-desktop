@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -55,7 +55,7 @@ test('version-one chat and settings survive migration while schedules start disa
     try {
       assert.equal(store.list()[0].chat.threadId, 'thread-1');
       assert.equal(store.selectedChatId(), 'codex:thread-1');
-      assert.ok(readdirSync(temp.directory).some(name => name.endsWith('.bak')));
+      assert.ok(readdirSync(temp.directory).some((name) => name.endsWith('.bak')));
 
       const created = store.createSchedule(definition());
       assert.equal(created.enabled, false);
@@ -86,9 +86,15 @@ test('schedule definitions can be edited, paused, resumed and archived without l
       store.setScheduleEnabled(created.id, true, new Date(Date.now() + 86_400_000).toISOString());
       store.updateSchedule(created.id, { title: 'Updated report', task: 'Read tests and summarize.' });
       store.recordScheduleRun({
-        id: 'occurrence-1', scheduleId: created.id, occurrenceKey: '2026-11-27T06:00:00.000Z',
-        dueAt: '2026-11-27T06:00:00.000Z', idempotencyKey: 'schedule-1:2026-11-27T06:00:00.000Z',
-        trigger: 'schedule', state: 'completed', definitionSnapshot: definition(), summary: 'All tests passed.',
+        id: 'occurrence-1',
+        scheduleId: created.id,
+        occurrenceKey: '2026-11-27T06:00:00.000Z',
+        dueAt: '2026-11-27T06:00:00.000Z',
+        idempotencyKey: 'schedule-1:2026-11-27T06:00:00.000Z',
+        trigger: 'schedule',
+        state: 'completed',
+        definitionSnapshot: definition(),
+        summary: 'All tests passed.',
       });
       store.setScheduleEnabled(created.id, false, null);
       store.archiveSchedule(created.id);
@@ -101,7 +107,10 @@ test('schedule definitions can be edited, paused, resumed and archived without l
     }
     store = openStateStore(temp.path);
     try {
-      assert.equal(store.getScheduleHistory(store.listSchedules({ includeArchived: true })[0].id)[0].summary, 'All tests passed.');
+      assert.equal(
+        store.getScheduleHistory(store.listSchedules({ includeArchived: true })[0].id)[0].summary,
+        'All tests passed.',
+      );
     } finally {
       store.close();
     }
@@ -115,12 +124,23 @@ test('schedule persistence rejects invalid schedules and duplicate occurrences',
   try {
     const store = openStateStore(temp.path);
     try {
-      assert.throws(() => store.createSchedule(definition({ provider: 'claude' })), /Codex/);
+      assert.throws(
+        () => store.createSchedule(definition({ provider: 'unknown' })),
+        /Codex, Claude, OpenCode, or Antigravity/,
+      );
+      const agy = store.createSchedule(definition({ provider: 'antigravity', model: 'antigravity/gemini-4-neon-low' }));
+      assert.equal(agy.provider, 'antigravity');
       const created = store.createSchedule(definition());
       const occurrence = {
-        id: 'occurrence-1', scheduleId: created.id, occurrenceKey: '2026-11-27T06:00:00.000Z',
-        dueAt: '2026-11-27T06:00:00.000Z', idempotencyKey: 'schedule-1:2026-11-27T06:00:00.000Z',
-        trigger: 'schedule', state: 'skipped', definitionSnapshot: definition(), summary: null,
+        id: 'occurrence-1',
+        scheduleId: created.id,
+        occurrenceKey: '2026-11-27T06:00:00.000Z',
+        dueAt: '2026-11-27T06:00:00.000Z',
+        idempotencyKey: 'schedule-1:2026-11-27T06:00:00.000Z',
+        trigger: 'schedule',
+        state: 'skipped',
+        definitionSnapshot: definition(),
+        summary: null,
       };
       store.recordScheduleRun(occurrence);
       assert.throws(() => store.recordScheduleRun({ ...occurrence, id: 'occurrence-2' }));

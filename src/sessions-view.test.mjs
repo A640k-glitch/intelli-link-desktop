@@ -12,7 +12,10 @@ import {
 
 test('isInternalRunSession separates subagents, swarm tasks and QA/probe runs from interactive sessions', () => {
   assert.equal(isInternalRunSession({ id: '1', title: 'Fix login bug', cwd: 'C:\\repo\\intelli-link-desktop' }), false);
-  assert.equal(isInternalRunSession({ id: '2', title: 'Refactor accounts', provider: 'antigravity', cwd: 'C:\\repo\\app' }), false);
+  assert.equal(
+    isInternalRunSession({ id: '2', title: 'Refactor accounts', provider: 'antigravity', cwd: 'C:\\repo\\app' }),
+    false,
+  );
   assert.equal(isInternalRunSession({ id: '3', title: 'Child', parentThreadId: 'parent-1' }), true);
   assert.equal(isInternalRunSession({ id: '4', title: 'Agent name: Verifier Task: check layout' }), true);
   assert.equal(isInternalRunSession({ id: '5', title: 'QA-STOP-1234 verify stop button' }), true);
@@ -36,7 +39,10 @@ test('formatModelBadge humanizes raw model slugs and respects catalog displayNam
   assert.equal(formatModelBadge('opencode/openai/gpt-5.3'), 'GPT-5.3');
   assert.equal(formatModelBadge('opencode/muse-ember-1.1-free'), 'Muse Ember 1.1 Free');
   assert.equal(formatModelBadge('opencode-agent/build'), 'Agent: Build');
-  assert.equal(formatModelBadge('antigravity/gemini-4-neon-low', { displayName: 'Gemini 4 Neon (Low)' }), 'Gemini 4 Neon (Low)');
+  assert.equal(
+    formatModelBadge('antigravity/gemini-4-neon-low', { displayName: 'Gemini 4 Neon (Low)' }),
+    'Gemini 4 Neon (Low)',
+  );
   assert.equal(formatModelBadge('opencode'), '');
   assert.equal(formatModelBadge(''), '');
 });
@@ -81,21 +87,36 @@ test('sessionDisplayTitle uses clean Untitled session for generic titles instead
 
 test('filterAndPartitionSessions hides internal agent runs by default and includes Antigravity provider filter', () => {
   const threads = [
-    { id: 'a1', title: 'Build Antigravity card', provider: 'antigravity', cwd: 'C:\\repo\\desk', model: 'antigravity/gemini-4-neon-low' },
+    {
+      id: 'a1',
+      title: 'Build Antigravity card',
+      provider: 'antigravity',
+      cwd: 'C:\\repo\\desk',
+      model: 'antigravity/gemini-4-neon-low',
+    },
     { id: 'c1', title: 'Fix Codex rate limits', provider: 'codex', cwd: 'C:\\repo\\desk', model: 'gpt-5.4' },
     { id: 'q1', title: 'QA-STOP-99 verify stop', provider: 'codex', cwd: 'C:\\repo\\desk' },
     { id: 's1', title: 'Agent name: Verifier Task: check UI', provider: 'claude', cwd: 'C:\\repo\\desk' },
     { id: 'p1', title: 'Reply with only OK', provider: 'antigravity', cwd: 'C:\\repo\\qa-project' },
   ];
   const hidden = filterAndPartitionSessions(threads, { provider: 'all', showInternalRuns: false });
-  assert.deepEqual(hidden.shown.map((t) => t.id), ['a1', 'c1']);
+  assert.deepEqual(
+    hidden.shown.map((t) => t.id),
+    ['a1', 'c1'],
+  );
   assert.equal(hidden.internalCount, 3);
 
   const revealed = filterAndPartitionSessions(threads, { provider: 'all', showInternalRuns: true });
-  assert.deepEqual(revealed.shown.map((t) => t.id), ['a1', 'c1', 'q1', 's1', 'p1']);
+  assert.deepEqual(
+    revealed.shown.map((t) => t.id),
+    ['a1', 'c1', 'q1', 's1', 'p1'],
+  );
 
   const agyOnly = filterAndPartitionSessions(threads, { provider: 'antigravity', showInternalRuns: false });
-  assert.deepEqual(agyOnly.shown.map((t) => t.id), ['a1']);
+  assert.deepEqual(
+    agyOnly.shown.map((t) => t.id),
+    ['a1'],
+  );
 });
 
 test('groupSessionsByProject groups by folder ordered by most recent activity', () => {

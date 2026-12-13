@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,7 +8,8 @@ import { createTeamRelay, createTeamWorkspace } from './team-relay.mjs';
 import { workspaceGit } from './workspace-targets.mjs';
 
 async function fixture(t, git = true) {
-  const folder = await mkdtemp(join(tmpdir(), 'il-team-'));
+  // The real companion hands over canonical paths. CI temp folders can be 8.3 short names (RUNNER~1).
+  const folder = await realpath(await mkdtemp(join(tmpdir(), 'il-team-')));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const cwd = join(folder, 'project');
   await mkdir(cwd);

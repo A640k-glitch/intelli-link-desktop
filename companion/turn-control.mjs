@@ -37,9 +37,12 @@ export function createTurnControl({ handles, rpc, opencodeFetch, finishOpenCodeT
 
 // turn/start can return before Codex registers the active turn. Never redirect a retry to a successor.
 export async function interruptCodexTurn(owner, rpc, stillOwned = () => true) {
-  const {threadId, turnId} = owner;
-  const sameTurn = () => stillOwned() && owner.threadId === threadId && owner.turnId === turnId &&
-    ['starting','working','running','responding'].includes(owner.state);
+  const { threadId, turnId } = owner;
+  const sameTurn = () =>
+    stillOwned() &&
+    owner.threadId === threadId &&
+    owner.turnId === turnId &&
+    ['starting', 'working', 'running', 'responding'].includes(owner.state);
   const delays = [250, 500, 1000];
   for (let attempt = 0; ; attempt++) {
     try {
@@ -47,7 +50,7 @@ export async function interruptCodexTurn(owner, rpc, stillOwned = () => true) {
       return;
     } catch (error) {
       if (attempt >= delays.length || !/no active turn to interrupt/i.test(error.message) || !sameTurn()) throw error;
-      await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
       if (!sameTurn()) throw error;
     }
   }

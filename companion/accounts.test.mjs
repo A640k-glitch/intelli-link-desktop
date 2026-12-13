@@ -12,10 +12,19 @@ async function store(t) {
   return { dir, accounts: createAccountStore(dir) };
 }
 
-test('accounts are labelled from their email, tagged with distinct colours, and the first one is active', async t => {
+test('accounts are labelled from their email, tagged with distinct colours, and the first one is active', async (t) => {
   const { accounts } = await store(t);
-  const work = await accounts.add({ provider: 'claude', kind: 'subscription', secret: 'sk-ant-oat01-' + 'a'.repeat(40), email: 'ada@work.example' });
-  const personal = await accounts.add({ provider: 'claude', kind: 'api_key', secret: 'sk-ant-api03-' + 'b'.repeat(40) });
+  const work = await accounts.add({
+    provider: 'claude',
+    kind: 'subscription',
+    secret: 'sk-ant-oat01-' + 'a'.repeat(40),
+    email: 'ada@work.example',
+  });
+  const personal = await accounts.add({
+    provider: 'claude',
+    kind: 'api_key',
+    secret: 'sk-ant-api03-' + 'b'.repeat(40),
+  });
   assert.equal(work.label, 'ada@work.example');
   assert.match(personal.label, /API key ····bbbb/);
   assert.notEqual(work.color, personal.color);
@@ -23,7 +32,7 @@ test('accounts are labelled from their email, tagged with distinct colours, and 
   assert.equal('secret' in work, false, 'listings never carry the secret');
 });
 
-test('a label and colour can be edited, and switching the active account keeps both accounts', async t => {
+test('a label and colour can be edited, and switching the active account keeps both accounts', async (t) => {
   const { accounts } = await store(t);
   const a = await accounts.add({ provider: 'codex', kind: 'chatgpt', secret: '{"tokens":{}}', email: 'a@example.com' });
   const b = await accounts.add({ provider: 'codex', kind: 'chatgpt', secret: '{"tokens":{}}', email: 'b@example.com' });
@@ -31,13 +40,13 @@ test('a label and colour can be edited, and switching the active account keeps b
   await accounts.setActive('codex', b.id);
   const listed = await accounts.list();
   assert.equal(listed.length, 2);
-  assert.equal(listed.find(x => x.id === b.id).label, 'Client work');
-  assert.equal(listed.find(x => x.id === b.id).color, '#f0c37a');
+  assert.equal(listed.find((x) => x.id === b.id).label, 'Client work');
+  assert.equal(listed.find((x) => x.id === b.id).color, '#f0c37a');
   assert.equal((await accounts.active('codex')).id, b.id);
   assert.equal(await accounts.secret(a.id), '{"tokens":{}}');
 });
 
-test('secrets are not stored in the account list and removing the active account falls back to another', async t => {
+test('secrets are not stored in the account list and removing the active account falls back to another', async (t) => {
   const { dir, accounts } = await store(t);
   const secret = 'sk-ant-api03-' + 'c'.repeat(40);
   const a = await accounts.add({ provider: 'claude', kind: 'api_key', secret });
@@ -49,15 +58,25 @@ test('secrets are not stored in the account list and removing the active account
   await assert.rejects(accounts.update(b.id, { color: 'red; background:url(x)' }), /colour/);
 });
 
-test('adding the same key again refreshes the existing account instead of duplicating it', async t => {
+test('adding the same key again refreshes the existing account instead of duplicating it', async (t) => {
   const { accounts } = await store(t);
-  const first = await accounts.add({ provider: 'codex', kind: 'api_key', secret: '{"OPENAI_API_KEY":"sk-1"}', fingerprint: 'fp-1' });
-  const again = await accounts.add({ provider: 'codex', kind: 'api_key', secret: '{"OPENAI_API_KEY":"sk-1"}', fingerprint: 'fp-1' });
+  const first = await accounts.add({
+    provider: 'codex',
+    kind: 'api_key',
+    secret: '{"OPENAI_API_KEY":"sk-1"}',
+    fingerprint: 'fp-1',
+  });
+  const again = await accounts.add({
+    provider: 'codex',
+    kind: 'api_key',
+    secret: '{"OPENAI_API_KEY":"sk-1"}',
+    fingerprint: 'fp-1',
+  });
   assert.equal(again.id, first.id);
   assert.equal((await accounts.list('codex')).length, 1);
 });
 
-test('ensure creates an editable Antigravity subscription account and preserves label and colour across reloads', async t => {
+test('ensure creates an editable Antigravity subscription account and preserves label and colour across reloads', async (t) => {
   const { dir, accounts } = await store(t);
   const created = await accounts.ensure({ provider: 'antigravity', kind: 'google' });
   assert.equal(created.provider, 'antigravity');
@@ -80,10 +99,12 @@ test('ensure creates an editable Antigravity subscription account and preserves 
 });
 
 test('codexAuthIdentity extracts email and stable fingerprint from JWT tokens and RPC account', () => {
-  const payload = Buffer.from(JSON.stringify({
-    email: 'User@Example.com',
-    'https://api.openai.com/auth': { chatgpt_account_id: 'acct_ABC123' },
-  })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({
+      email: 'User@Example.com',
+      'https://api.openai.com/auth': { chatgpt_account_id: 'acct_ABC123' },
+    }),
+  ).toString('base64url');
   const fakeJwt = `hdr.${payload}.sig`;
   const fromJwt = codexAuthIdentity({ tokens: { id_token: fakeJwt } });
   assert.equal(fromJwt.email, 'User@Example.com');
@@ -94,7 +115,7 @@ test('codexAuthIdentity extracts email and stable fingerprint from JWT tokens an
   assert.equal(fromRpc.fingerprint, 'chatgpt:acct_xyz');
 });
 
-test('re-snapshotting ChatGPT auth without email updates the existing account instead of spawning duplicates', async t => {
+test('re-snapshotting ChatGPT auth without email updates the existing account instead of spawning duplicates', async (t) => {
   const { accounts } = await store(t);
   const first = await accounts.add({ provider: 'codex', kind: 'chatgpt', secret: '{"tokens":{"a":1}}' });
   await accounts.update(first.id, { label: 'deezy', color: '#b9a6ff' });
@@ -115,15 +136,42 @@ test('re-snapshotting ChatGPT auth without email updates the existing account in
   assert.equal((await accounts.list('codex')).length, 1);
 });
 
-test('loading accounts.json deduplicates unnamed ChatGPT account rows while keeping renamed and active entries', async t => {
+test('loading accounts.json deduplicates unnamed ChatGPT account rows while keeping renamed and active entries', async (t) => {
   const { dir, accounts } = await store(t);
   await writeFile(
     join(dir, 'accounts.json'),
     JSON.stringify({
       accounts: [
-        { id: 'codex-1', provider: 'codex', kind: 'chatgpt', email: null, fingerprint: null, label: 'deezy', color: '#c6f47c', createdAt: '2026-01-01T00:00:00Z' },
-        { id: 'codex-2', provider: 'codex', kind: 'chatgpt', email: null, fingerprint: null, label: 'ChatGPT account', color: '#7dd3c0', createdAt: '2026-01-02T00:00:00Z' },
-        { id: 'codex-3', provider: 'codex', kind: 'chatgpt', email: null, fingerprint: null, label: 'ChatGPT account', color: '#b9a6ff', createdAt: '2026-01-03T00:00:00Z' },
+        {
+          id: 'codex-1',
+          provider: 'codex',
+          kind: 'chatgpt',
+          email: null,
+          fingerprint: null,
+          label: 'deezy',
+          color: '#c6f47c',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'codex-2',
+          provider: 'codex',
+          kind: 'chatgpt',
+          email: null,
+          fingerprint: null,
+          label: 'ChatGPT account',
+          color: '#7dd3c0',
+          createdAt: '2026-01-02T00:00:00Z',
+        },
+        {
+          id: 'codex-3',
+          provider: 'codex',
+          kind: 'chatgpt',
+          email: null,
+          fingerprint: null,
+          label: 'ChatGPT account',
+          color: '#b9a6ff',
+          createdAt: '2026-01-03T00:00:00Z',
+        },
       ],
       active: { codex: 'codex-3' },
       colours: {},

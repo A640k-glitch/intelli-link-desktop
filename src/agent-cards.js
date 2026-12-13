@@ -87,11 +87,12 @@ function actionsOf(provider) {
   return [configure];
 }
 
+const ANSI_SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
 // CLIs print versions with names and terminal colour codes around them.
 export function cleanVersion(raw) {
-  // eslint-disable-next-line no-control-regex
   const text = String(raw || '')
-    .replace(/\u001b\[[0-9;]*m/g, '')
+    .replace(ANSI_SGR, '')
     .trim();
   const number = text.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?/)?.[0];
   return number ? `v${number}` : text;

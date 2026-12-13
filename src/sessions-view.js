@@ -105,13 +105,7 @@ export function formatModelBadge(model, { displayName = '' } = {}) {
   const gptMatch = clean.match(/^gpt-(\d+(?:\.\d+)?)(?:-(.+))?$/i);
   if (gptMatch) {
     const ver = gptMatch[1];
-    const rest = gptMatch[2]
-      ? gptMatch[2]
-          .split('-')
-          .filter(Boolean)
-          .map(titleCaseToken)
-          .join('-')
-      : '';
+    const rest = gptMatch[2] ? gptMatch[2].split('-').filter(Boolean).map(titleCaseToken).join('-') : '';
     const formatted = rest ? `GPT-${ver}-${rest}` : `GPT-${ver}`;
     return formatted.length > 36 ? `${formatted.slice(0, 35)}…` : formatted;
   }
@@ -185,7 +179,9 @@ export function filterAndPartitionSessions(
   threads,
   { provider = 'all', query = '', showInternalRuns = false, providerOf = (t) => String(t?.provider || 'codex') } = {},
 ) {
-  const q = String(query || '').trim().toLowerCase();
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
   const list = Array.isArray(threads) ? threads : [];
   const matchesBase = (thread) => {
     const prov = providerOf(thread);
@@ -194,7 +190,8 @@ export function filterAndPartitionSessions(
     const title = sessionDisplayTitle(thread);
     const rawModel = thread.model || thread.raw?.model || thread.raw?.modelId || '';
     const model = formatModelBadge(rawModel);
-    const haystack = `${title} ${thread.title || ''} ${thread.cwd || ''} ${thread.id || ''} ${prov} ${rawModel} ${model} ${thread.agentNickname || ''}`.toLowerCase();
+    const haystack =
+      `${title} ${thread.title || ''} ${thread.cwd || ''} ${thread.id || ''} ${prov} ${rawModel} ${model} ${thread.agentNickname || ''}`.toLowerCase();
     return haystack.includes(q);
   };
   const matched = list.filter(matchesBase);
@@ -212,7 +209,10 @@ export function filterAndPartitionSessions(
   };
 }
 
-export function groupSessionsByProject(threads, { when = (t) => new Date(t.lastActivity || t.updated || t.created || 0) } = {}) {
+export function groupSessionsByProject(
+  threads,
+  { when = (t) => new Date(t.lastActivity || t.updated || t.created || 0) } = {},
+) {
   const timeOf = (thread) => {
     const d = when(thread);
     return d instanceof Date && Number.isFinite(d.getTime()) ? d.getTime() : 0;
