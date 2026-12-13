@@ -2,6 +2,7 @@ node_modules
 
 # Build output
 src-tauri/target/
+dist-electron/
 /Intelli-Link.exe
 /*.png
 

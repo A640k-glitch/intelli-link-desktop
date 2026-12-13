@@ -69,7 +69,7 @@ body{
   text-rendering:optimizeLegibility;
   user-select:none;
 }
-html.tauri,html.tauri body{background:#090a0c}
+html.tauri,html.tauri body,html.desktop,html.desktop body{background:#090a0c}
 
 h1,h2,h3{font-family:var(--font-display);font-weight:650;letter-spacing:-.02em;margin:0}
 p{margin:0}
@@ -150,7 +150,7 @@ html[data-theme=white] ::selection{background:var(--silver-selected);color:var(-
   -webkit-backdrop-filter:blur(40px) saturate(165%);
   box-shadow:none;
 }
-html.tauri .window{border:none;border-radius:0}
+html.tauri .window,html.desktop .window{border:none;border-radius:0}
 .window::before{
   content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
   background:
@@ -203,8 +203,8 @@ html.tauri .window{border:none;border-radius:0}
 #titlebar #win-min:hover{background:rgba(224,179,90,.14);color:#f2c976}
 #titlebar #win-max:hover{background:rgba(159,202,110,.14);color:#b8df86}
 #titlebar #win-close:hover{background:#c94245;color:#fff}
-html.tauri .titlebar{-webkit-app-region:drag}
-html.tauri .titlebar button{-webkit-app-region:no-drag}
+html.tauri .titlebar,html.desktop .titlebar{-webkit-app-region:drag;app-region:drag}
+html.tauri .titlebar :is(button,input,select,a,[role="button"],[role="menu"],.popmenu,.tb-status,.win-controls),html.desktop .titlebar :is(button,input,select,a,[role="button"],[role="menu"],.popmenu,.tb-status,.win-controls){-webkit-app-region:no-drag;app-region:no-drag}
 
 /* ============ APP BODY / SIDEBAR ============ */
 .app-body{position:relative;z-index:1;flex:1;min-height:0;display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);overflow:hidden}
@@ -354,6 +354,7 @@ html.tauri .titlebar button{-webkit-app-region:no-drag}
 .hint{font-size:10px;color:var(--text-3);line-height:1.5}
 .hint.error,.error{color:#ffada4}
 .count{font-size:10.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+#about-runtime{white-space:nowrap;flex-shrink:0;text-align:right}
 .sep{width:1px;height:16px;background:rgba(255,255,255,.08)}
 
 .card{
@@ -3685,7 +3686,7 @@ html[data-theme="pitch-black"] .editor-dialog .editor-foot {
    ================================================================== */
 
 /* Browser-only affordances disappear in the installed app. */
-html.tauri [data-browser-only]{display:none!important}
+html.tauri [data-browser-only],html.desktop [data-browser-only]{display:none!important}
 
 /* Provider strip entries are buttons now. */
 
@@ -3883,7 +3884,7 @@ html:not([data-theme="pitch-black"]):not([data-theme="white"]) :is(#view-home .q
 }
 #mobile-menu { display: none; }
 @media(max-width:720px) {
-  #mobile-menu { display: inline-grid; place-items: center; width: 34px; height: 30px; -webkit-app-region: no-drag; }
+  #mobile-menu { display: inline-grid; place-items: center; width: 34px; height: 30px; -webkit-app-region: no-drag; app-region: no-drag; }
   #window.side-narrow .side-toggle { display: none !important; }
   #window #titlebar.titlebar { grid-template-columns: minmax(0,1fr) 36px auto !important; gap: 4px !important; }
   #titlebar .tb-guide,#titlebar .tb-search span,#titlebar .tb-search kbd,#titlebar .tb-tag { display: none !important; }

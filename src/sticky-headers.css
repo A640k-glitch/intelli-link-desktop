@@ -14,7 +14,33 @@
 }
 
 html[data-theme="kryptonite"] {
-  --sticky-bg: #05190f;
+  --sticky-bg: rgba(7, 23, 16, 0.78);
+}
+
+html[data-theme="kryptonite"][data-contrast="strong"] {
+  --sticky-bg: rgba(4, 15, 10, 0.88);
+}
+
+/* Home's greeting sits centered in the open glass sheet; never paint an opaque
+   sticky rectangle behind it in Kryptonite. */
+html[data-theme="kryptonite"] #window #view-home .workbench-head::before {
+  content: none;
+  background: transparent;
+}
+
+/* In Kryptonite, keep .sessions-toolbar itself transparent and use a feathered
+   frosted ::before veil across sticky headers so there are no hard square seams. */
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window #view-sessions .sessions-toolbar {
+  background: transparent !important;
+}
+
+html[data-theme="kryptonite"] #window :is([data-sticky-page-header]:not(.workbench-head), #view-sessions .sessions-toolbar, .agents-sticky-header > .v2-page-head)::before {
+  inset: -32px -48px -18px;
+  background: var(--sticky-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
 }
 
 #window [data-sticky-page-header],

@@ -56,6 +56,7 @@ import { layoutConnectionBus, syncConnectionMaps } from './connection-map.js';
 import { settingsSection, SETTINGS_SECTIONS, systemTheme, textSizeChoice } from './settings-sections.js';
 import { streamCompanionEvents } from './companion-events.js';
 import { codexLoginRecheckDelay } from './codex-login.js';
+import { detectHost } from './host-bridge.js';
 let refreshRuns;
 // Side panes (pane-dock.js) and the main view's chat opener they hand back to.
 let paneDock = null;
@@ -503,9 +504,10 @@ async function openCapabilityEditor(cap) {
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-const isTauri = Boolean(window.__TAURI__?.core?.invoke);
-const invoke = isTauri ? window.__TAURI__.core.invoke : null;
-if (isTauri) document.documentElement.classList.add('tauri');
+const host = detectHost(window);
+const isTauri = host.isDesktop;
+const invoke = host.invoke;
+if (host.isDesktop) document.documentElement.classList.add('tauri', 'desktop');
 
 const DEFAULT_BASE = document.querySelector('meta[name="intellilink-companion"]')?.content || 'http://127.0.0.1:4174';
 const isolatedPreview = document.querySelector('meta[name="intellilink-preview-mode"]')?.content === 'isolated';
@@ -8736,11 +8738,9 @@ function queueCompanionEvent(payload) {
 }
 
 function wireCompanionEvents() {
-  if (!isTauri) return;
-  const events = window.__TAURI__?.event;
-  if (!events?.listen) return;
-  events.listen('companion-event', event => {
-    queueCompanionEvent(event.payload);
+  if (!host.isDesktop) return;
+  host.listen('companion-event', event => {
+    queueCompanionEvent(event?.payload);
   }).catch(error => console.warn('Could not subscribe to runtime events', error));
 }
 
@@ -9954,7 +9954,7 @@ function renderSettings() {
   if (toggle) toggle.setAttribute('aria-checked', String(state.voiceEnabled));
   const skillSuggest = $('#set-skill-suggest');
   if (skillSuggest) skillSuggest.setAttribute('aria-checked', String(store.get('il-skill-suggest', 'on') !== 'off'));
-  setText('#about-runtime', isTauri ? 'Tauri 2 · WebView2' : 'Browser preview');
+  setText('#about-runtime', host.label);
 
   const runtime = state.runtime || {};
   setText('#set-conn-detail', state.connected
@@ -13685,7 +13685,7 @@ window.addEventListener('resize', () => {
   if (nativeBrowser) {
     // Links followed inside a page, titles and pop-ups come back from the
     // native view and update the tab, its back/forward history and the bar.
-    window.__TAURI__?.event?.listen?.('browser-view', ({ payload }) => {
+    host.listen('browser-view', ({ payload } = {}) => {
       const tab = browserTabs.find(t => t.id === payload?.id);
       if (!tab) return;
       const active = tab.id === activeBrowserTabId;
@@ -13721,7 +13721,7 @@ window.addEventListener('resize', () => {
       saveBrowserTabs();
       renderBrowserTabs();
       if (active) syncNavButtons();
-    })?.catch?.(error => console.warn('Could not subscribe to browser events', error));
+    }).catch(error => console.warn('Could not subscribe to browser events', error));
 
     if (frameWrap && 'ResizeObserver' in window) new ResizeObserver(placeNativeBrowser).observe(frameWrap);
     window.addEventListener('resize', placeNativeBrowser);

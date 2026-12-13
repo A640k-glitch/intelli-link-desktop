@@ -4,6 +4,7 @@
   "files": {
     "includes": [
       "src/**/*.{js,mjs}",
+      "electron/**/*.mjs",
       "companion/**/*.mjs",
       "tools/**/*.mjs",
       "checks/**/*.{js,mjs}",

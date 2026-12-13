@@ -59,35 +59,36 @@ html[data-theme="pitch-black"][data-contrast="strong"]:not(#_):not(#__):not(#___
 
 html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____),
 html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____) #window {
-  --polish-rail: rgba(4, 18, 11, 0.42);
-  --polish-modal-bg: rgba(9, 34, 21, 0.92);
-  --polish-modal-nav: rgba(4, 20, 12, 0.84);
-  --polish-surface: rgba(11, 40, 26, 0.84);
-  --polish-active-pill: rgba(25, 76, 50, 0.9);
-  --polish-bubble: #123c27;
-  --polish-inset: rgba(4, 20, 12, 0.72);
-  --polish-edge: rgba(185, 255, 212, 0.1);
-  --polish-edge-focus: rgba(125, 255, 176, 0.28);
-  --polish-composer-shadow: inset 0 0 0 1px var(--polish-edge), 0 4px 16px rgba(0, 0, 0, 0.28);
-  --polish-composer-focus: inset 0 0 0 1px var(--polish-edge-focus), 0 4px 20px rgba(0, 0, 0, 0.38);
-  --polish-pop-shadow: 0 0 0 1px var(--polish-edge), 0 14px 36px rgba(0, 0, 0, 0.52);
+  --polish-rail: rgba(3, 11, 8, 0.56);
+  --polish-modal-bg: rgba(7, 22, 15, 0.96);
+  --polish-modal-nav: rgba(4, 14, 10, 0.92);
+  --polish-surface: rgba(12, 31, 22, 0.9);
+  --polish-active-pill: rgba(20, 56, 39, 0.92);
+  --polish-bubble: #102e20;
+  --polish-inset: rgba(4, 15, 10, 0.8);
+  --polish-edge: rgba(165, 240, 200, 0.09);
+  --polish-edge-focus: rgba(110, 231, 168, 0.28);
+  --polish-composer-shadow: inset 0 0 0 1px var(--polish-edge), 0 4px 16px rgba(0, 0, 0, 0.34);
+  --polish-composer-focus: inset 0 0 0 1px var(--polish-edge-focus), 0 4px 20px rgba(0, 0, 0, 0.44);
+  --polish-pop-shadow: 0 0 0 1px var(--polish-edge), 0 14px 36px rgba(0, 0, 0, 0.58);
 
   --v2-bubble: var(--polish-bubble);
-  --v2-subtle: #0f3221;
+  --v2-subtle: #0c2218;
   --v2-raised: var(--polish-surface);
   --v2-inset: var(--polish-inset);
 }
 
 html[data-theme="kryptonite"][data-contrast="strong"]:not(#_):not(#__):not(#___):not(#____),
 html[data-theme="kryptonite"][data-contrast="strong"]:not(#_):not(#__):not(#___):not(#____) #window {
-  --polish-rail: rgba(2, 12, 7, 0.62);
-  --polish-modal-bg: rgba(5, 22, 13, 0.96);
-  --polish-modal-nav: rgba(2, 13, 7, 0.92);
-  --polish-surface: rgba(6, 24, 15, 0.94);
-  --polish-active-pill: rgba(22, 68, 44, 0.98);
-  --polish-bubble: #0d2e1e;
-  --polish-edge: rgba(185, 255, 212, 0.22);
-  --polish-edge-focus: rgba(157, 255, 196, 0.44);
+  --polish-rail: rgba(2, 8, 5, 0.72);
+  --polish-modal-bg: rgba(4, 14, 9, 0.98);
+  --polish-modal-nav: rgba(2, 9, 6, 0.95);
+  --polish-surface: rgba(7, 21, 14, 0.95);
+  --polish-active-pill: rgba(16, 48, 33, 0.98);
+  --polish-bubble: #0c261a;
+  --polish-inset: rgba(2, 10, 6, 0.88);
+  --polish-edge: rgba(165, 240, 200, 0.2);
+  --polish-edge-focus: rgba(130, 248, 185, 0.44);
 }
 
 /* Pure color, surface & edge polish — zero layout/sizing changes */
@@ -113,18 +114,8 @@ html:is([data-theme="pitch-black"], [data-theme="kryptonite"]):not(#_):not(#__):
     background: var(--polish-rail) !important;
   }
 
-  & #window :is(.app-body > .main:not(:has(.main-split.has-panes)), .main-split.has-panes .view-stack, .main-split.has-panes .dock-pane) {
+  & #window :is(.main-split > .view-stack, .pane-dock > .dock-pane) {
     position: relative;
-  }
-
-  & #window :is(.app-body > .main:not(:has(.main-split.has-panes)), .main-split.has-panes .view-stack, .main-split.has-panes .dock-pane)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 0 0 1px var(--polish-sheet-edge, var(--polish-edge));
-    pointer-events: none;
-    z-index: 1;
   }
 
   & #window .chat-msg.me .chat-bubble {
@@ -164,6 +155,25 @@ html:is([data-theme="pitch-black"], [data-theme="kryptonite"]):not(#_):not(#__):
   & :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .usage-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout, dialog.dialog, .dialog-card, .fork-card) {
     box-shadow: var(--polish-pop-shadow) !important;
   }
+}
+
+/* Ink (pitch-black) sheet hairline rim via ::after (skip split-drop overlays).
+   Never target Kryptonite's ::after: v2.css mounts Kryptonite's frosted glass
+   backdrop-filter on .view-stack/.dock-pane ::after at z-index: -1 behind content. */
+html[data-theme="pitch-black"]:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(.main-split > .view-stack:not([data-split-drop]), .pane-dock > .dock-pane:not([data-split-drop]))::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--polish-sheet-edge, var(--polish-edge));
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Kryptonite sheet hairline rim sits on the single-layer sheet's own box-shadow
+   alongside v2.css's subtle top glint, keeping ::after's blur at z-index: -1. */
+html[data-theme="kryptonite"]:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______):not(#_______):not(#________):not(#_________) #window :is(.main-split > .view-stack, .pane-dock > .dock-pane) {
+  box-shadow: inset 0 0 0 1px var(--polish-sheet-edge, var(--polish-edge)), inset 0 1px 0 rgba(185, 255, 215, 0.11), 0 8px 24px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28) !important;
 }
 
 @media (forced-colors: active) {

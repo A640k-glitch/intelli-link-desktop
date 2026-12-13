@@ -118,38 +118,38 @@ html:not(#_):not(#__):not(#___)[data-theme="pitch-black"] #window {
   --v2-inset: #080808;
   --v2-bubble: #1c1c1c;
 }
-/* Kryptonite: deep green frosted liquid glass. Every text token clears
+/* Kryptonite: deep obsidian-emerald frosted glass. Every text token clears
    WCAG AAA (7:1) on the darkest-to-lightest surface it sits on. */
 html:not(#_):not(#__):not(#___)[data-theme="kryptonite"],
 html:not(#_):not(#__):not(#___)[data-theme="kryptonite"] #window {
-  --v2-window: #03130b;
-  --v2-sheet: rgba(12, 44, 29, .72);
-  --v2-subtle: #153928; /* solid: nested fills must not stack into visible boxes */
-  --v2-raised: rgba(16, 52, 35, .9);
-  --v2-frost: rgba(8, 34, 21, .98);
-  --v2-frost-sheen: linear-gradient(135deg, rgba(220, 255, 235, .09) 0%, rgba(220, 255, 235, 0) 55%);
-  --v2-inset: #0a2418;
-  --v2-hover: rgba(170, 255, 205, .07);
-  --v2-selected: rgba(170, 255, 205, .1);
-  --v2-bubble: #164530; /* opaque so the collapsed-message fade blends into it */
-  --v2-code: rgba(170, 255, 205, .09);
-  --v2-hairline: rgba(190, 255, 215, .08);
-  --v2-control: rgba(190, 255, 215, .16);
-  --v2-text: #f0fff5;
-  --v2-text-2: #def7e8;
-  --v2-text-3: #cdeedb;
-  --v2-primary: #7dffb0;
-  --v2-on-primary: #02140b;
-  --v2-success: #9af5bd;
+  --v2-window: #030a07;
+  --v2-sheet: rgba(7, 23, 16, .84);
+  --v2-subtle: #0c2218; /* solid: nested fills must not stack into visible boxes */
+  --v2-raised: rgba(12, 32, 23, .92);
+  --v2-frost: rgba(6, 20, 14, .97);
+  --v2-frost-sheen: linear-gradient(145deg, rgba(160, 245, 200, .055) 0%, rgba(160, 245, 200, 0) 58%);
+  --v2-inset: #05130d;
+  --v2-hover: rgba(150, 240, 195, .06);
+  --v2-selected: rgba(150, 240, 195, .105);
+  --v2-bubble: #102e20; /* opaque so the collapsed-message fade blends into it */
+  --v2-code: rgba(150, 240, 195, .07);
+  --v2-hairline: rgba(165, 240, 200, .075);
+  --v2-control: rgba(165, 240, 200, .14);
+  --v2-text: #eefaf3;
+  --v2-text-2: #b9d9c7;
+  --v2-text-3: #86b09a;
+  --v2-primary: #6ee7a8;
+  --v2-on-primary: #03150c;
+  --v2-success: #86e5b0;
   --v2-danger: #ffbcb0;
   --v2-warn: #f7da95;
-  --v2-scrim: rgba(0, 10, 5, .55);
-  --v2-glass-edge: inset 0 1px 0 rgba(220, 255, 235, .1);
-  --v2-shadow-sheet: var(--v2-glass-edge), 0 8px 32px rgba(0, 0, 0, .35);
-  --v2-shadow-raised: var(--v2-glass-edge), 0 10px 28px rgba(0, 0, 0, .4);
-  --v2-shadow-pop: var(--v2-glass-edge), 0 14px 36px rgba(0, 0, 0, .5);
-  --v2-shadow-dialog: var(--v2-glass-edge), 0 28px 72px rgba(0, 0, 0, .6);
-  --accent: #7dffb0; --accent-2: #5be89a; --accent-rgb: 125, 255, 176; --accent-ink: #02140b;
+  --v2-scrim: rgba(0, 8, 4, .58);
+  --v2-glass-edge: inset 0 1px 0 rgba(185, 255, 215, .09);
+  --v2-shadow-sheet: var(--v2-glass-edge), 0 8px 28px rgba(0, 0, 0, .42);
+  --v2-shadow-raised: var(--v2-glass-edge), 0 10px 28px rgba(0, 0, 0, .45);
+  --v2-shadow-pop: var(--v2-glass-edge), 0 14px 36px rgba(0, 0, 0, .55);
+  --v2-shadow-dialog: var(--v2-glass-edge), 0 28px 72px rgba(0, 0, 0, .65);
+  --accent: #6ee7a8; --accent-2: #4cc98a; --accent-rgb: 110, 231, 168; --accent-ink: #03150c;
 }
 
 /* ---------- window ---------- */
@@ -1955,16 +1955,16 @@ html:not(#_):not(#__):not(#___)[data-theme="kryptonite"][data-contrast="strong"]
 html:not(#_):not(#__):not(#___)[data-theme="kryptonite"][data-contrast="strong"] #window {
   /* Strong = every surface darker than default (tables, cards, bubbles,
      menus), with brighter text; only control outlines get stronger. */
-  --v2-window: #010804; --v2-sheet: rgba(3, 18, 10, .9); --v2-subtle: #0a1f14; --v2-raised: rgba(5, 24, 14, .97); --v2-inset: #020b06;
-  --v2-hover: rgba(170, 255, 205, .07); --v2-selected: rgba(170, 255, 205, .12); --v2-bubble: #0e2e1e; --v2-code: rgba(170, 255, 205, .1); --v2-control: rgba(190, 255, 215, .3);
-  --v2-text: #ffffff; --v2-text-2: #ecfff3; --v2-text-3: #dcf8e7; --v2-primary: #9dffc4; --v2-on-primary: #000000;
+  --v2-window: #020704; --v2-sheet: rgba(4, 15, 10, .92); --v2-subtle: #081810; --v2-raised: rgba(7, 21, 14, .97); --v2-inset: #020a06;
+  --v2-hover: rgba(165, 245, 200, .07); --v2-selected: rgba(165, 245, 200, .12); --v2-bubble: #0c261a; --v2-code: rgba(165, 245, 200, .09); --v2-control: rgba(180, 250, 210, .28);
+  --v2-text: #ffffff; --v2-text-2: #e4f7ec; --v2-text-3: #b7d9c6; --v2-primary: #82f8b9; --v2-on-primary: #000000;
 }
-/* Kryptonite frost: a deep green field behind blurred, translucent sheets. */
+/* Kryptonite frost: a deep obsidian-emerald field behind single-layer frosted sheets. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"],
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body,
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window,
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body {
-  background: radial-gradient(520px 420px at 72% 18%, #10482b 0%, transparent 70%), radial-gradient(640px 520px at 96% 92%, #0d3f25 0%, transparent 70%), radial-gradient(560px 420px at 50% 112%, #0b3820 0%, transparent 70%), #020c06 !important; background-attachment: fixed !important;
+  background: radial-gradient(560px 440px at 74% 16%, rgba(16, 78, 49, .42) 0%, transparent 72%), radial-gradient(640px 520px at 94% 90%, rgba(12, 62, 39, .36) 0%, transparent 72%), radial-gradient(520px 400px at 42% 108%, rgba(10, 52, 33, .30) 0%, transparent 72%), #030a07 !important; background-attachment: fixed !important;
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body { background: transparent !important; }
 /* Backdrop-filter on a container makes it the containing block for its
@@ -1972,72 +1972,62 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="
    frost from a ::after layer instead; leaf popovers carry it directly. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .constellation-tip, .cmdk-panel, .cselect-menu, .target-popout, #app-tooltip, #session-flyout),
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop {
-  backdrop-filter: blur(40px) saturate(1.9) brightness(1.05) !important; -webkit-backdrop-filter: blur(40px) saturate(1.9) brightness(1.05) !important;
+  backdrop-filter: blur(28px) saturate(1.25) !important; -webkit-backdrop-filter: blur(28px) saturate(1.25) !important;
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #view-settings .settings-layout { position: relative !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, #browser-sidebar:not([hidden]), #view-settings .settings-layout),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, .main-split > .view-stack, .pane-dock > .dock-pane, #browser-sidebar:not([hidden]), #view-settings .settings-layout),
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body dialog { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, #browser-sidebar:not([hidden]), #view-settings .settings-layout)::after,
+/* Keep .app-body > .main transparent in both single and split views so only
+   .view-stack / .dock-pane paints the sheet (never double-stacking fills). */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body > .main:not(#_x) {
+  background: transparent !important; background-image: none !important; box-shadow: none !important;
+}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body > .main:not(#_x)::after { content: none; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.main-split > .view-stack:not([data-split-drop]), .pane-dock > .dock-pane:not([data-split-drop]), #view-settings .settings-layout)::after,
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body dialog::after {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
-  backdrop-filter: blur(40px) saturate(1.9) brightness(1.05); -webkit-backdrop-filter: blur(40px) saturate(1.9) brightness(1.05);
+  backdrop-filter: blur(28px) saturate(1.25); -webkit-backdrop-filter: blur(28px) saturate(1.25);
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #view-settings:not([hidden]),
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(dialog, #cmdk.dialog.cmdk, #onboard-dialog)::backdrop {
   background: var(--v2-scrim) !important; backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important;
 }
-/* Liquid glass: thin translucent fill, a specular sheen, a bright top rim
-   and a soft lower rim, so the blurred field shows through and the edge
-   catches light. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.app-body > .main, #browser-sidebar:not([hidden])),
+/* Obsidian-emerald glass: single translucent fill with a subtle specular sheen
+   and soft top glint so the ambient field breathes through cleanly. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.main-split > .view-stack, .pane-dock > .dock-pane, #browser-sidebar:not([hidden])),
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout),
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop,
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #view-settings .settings-layout,
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] body dialog {
-  background-color: rgba(34, 92, 62, .42) !important;
-  background-image: linear-gradient(135deg, rgba(220, 255, 235, .11) 0%, rgba(220, 255, 235, .03) 34%, rgba(220, 255, 235, 0) 55%, rgba(220, 255, 235, .05) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(235, 255, 243, .16), 0 6px 20px rgba(0, 0, 0, .3), 0 2px 6px rgba(0, 0, 0, .25) !important;
+  background-color: rgba(7, 23, 16, .84) !important;
+  background-image: linear-gradient(145deg, rgba(160, 245, 200, .055) 0%, rgba(160, 245, 200, .014) 36%, rgba(160, 245, 200, 0) 60%, rgba(160, 245, 200, .025) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(185, 255, 215, .11), 0 8px 24px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .28) !important;
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(.popmenu, .split-menu, #chat-plus-menu, .account-menu, .model-menu, .side-pop, .cmdk-panel, .cselect-menu, .target-popout, #session-flyout),
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop { background-color: rgba(8, 34, 21, .95) !important; }
-/* Inner controls are glass beads: a lighter frosted fill with a top glint. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .usage-pop { background-color: rgba(6, 20, 14, .96) !important; }
+/* Inner controls are subtle glass beads with a quiet top highlight. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window :is(.tb-search, .cselect-btn, #view-settings .theme-card[aria-checked="true"]) {
-  background-image: linear-gradient(180deg, rgba(220, 255, 235, .06), rgba(220, 255, 235, 0) 60%) !important;
-  box-shadow: inset 0 1px 0 rgba(235, 255, 243, .12) !important;
+  background-image: linear-gradient(180deg, rgba(165, 245, 200, .05), rgba(165, 245, 200, 0) 60%) !important;
+  box-shadow: inset 0 1px 0 rgba(185, 255, 215, .09) !important;
 }
 /* The browser drawer sits on the brightest glow; give it the sidebar's
-   deep green instead of clear glass. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar:not([hidden]) { background-color: #04160d !important; background-image: none !important; }
+   deep obsidian-emerald instead of clear glass. */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar:not([hidden]) { background-color: #04100a !important; background-image: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar:not([hidden])::after { content: none; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar :is(.browser-stage, .browser-viewport, .browser-empty, .browser-body, .browser-frame-wrap) { background: #04160d !important; background-image: none !important; }
-/* Split view: the shell steps back and each pane becomes its own glass
-   sheet, so no outer rim or second fill shows in the gaps between panes. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body > .main:not(#_x):has(.main-split.has-panes) {
-  background: transparent !important; background-image: none !important; box-shadow: none !important;
-}
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .app-body > .main:not(#_x):has(.main-split.has-panes)::after { content: none; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .main-split.has-panes:not(#_x) :is(.view-stack, .dock-pane) {
-  background-color: rgba(34, 92, 62, .42) !important;
-  background-image: linear-gradient(135deg, rgba(220, 255, 235, .11) 0%, rgba(220, 255, 235, .03) 34%, rgba(220, 255, 235, 0) 55%, rgba(220, 255, 235, .05) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(235, 255, 243, .16), 0 6px 20px rgba(0, 0, 0, .3) !important;
-}
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window .main-split.has-panes:not(#_x) :is(.view-stack, .dock-pane)::after {
-  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
-  backdrop-filter: blur(40px) saturate(1.9) brightness(1.05); -webkit-backdrop-filter: blur(40px) saturate(1.9) brightness(1.05);
-}
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window #browser-sidebar :is(.browser-stage, .browser-viewport, .browser-empty, .browser-body, .browser-frame-wrap) { background: #04100a !important; background-image: none !important; }
 /* Inside a glass pane, large inner regions carry no fill of their own: a
    solid block on frosted glass reads as a pasted-on square. */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .chat-history-pane { background: rgba(0, 12, 6, .34) !important; box-shadow: none !important; } /* one tint layer: a darker column, not a pasted block */
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry { background: rgba(0, 12, 6, .28) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .chat-history-pane { background: rgba(3, 11, 8, .48) !important; box-shadow: none !important; } /* one tint layer: a darker column, not a pasted block */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry { background: rgba(3, 11, 8, .36) !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry .term-line:not(summary) { background: transparent !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry summary { background: #04140b !important; box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .6) !important; } /* solid: sticky header must hide output scrolling under it */
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-entry summary { background: #04100a !important; box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .6) !important; } /* solid: sticky header must hide output scrolling under it */
 /* All themes. The scroller has 10px top padding; pin the header to the scroller's top
    edge so no output line shows above it, and round the scroll area. */
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .terminal-pane .term-entry summary { top: -10px !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______) #window:not(#_x) .terminal-pane .term-scroll { border-radius: 10px !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-input { background: rgba(0, 12, 6, .28) !important; box-shadow: none !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-input { background: rgba(3, 11, 8, .36) !important; box-shadow: none !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] #window:not(#_x) .terminal-pane .term-input * { background: transparent !important; box-shadow: none !important; }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(select, select option) { background: #0c2c1d !important; }
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] :is(select, select option) { background: #091e14 !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"] img.pixel-chat { filter: hue-rotate(-20deg) saturate(1.1); }
 /* Strong contrast also thickens type a notch, so the change reads at a glance. */
 html:not(#_):not(#__):not(#___)[data-contrast="strong"] body { -webkit-font-smoothing: auto; }
@@ -3444,11 +3434,11 @@ html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"],
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] body,
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window {
-  background: radial-gradient(520px 420px at 72% 18%, #0a2e1b 0%, transparent 70%), radial-gradient(640px 520px at 96% 92%, #082816 0%, transparent 70%), #010804 !important; background-attachment: fixed !important;
+  background: radial-gradient(520px 420px at 72% 18%, rgba(12, 56, 35, .28) 0%, transparent 72%), radial-gradient(640px 520px at 96% 92%, rgba(9, 44, 27, .24) 0%, transparent 72%), #020704 !important; background-attachment: fixed !important;
 }
-html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) :is(.app-body > .main:not(:has(.main-split.has-panes)), #view-settings .settings-layout, .main-split.has-panes .view-stack, .main-split.has-panes .dock-pane),
+html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) :is(.main-split > .view-stack, .pane-dock > .dock-pane, #view-settings .settings-layout),
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] body:not(#_x) dialog {
-  background-color: rgba(4, 20, 12, .72) !important;
+  background-color: rgba(4, 15, 10, .92) !important;
 }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) .chat-history-pane { background: rgba(0, 8, 4, .45) !important; }
 html:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______)[data-theme="kryptonite"][data-contrast="strong"] #window:not(#_x) #browser-sidebar:not([hidden]),

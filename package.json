@@ -1,16 +1,22 @@
 {
   "name": "intelli-link-desktop",
   "productName": "Intelli-Link",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Intelli-Link Agent Workspace — Windows desktop app",
+  "author": "Akinwole Abraham",
   "private": true,
   "type": "module",
+  "main": "electron/main.mjs",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build",
+    "dev": "electron .",
+    "pack": "electron-builder --win --dir",
+    "build": "electron-builder --win nsis",
+    "dev:tauri": "tauri dev",
+    "build:tauri": "tauri build",
     "preview": "node tools/serve.mjs",
     "voice:spike": "node tools/voice-spike/serve.mjs",
-    "test": "node --test companion/ src/",
+    "test": "node --test companion/ src/ electron/",
+    "test:electron": "node --test electron/",
     "lint": "biome check --changed --since=b57e52f --diagnostic-level=warn",
     "perf:baseline": "node tools/perf-baseline.mjs",
     "layout:check": "node checks/layout-regression.mjs",
@@ -22,6 +28,8 @@
     "@biomejs/biome": "2.6.10",
     "@openai/codex": "0.177.1",
     "@tauri-apps/cli": "^2.0.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
     "jpeg-js": "^0.4.4",
     "pixelmatch": "^8.0.0",
@@ -37,5 +45,44 @@
     "marked": "^15.0.12",
     "pdfjs-dist": "6.5.438",
     "three": "0.187.0"
+  },
+  "build": {
+    "appId": "com.intellilink.desktop",
+    "productName": "Intelli-Link",
+    "directories": {
+      "output": "dist-electron",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "companion/**/*",
+      "build/**/*",
+      "package.json",
+      "!**/*.test.mjs",
+      "!companion/test-harness.mjs",
+      "!companion/.venv/**",
+      "!**/node_modules/**"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "companion/**",
+      "electron/companion-worker.mjs",
+      "build/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Intelli-Link"
+    }
   }
 }
